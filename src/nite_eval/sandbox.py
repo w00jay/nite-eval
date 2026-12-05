@@ -271,6 +271,30 @@ def docker_available() -> bool:
         return False
 
 
+def missing_images(images: set[str]) -> list[str]:
+    """Sandbox images the Docker host does not have.
+
+    The coding images are local-only tags, so `docker run` on an absent one
+    falls back to a registry pull and fails with "pull access denied". Nothing
+    stops the run: each coding task fails on its own, scores 0.00, and the
+    sweep carries on. run-20261204-060611 lost its whole coding dimension on
+    both models that way after the dellbox images had gone missing.
+    """
+    return sorted(image for image in images if _docker(["image", "inspect", image], timeout=15).returncode != 0)
+
+
+def build_command(image: str) -> str:
+    """The `docker build` that produces a sandbox image, by repo convention.
+
+    `nite-eval-go:1.23` comes from `Dockerfile.sandbox-go`. An image outside
+    that convention is not ours to build, so it gets a pull instead.
+    """
+    name = image.split(":", 1)[0]
+    if name.startswith("nite-eval-"):
+        return f"docker build -f Dockerfile.sandbox-{name.removeprefix('nite-eval-')} -t {image} ."
+    return f"docker pull {image}"
+
+
 def reap_orphans(older_than_seconds: int = 0, label: str = SANDBOX_LABEL) -> list[str]:
     """Remove sandbox containers left behind by an interrupted run.
 

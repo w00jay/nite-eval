@@ -132,6 +132,34 @@ if [ "$STALE" -gt 0 ]; then
 fi
 echo "GPU assignment OK (target=${TARGET_GPU_UUID}, judge=${JUDGE_GPU_UUID})"
 
+# --- Build missing coding sandbox images ---
+# They are local-only tags, so a pruned one does not stop the run: each coding
+# task fails alone with "pull access denied" and scores 0.00. That lost the
+# whole coding dimension of run-20261204-060611. Build from the repo's
+# Dockerfile.sandbox-* before any model loads; with the images present this is
+# one `docker image inspect` per image. The orchestrator re-checks and refuses
+# to start if one is still missing.
+if [ -z "${NITE_DIMENSION:-}" ] || [ "$NITE_DIMENSION" = "coding" ]; then
+    if docker info > /dev/null 2>&1; then
+        echo "Checking coding sandbox images..."
+        for image in $(sed -n 's/^  image: *//p' tasks/coding/*.yaml | sort -u); do
+            if docker image inspect "$image" > /dev/null 2>&1; then
+                continue
+            fi
+            name="${image%%:*}"
+            echo "Building missing $image from Dockerfile.sandbox-${name#nite-eval-}..."
+            docker build -f "Dockerfile.sandbox-${name#nite-eval-}" -t "$image" . \
+                > "results/build-${name}.log" 2>&1 || {
+                echo "ERROR: building $image failed — see results/build-${name}.log"
+                exit 1
+            }
+        done
+        echo "Sandbox images OK"
+    else
+        echo "WARNING: no Docker daemon — every coding task will fail with sandbox_unavailable"
+    fi
+fi
+
 # --- Start target llama-swap if not running ---
 echo "Checking target server on :$TARGET_PORT..."
 if curl -sf "http://127.0.0.1:$TARGET_PORT/health" > /dev/null 2>&1; then

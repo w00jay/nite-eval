@@ -37,7 +37,15 @@ from nite_eval.providers import build_backend, is_local, model_id_for, native_to
 from nite_eval.report import save_report  # noqa: TC001
 from nite_eval.results_db import ResultsDB
 from nite_eval.rubrics import get_rubric
-from nite_eval.sandbox import SandboxError, SandboxSpec, SandboxToolEnv, docker_available, reap_orphans
+from nite_eval.sandbox import (
+    SandboxError,
+    SandboxSpec,
+    SandboxToolEnv,
+    build_command,
+    docker_available,
+    missing_images,
+    reap_orphans,
+)
 from nite_eval.scoring import (
     ScoreResult,
     aggregate_task_scores,
@@ -773,7 +781,8 @@ def main() -> None:
 
     # Clear sandboxes left by an interrupted previous run. A process killed
     # mid-task never runs stop(), and the container then idles holding memory.
-    if docker_available():
+    have_docker = docker_available()
+    if have_docker:
         orphans = reap_orphans()
         if orphans:
             console.print(f"[yellow]Reaped {len(orphans)} orphaned sandbox container(s)[/yellow]")
@@ -783,6 +792,20 @@ def main() -> None:
     if not tasks:
         console.print("[red]No tasks found[/red]")
         sys.exit(1)
+
+    # A missing sandbox image does not stop a run: every coding task fails on
+    # its own with "pull access denied" and scores 0.00, after the model under
+    # evaluation has already been loaded. Fail before that instead. Only when a
+    # daemon is reachable — without one, the k8s CronJob's documented behaviour
+    # stands and coding records sandbox_unavailable per task.
+    sandbox_images = {t.environment["image"] for t in tasks if t.environment.get("image")}
+    if have_docker and sandbox_images:
+        absent = missing_images(sandbox_images)
+        if absent:
+            console.print("[red]Sandbox images for coding tasks are missing:[/red]")
+            for image in absent:
+                console.print(f"  [red]- {image}[/red]  build with: {build_command(image)}")
+            sys.exit(1)
 
     console.print(f"Loaded {len(tasks)} tasks across {len({t.dimension for t in tasks})} dimensions")
 
