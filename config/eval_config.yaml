@@ -170,6 +170,37 @@ models:
     # (every block where b % 4 != 3), but the final block 64 is attention-only.
     # Older builds apply the modulo rule to block 64 and expect SSM tensors.
 
+  # PARKED 2026-12-04 — Unsloth's Nov 11 "Dynamic V3.1" re-quant of the same
+  # model and quant as qwen3.8-27b above (Qwen3.8-27B-UD-Q4_K_XL-v3.1.gguf,
+  # 17.7 GB, against the August file). Unsloth claims 5-10% better accuracy for
+  # the re-quant; it did not show up here.
+  #
+  # MEASURED on the dellbox 3090, run-20261204-060611 (research, planning,
+  # agentic) and run-20261204-072102 (coding, rerun after the sandbox images
+  # were rebuilt — the first run scored coding 0.00 on both models):
+  #
+  #   dimension  Aug quant   V3.1 quant
+  #   research   0.87        0.81
+  #   planning   0.84        0.81
+  #   agentic    0.82        0.82
+  #   coding     0.80        0.62
+  #   decode     40.5 t/s    40.5 t/s    VRAM at 64k: 19.3 GB
+  #
+  # The non-coding gap (0.021 composite) is inside judge noise. Coding's 0.18
+  # clears the 0.10 floor but is one task: coding_artemis_medium_01 went
+  # 0.67 -> 0.11, 24 turns and 1008 s. The other three coding tasks sit within
+  # 0.08. n=1, so this shows no gain, not a loss. Repeat artemis before
+  # calling it worse.
+  #
+  # Parked rather than run nightly because it is a full extra 27B sweep for a
+  # quant that has not beaten the one it would replace. To re-enable, uncomment
+  # and add a llama-swap entry identical to qwen3.8-27b's with `-m` pointed at
+  # the v3.1 file.
+  # - name: "qwen3.8-27b-v31"
+  #   backend: "llama.cpp"
+  #   chat_template_kwargs:
+  #     reasoning_effort: "medium"
+
   - name: "ornith-1.5-35b-a3b"
     backend: "llama.cpp"
     # Ornith only. Its documented usage passes `tools` in the request and reads

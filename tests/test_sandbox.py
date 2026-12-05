@@ -210,6 +210,42 @@ def test_reaper_can_spare_recently_started_containers():
         assert reap_orphans(older_than_seconds=3600) == []
 
 
+def test_missing_images_reports_only_absent_ones():
+    """A pruned image must be caught before the run, not as 0.00 per coding task."""
+    from subprocess import CompletedProcess
+
+    from nite_eval.sandbox import missing_images
+
+    present = {"nite-eval-go:1.23"}
+
+    def inspect(args, timeout):
+        return CompletedProcess(args, 0 if args[-1] in present else 1, "", "")
+
+    with patch("nite_eval.sandbox._docker", side_effect=inspect):
+        absent = missing_images({"nite-eval-go:1.23", "nite-eval-python:3.12", "nite-eval-deno:2.1"})
+    assert absent == ["nite-eval-deno:2.1", "nite-eval-python:3.12"]
+
+
+def test_every_coding_image_has_a_dockerfile():
+    """build_command names a Dockerfile.sandbox-* that has to exist in the repo."""
+    from pathlib import Path
+
+    import yaml
+
+    from nite_eval.sandbox import build_command
+
+    root = Path(__file__).resolve().parent.parent
+    images = {
+        (yaml.safe_load(f.read_text()).get("environment") or {}).get("image")
+        for f in (root / "tasks" / "coding").glob("*.yaml")
+    } - {None}
+    assert images, "no coding task declares an image"
+    for image in images:
+        cmd = build_command(image)
+        assert cmd.startswith("docker build -f "), cmd
+        assert (root / cmd.split()[3]).exists(), cmd
+
+
 def test_hidden_test_cmd_defaults_to_test_cmd():
     spec = SandboxSpec.from_task_yaml({"image": "x", "test_cmd": "go test ./..."})
     assert spec is not None
