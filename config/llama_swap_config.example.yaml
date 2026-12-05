@@ -51,6 +51,21 @@ models:
       -fa on --cache-type-k q8_0 --cache-type-v q8_0 --no-webui --metrics
     group: "target-gpu"
 
+  # Qwen4-35B-A3B (unsloth/Qwen4-35B-A3B-GGUF, UD-IQ4_XS). arch qwen4exp.
+  # NOTE THE BINARY: needs llama.cpp b12969 or later (PR 33626, 2026-12-03),
+  # kept in its own checkout so the stock entries above stay on the build
+  # their baselines were measured on. Point -m at shard 00001; llama.cpp finds
+  # shard 00002 (the 11.5 GB n-gram table) itself and lazy-reads it from disk,
+  # so keep both on a fast local disk. 20438 MiB on the 3090 at ctx 65536.
+  "qwen4-35b-a3b":
+    cmd: >
+      env CUDA_VISIBLE_DEVICES=GPU-XXXXXXXX-XXXX-XXXX-XXXX-XXXXXXXXXXXX
+      /ABS/PATH/TO/llama.cpp-qwen4/build/bin/llama-server
+      -m /ABS/PATH/TO/models/Qwen4-35B-A3B-UD-IQ4_XS-00001-of-00002.gguf
+      --port ${PORT} -ngl 999 --ctx-size 65536
+      -fa on --cache-type-k q8_0 --cache-type-v q8_0 --no-webui --metrics
+    group: "target-gpu"
+
   # LFM2.5-2.6B (LiquidAI/LFM2.5-2.6B-GGUF, Q4_K_M, 1.6 GiB). arch `lfm2`:
   # 22 conv layers and 8 attention, 30 total. Its generation prompt opens
   # `<think>` unconditionally — there is no switch to turn reasoning off, so

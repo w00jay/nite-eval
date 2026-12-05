@@ -282,6 +282,31 @@ models:
     # tool definitions are passed to the template, and nite-eval injects them
     # as prompt text instead.
 
+  # Qwen4-35B-A3B, Unsloth UD-IQ4_XS, two shards: the model (20.52 GB) and the
+  # per-layer n-gram table (11.52 GB). Released 2026-12-04, the only
+  # open-weight Qwen 4 so far (Qwen4-27B dense is referenced in Transformers
+  # code but unreleased). MoE, 256 experts, ~3.8B active, the same size class
+  # as qwen3.6-35b-a3b and ornith.
+  #
+  # MEASURED on the dellbox 3090, 2026-12-05, ctx 65536 with the stock flags:
+  # 20438 MiB resident (model 18656, KV 1102, compute 356, CUDA ~320), under
+  # ornith's 21412. The n-gram table never reaches the GPU: llama.cpp's
+  # --lazy-mode (default auto) reads per_layer_token_embd (10986 MiB) from disk
+  # on demand, so no extra flag is needed. KV is small because most layers are
+  # linear attention.
+  #
+  # Needs its OWN llama.cpp build: arch `qwen4exp`, added by PR 33626 (b12969,
+  # 2026-12-03). Measured on build 13020 (7c710194f). Every other stock entry
+  # stays on cd26896c1 so their baselines remain comparable; see the llama-swap
+  # example for the separate binary path.
+  #
+  # Not probed yet, unlike the other entries: (1) which reasoning switch its
+  # template reads (enable_thinking vs reasoning_effort) — it thinks by
+  # default; (2) whether prompt-text tool calls parse or it needs
+  # native_tools: true like ornith. Neither is set here yet.
+  - name: "qwen4-35b-a3b"
+    backend: "llama.cpp"
+
   - name: "lfm2.5-2.6b"
     backend: "llama.cpp"
     native_tools: true
