@@ -300,12 +300,45 @@ models:
   # stays on cd26896c1 so their baselines remain comparable; see the llama-swap
   # example for the separate binary path.
   #
-  # Not probed yet, unlike the other entries: (1) which reasoning switch its
-  # template reads (enable_thinking vs reasoning_effort) — it thinks by
-  # default; (2) whether prompt-text tool calls parse or it needs
-  # native_tools: true like ornith. Neither is set here yet.
+  # MEASURED run-20261205-212328 (dellbox 3090, n=1 per task), against
+  # qwen3.8-27b as the best model that fits:
+  #
+  #   dimension  qwen4-35b-a3b  qwen3.8-27b
+  #   research   0.81           0.87
+  #   planning   0.79           0.84
+  #   coding     0.60           0.80
+  #   agentic    0.66           0.82
+  #   overall    0.72 f=1
+  #   decode     107.0 t/s      40.5 t/s     VRAM mid-run: 20498 MiB
+  #
+  # f=1 is agentic_mcp_hard_01 at 0.00: turn 6's thinking looped
+  # (degenerate_repetition, 24k chars) and hit finish=length at the 8192-token
+  # budget; qwen3.8 scores 0.875 there. Most of the coding gap is one task,
+  # coding_mcp_hard_01 at 0.13 after 33 turns (qwen3.8: 0.63-0.73 in 14); the
+  # other three coding tasks scored 0.68-0.80. 14/194 tool calls repaired.
+  #
+  # THINKING: the template reads both enable_thinking and reasoning_effort, and
+  # reasoning_effort accepts only xhigh, high, low and off. Probed at
+  # temperature 0 on the live model:
+  #   - "medium" (qwen3.8's setting) returns HTTP 500. Do not copy it over.
+  #   - "off" also returns 500, because llama-server sends enable_thinking=true
+  #     by default; enable_thinking: false is the only real off switch.
+  #   - default == explicit "high", byte-identical.
+  #   Turn 1 of three long tasks at their real max_tokens: high truncated
+  #   nothing (coding_artemis_medium_01 used 21983 of 32768) and parsed
+  #   cleanly; low gave one parse error and one repair; off skipped tools on
+  #   planning_finance_hard_01 and ran to 12288 tokens with 0 calls.
+  #   So "high" is set explicitly. Its cost is the agentic_mcp_hard_01 loop
+  #   above, which is the thing to watch.
+  #
+  # TOOLS: prompt-text path, not native_tools. Turn 1 of 5 tasks: prompt-text
+  # 11/11 clean (22/22 counting the budget probe), native 9/9 clean, neither
+  # with repairs. Equal, so it stays on the path the qwen3.x entries use and
+  # its scores remain comparable to theirs.
   - name: "qwen4-35b-a3b"
     backend: "llama.cpp"
+    chat_template_kwargs:
+      reasoning_effort: "high"
 
   - name: "lfm2.5-2.6b"
     backend: "llama.cpp"
