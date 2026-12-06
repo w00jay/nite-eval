@@ -33,6 +33,7 @@ from nite_eval.gpu_check import preflight as gpu_preflight
 from nite_eval.judge import FLOW_JUDGE_DIMENSIONS, RoutedJudgeClient, build_judge
 from nite_eval.mock_tools import MockToolEnv, summarise_unmatched
 from nite_eval.model_manager import check_health, warm_up_model
+from nite_eval.provenance import collect_provenance, provenance_drift
 from nite_eval.providers import build_backend, is_local, model_id_for, native_tools_for
 from nite_eval.report import save_report  # noqa: TC001
 from nite_eval.results_db import ResultsDB
@@ -814,8 +815,24 @@ def main() -> None:
     results_dir.mkdir(parents=True, exist_ok=True)
     db = ResultsDB(results_dir / db_name)
 
+    # What produced this run, beyond the config: harness commit, server builds,
+    # GGUF fingerprints, judge builds, sandbox image IDs. Best effort; a probe
+    # that fails records its error and never stops the run.
+    provenance = collect_provenance(
+        repo_dir=Path.cwd(),
+        swap_config=Path(cfg.get("target", {}).get("llama_swap_config", "config/llama_swap_config.yaml")),
+        local_models=list(local_models),
+        judge_cfg=judge_cfg,
+        sandbox_images=sandbox_images if have_docker else None,
+    )
+    harness = provenance.get("harness") or {}
+    if harness.get("dirty"):
+        console.print(
+            "[yellow]warning: tracked files are modified, so the recorded commit is not the code that ran[/yellow]"
+        )
+
     if not args.resume:
-        db.create_run(run_id, models, cfg)
+        db.create_run(run_id, models, cfg, provenance=provenance)
         db.register_tasks(
             run_id,
             models,
@@ -828,6 +845,12 @@ def main() -> None:
             console.print(f"[red]Run {run_id} not found in database[/red]")
             sys.exit(1)
         console.print(f"Resuming run [bold]{run_id}[/bold] (status: {status})")
+        # A resumed run mixes tasks scored before and after the resume. If
+        # anything that produced them changed in between, say so; the stored
+        # provenance stays the original one.
+        stored, _ = db.get_run_provenance(run_id)
+        for change in provenance_drift(stored, provenance):
+            console.print(f"[yellow]warning: since this run started: {change}[/yellow]")
 
     # Initialize judge (local by default; judge.frontier routes dimensions to an API model)
     judge = build_judge(judge_cfg, tracker)

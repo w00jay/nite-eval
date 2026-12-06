@@ -27,6 +27,7 @@ waived by showing that byte carries no clock, address, hostname or temp path.
 from __future__ import annotations
 
 import argparse
+import json
 import re
 import sqlite3
 import sys
@@ -160,6 +161,50 @@ def first_diff(a: str, b: str) -> tuple[int, str]:
     return 0, "identical"
 
 
+def mixed_provenance(conn: sqlite3.Connection, runs: list[str]) -> tuple[list[str], list[str]]:
+    """(errors, warnings) for repeats that were not produced by the same thing.
+
+    Repeats from different scoring epochs measure different things, so the gate
+    refuses them. A different harness commit, server build or GGUF is allowed but
+    named, because a gate pass across it says less than it seems to.
+    """
+    cols = {r[1] for r in conn.execute("PRAGMA table_info(eval_runs)")}
+    if "scoring_epoch" not in cols:
+        return [], ["results DB predates provenance; cannot check that the repeats share a harness"]
+    rows = {
+        r[0]: (r[1], r[2])
+        for r in conn.execute(
+            f"SELECT run_id, scoring_epoch, provenance FROM eval_runs WHERE run_id IN ({','.join('?' for _ in runs)})",
+            runs,
+        )
+    }
+    errors: list[str] = []
+    warnings: list[str] = []
+    epochs = {rows[r][0] for r in runs if r in rows and rows[r][0] is not None}
+    if len(epochs) > 1:
+        errors.append(f"runs span scoring epochs {sorted(epochs)}; they are not comparable")
+    if any(r in rows and rows[r][0] is None for r in runs):
+        warnings.append("some runs predate provenance; harness and builds unknown for those")
+
+    def prov(run: str) -> dict:
+        try:
+            return json.loads(rows[run][1]) if run in rows and rows[run][1] else {}
+        except ValueError:
+            return {}
+
+    commits = {(prov(r).get("harness") or {}).get("commit") for r in runs} - {None}
+    if len(commits) > 1:
+        warnings.append(f"runs come from {len(commits)} harness commits")
+    for name in {n for r in runs for n in (prov(r).get("targets") or {})}:
+        builds = {((prov(r).get("targets") or {}).get(name, {}).get("server") or {}).get("version") for r in runs}
+        prints = {((prov(r).get("targets") or {}).get(name, {}).get("gguf") or {}).get("fingerprint") for r in runs}
+        if len(builds - {None}) > 1:
+            warnings.append(f"{name}: server build differs between runs")
+        if len(prints - {None}) > 1:
+            warnings.append(f"{name}: GGUF differs between runs")
+    return errors, warnings
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("runs", nargs="+", help="Run IDs of the repeats (2 or more)")
@@ -174,6 +219,13 @@ def main() -> int:
         return 2
 
     conn = sqlite3.connect(args.db)
+    errors, warnings = mixed_provenance(conn, args.runs)
+    for w in warnings:
+        print(f"warning: {w}", file=sys.stderr)
+    if errors:
+        for e in errors:
+            print(f"error: {e}", file=sys.stderr)
+        return 2
     pairs = sorted(fetch_pairs(conn, args.runs, args.dimension))
     if not pairs:
         print("No matching (model, task) pairs found.", file=sys.stderr)

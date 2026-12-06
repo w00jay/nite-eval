@@ -189,6 +189,14 @@ class ResultsDB:
         # numbers. 0 for local models, NULL for runs that predate pricing.
         ("task_results", "cost_usd", "REAL"),
         ("eval_runs", "total_cost_usd", "REAL"),
+        # What produced the run: harness commit, server builds, GGUF
+        # fingerprints, judge builds, sandbox image IDs (see provenance.py).
+        # The config snapshot alone could not tell a model change from a
+        # rebuilt llama.cpp or a re-downloaded GGUF.
+        ("eval_runs", "provenance", "TEXT"),
+        # Runs from different scoring epochs are not comparable. NULL for runs
+        # that predate the field.
+        ("eval_runs", "scoring_epoch", "INTEGER"),
     )
 
     def _add_missing_columns(self, cursor: sqlite3.Cursor) -> None:
@@ -199,13 +207,41 @@ class ResultsDB:
 
     # --- Run management ---
 
-    def create_run(self, run_id: str, models: list[str], config: dict | None = None) -> None:
+    def create_run(
+        self,
+        run_id: str,
+        models: list[str],
+        config: dict | None = None,
+        provenance: dict | None = None,
+    ) -> None:
         """Create a new evaluation run."""
         self._conn.execute(
-            "INSERT INTO eval_runs (run_id, started_at, status, models, config_snapshot) VALUES (?, ?, ?, ?, ?)",
-            (run_id, time.time(), "running", json.dumps(models), json.dumps(config) if config else None),
+            "INSERT INTO eval_runs (run_id, started_at, status, models, config_snapshot, provenance, scoring_epoch)"
+            " VALUES (?, ?, ?, ?, ?, ?, ?)",
+            (
+                run_id,
+                time.time(),
+                "running",
+                json.dumps(models),
+                json.dumps(config) if config else None,
+                json.dumps(provenance, default=str) if provenance else None,
+                (provenance or {}).get("scoring_epoch"),
+            ),
         )
         self._conn.commit()
+
+    def get_run_provenance(self, run_id: str) -> tuple[dict | None, int | None]:
+        """(provenance, scoring_epoch) for a run; (None, None) for runs that predate them."""
+        row = self._conn.execute(
+            "SELECT provenance, scoring_epoch FROM eval_runs WHERE run_id = ?", (run_id,)
+        ).fetchone()
+        if not row:
+            return None, None
+        try:
+            prov = json.loads(row[0]) if row[0] else None
+        except ValueError:
+            prov = None
+        return prov, row[1]
 
     def finish_run(self, run_id: str, status: str = "completed", total_cost_usd: float | None = None) -> None:
         """Mark a run as finished."""
