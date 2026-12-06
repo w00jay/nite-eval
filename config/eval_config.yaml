@@ -787,6 +787,15 @@ scoring:
     coding: 0.25
     agentic: 0.25
 
+health:
+  # A finished run is checked before it is called good (src/nite_eval/run_health.py).
+  # Over either limit, or with any never-finished task, all-failed dimension or
+  # harness error (sandbox_unavailable, pull access denied, unhandled
+  # exception), the report opens with "Run health: UNHEALTHY" and the
+  # orchestrator exits 3. No score changes.
+  max_failed_fraction: 0.25   # failed / attempted tasks, all models
+  max_judge_error_rate: 0.05  # failed judge calls / judge-scored criteria
+
 results:
   dir: "results/runs"
   db_name: "eval_results.db"

@@ -16,6 +16,7 @@ from pathlib import Path  # noqa: TC003
 
 from nite_eval.conversation_runner import NO_ANSWER_PREFIX
 from nite_eval.results_db import ResultsDB  # noqa: TC001
+from nite_eval.run_health import HealthThresholds, assess_run_health, render_health_section
 from nite_eval.scoring import compute_composite
 
 logger = logging.getLogger(__name__)
@@ -34,6 +35,7 @@ def generate_report(
     mdd: float = MIN_DETECTABLE_DIFFERENCE,
     dimension_mdd: dict[str, float] | None = None,
     judge_samples: int = 3,
+    health_thresholds: HealthThresholds | None = None,
 ) -> str:
     """Generate a Markdown report for a run."""
     lines: list[str] = []
@@ -52,6 +54,10 @@ def generate_report(
     total_tasks = summary[models[0]]["total"] if models and models[0] in summary else 0
     lines.append(f"**Tasks:** {total_tasks}")
     lines.append("")
+
+    # Run health goes above the scores: a run that lost a dimension to a
+    # missing sandbox image still prints a full table of plausible zeros.
+    lines.extend(render_health_section(assess_run_health(db, run_id, health_thresholds)))
 
     # Summary table
     lines.append("## Summary")
@@ -521,9 +527,18 @@ def save_report(
     mdd: float = MIN_DETECTABLE_DIFFERENCE,
     dimension_mdd: dict[str, float] | None = None,
     judge_samples: int = 3,
+    health_thresholds: HealthThresholds | None = None,
 ) -> Path:
     """Generate and save a report to disk."""
-    report = generate_report(db, run_id, weights, mdd=mdd, dimension_mdd=dimension_mdd, judge_samples=judge_samples)
+    report = generate_report(
+        db,
+        run_id,
+        weights,
+        mdd=mdd,
+        dimension_mdd=dimension_mdd,
+        judge_samples=judge_samples,
+        health_thresholds=health_thresholds,
+    )
     output_dir.mkdir(parents=True, exist_ok=True)
     path = output_dir / f"{run_id}.md"
     path.write_text(report)
