@@ -696,6 +696,32 @@ Results live in `results/runs/`:
 - `eval_results.db` — SQLite with all results, scores, tool calls
 - `run-YYYYMMDD-HHMMSS.md` — Markdown comparison report
 
+### Every run records what produced it
+
+The same model name has meant different llama.cpp builds and re-downloaded
+GGUFs, and a stored config could not show either. Each run now stores a
+provenance record in `eval_runs.provenance`:
+
+- the harness commit and branch, and whether tracked files were modified;
+- per local model, the llama-swap command line, the server's `--version`,
+  and the GGUF's size, mtime and fingerprint (sha256 over the size plus the
+  first and last 1 MiB; it identifies a file, it does not verify one);
+- the judge server's `--version`, the judge GGUFs, and what each running judge
+  reports at `/props`;
+- the local image ID of each coding sandbox image.
+
+The report's header names the harness commit and scoring epoch, and a
+Provenance section lists builds, files and images. Resuming a run warns about
+anything that changed since it started. Collection is best effort and never
+stops a run.
+
+`SCORING_EPOCH` in `src/nite_eval/provenance.py` is bumped by any change that
+makes new scores incomparable with old ones (scoring rules, rubrics, judge
+prompts, a task rewritten in place). Each run stores its epoch, and
+`scripts/check_determinism_gate.py` refuses repeats from different epochs and
+warns when they span harness commits, server builds or GGUFs. Runs from before
+this field have no epoch.
+
 ### Failed measurements are visible, not scored
 
 A task that could not be measured is recorded as an error with score 0 rather

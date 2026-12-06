@@ -53,6 +53,8 @@ def generate_report(
     summary = db.get_run_summary(run_id)
     total_tasks = summary[models[0]]["total"] if models and models[0] in summary else 0
     lines.append(f"**Tasks:** {total_tasks}")
+    provenance, epoch = db.get_run_provenance(run_id)
+    lines.append(_harness_line(provenance, epoch))
     lines.append("")
 
     # Run health goes above the scores: a run that lost a dimension to a
@@ -516,7 +518,57 @@ def generate_report(
         lines.append(f"- Worst: {worst['task_id']} ({worst['weighted_score']:.2f})")
         lines.append("")
 
+    lines.extend(_provenance_section(provenance))
+
     return "\n".join(lines)
+
+
+def _harness_line(provenance: dict | None, epoch: int | None) -> str:
+    """One header line saying which code and scoring rules produced the numbers."""
+    if not provenance:
+        return "**Harness:** not recorded (run predates provenance) · **Scoring epoch:** unknown"
+    h = provenance.get("harness") or {}
+    if h.get("commit"):
+        harness = f"`{h['commit'][:10]}` ({h.get('branch', '?')}{', modified' if h.get('dirty') else ''})"
+    else:
+        harness = f"unknown ({h.get('error', 'not a git checkout')})"
+    return f"**Harness:** {harness} · **Scoring epoch:** {epoch if epoch is not None else 'unknown'}"
+
+
+def _provenance_section(provenance: dict | None) -> list[str]:
+    """Builds, model files and images behind the scores. Compare two runs here first."""
+    if not provenance:
+        return []
+    out = ["## Provenance", ""]
+    targets = provenance.get("targets") or {}
+    if targets:
+        out.append("| Model | Server build | GGUF | Size | Fingerprint |")
+        out.append("|-------|--------------|------|------|-------------|")
+        for name, t in targets.items():
+            server = t.get("server") or {}
+            build = (server.get("version") or server.get("error") or "?").splitlines()[0]
+            g = t.get("gguf") or {}
+            fname = Path(g["path"]).name if g.get("path") else "?"
+            size = f"{g['size'] / 2**30:.1f} GiB" if g.get("size") else g.get("error", "?")
+            out.append(f"| {name} | {build} | {fname} | {size} | `{g.get('fingerprint', '?')}` |")
+        out.append("")
+    judges = provenance.get("judges") or {}
+    if judges:
+        server = judges.get("server") or {}
+        out.append(f"**Judge server:** {(server.get('version') or server.get('error') or '?').splitlines()[0]}")
+        for key in ("reward", "flow"):
+            g = judges.get(key) or {}
+            if g:
+                fname = Path(g["path"]).name if g.get("path") else "?"
+                out.append(f"**{key} judge GGUF:** {fname} `{g.get('fingerprint', g.get('error', '?'))}`")
+        out.append("")
+    images = provenance.get("sandbox_images") or {}
+    if images:
+        out.append("**Sandbox images:** " + ", ".join(f"{k} `{v[:19]}`" for k, v in images.items()))
+        out.append("")
+    out.append(f"Python {provenance.get('python', '?')} on {provenance.get('platform', '?')}.")
+    out.append("")
+    return out
 
 
 def save_report(
