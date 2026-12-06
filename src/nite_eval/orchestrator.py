@@ -37,6 +37,7 @@ from nite_eval.providers import build_backend, is_local, model_id_for, native_to
 from nite_eval.report import save_report  # noqa: TC001
 from nite_eval.results_db import ResultsDB
 from nite_eval.rubrics import get_rubric
+from nite_eval.run_health import UNHEALTHY_EXIT_CODE, HealthThresholds, assess_run_health
 from nite_eval.sandbox import (
     SandboxError,
     SandboxSpec,
@@ -831,6 +832,8 @@ def main() -> None:
 
     # Initialize judge (local by default; judge.frontier routes dimensions to an API model)
     judge = build_judge(judge_cfg, tracker)
+    health_thresholds = HealthThresholds.from_config(cfg)
+    unhealthy = False
 
     try:
         for model in models:
@@ -845,7 +848,9 @@ def main() -> None:
             if model in local_models and eval_cfg.get("warm_up", True):
                 console.print(f"  Warming up {model}...")
                 if not warm_up_model(target_url, model, timeout=120.0):
-                    console.print(f"  [red]Failed to warm up {model}, skipping[/red]")
+                    # Its tasks stay pending and the run health check reports
+                    # them, so a skipped model no longer passes for a clean run.
+                    console.print(f"  [red]Failed to warm up {model}, skipping (run will be marked unhealthy)[/red]")
                     continue
 
                 # Re-verify placement now that the model is actually resident.
@@ -930,8 +935,18 @@ def main() -> None:
                 for k, v in (cfg.get("scoring", {}).get("dimension_min_detectable_difference") or {}).items()
             },
             judge_samples=3 if eval_cfg.get("judge_averaging", True) else 1,
+            health_thresholds=health_thresholds,
         )
         console.print(f"\nReport saved to [bold]{report_path}[/bold]")
+
+        # A run that finished is not the same as a run worth reading. Exit
+        # non-zero so an unattended runner's heartbeat reports a failure.
+        health = assess_run_health(db, run_id, health_thresholds)
+        if not health.healthy:
+            console.print("\n[red bold]Run is UNHEALTHY:[/red bold]")
+            for problem in health.problems:
+                console.print(f"  [red]- {problem}[/red]")
+            unhealthy = True
 
     except BudgetExceededError as e:
         console.print(f"\n[red]Budget cap reached: {e}[/red]")
@@ -958,6 +973,9 @@ def main() -> None:
                 leftover = reap_orphans()
                 if leftover:
                     console.print(f"[yellow]Cleaned up {len(leftover)} sandbox container(s)[/yellow]")
+
+    if unhealthy:
+        sys.exit(UNHEALTHY_EXIT_CODE)
 
 
 if __name__ == "__main__":

@@ -450,9 +450,44 @@ The launcher starts target llama-swap and both judge servers, runs the orchestra
 
 ### Overnight (unattended)
 
+The scheduled nightly is `scripts/nightly_scheduled.sh`, started by a systemd
+user timer (the unit is in the ops repo: `r730xd/setup-nite-eval-nightly.sh`).
+It refuses to run from a branch other than `main` or with modified tracked
+files, fast-forwards to origin, then runs `run_nightly.sh` with everything
+logged to `results/nightly-<timestamp>.log` (the newest 30 are kept).
+
 ```bash
+# What the timer runs; works the same by hand
+./scripts/nightly_scheduled.sh
+
+# One-off background run without the checkout checks
 nohup ./scripts/run_nightly.sh > results/nightly.log 2>&1 &
 ```
+
+**Alerting.** Set `NITE_HEARTBEAT_URL` in `.env` to a Healthchecks.io or Better
+Stack heartbeat. Both scripts ping it on success and ping `<url>/fail` on any
+non-zero exit, including a run that finished but is unhealthy. With
+Healthchecks.io, also set `NITE_HEARTBEAT_START=1` so a run that starts and
+never finishes alerts too. A missed ping (the box was off, the timer did not
+fire) is the monitor's grace period to catch.
+
+**Run health.** A run can finish and still not be worth reading: a pruned
+sandbox image zeroes the coding dimension, a model that fails warm-up is
+skipped, a judge that keeps erroring drops criteria. After every run the
+orchestrator checks for never-finished tasks, a dimension where every task
+failed, harness errors (`sandbox_unavailable`, `pull access denied`,
+`unhandled exception`), a failed-task share over 25% and a judge error rate
+over 5% (limits under `health:` in `eval_config.yaml`). Any hit puts a
+"Run health: UNHEALTHY" section at the top of the report and makes the
+orchestrator exit 3. No score is changed.
+
+| Exit code | Meaning |
+|-----------|---------|
+| 0 | Run finished and is healthy |
+| 1 | Setup error (config, GPU placement, missing files) |
+| 2 | API budget cap reached (resumable) |
+| 3 | Run finished but is unhealthy |
+| 130 / 143 | Interrupted / stopped (resumable) |
 
 ### Resume after interruption
 
@@ -494,6 +529,12 @@ uv run --with gguf python scripts/gguf_meta_diff.py A.gguf B.gguf --labels A B
 | `NITE_CONFIG` | `config/eval_config.yaml` | Config path |
 | `NITE_TARGET_GPU` | from `.env` or `1` | GPU index for target llama-swap |
 | `NITE_JUDGE_GPU` | from `.env` or `2` | GPU index for judge servers |
+| `NITE_RESUME` | unset | Resume a run by ID |
+| `NITE_HEARTBEAT_URL` | unset | Heartbeat to ping on success, `<url>/fail` on failure |
+| `NITE_HEARTBEAT_START` | `0` | `1` to also ping `<url>/start` (Healthchecks.io) |
+| `NITE_BRANCH` | `main` | Branch `nightly_scheduled.sh` insists on |
+| `NITE_PULL` | `1` | `0` to skip the fast-forward pull in `nightly_scheduled.sh` |
+| `NITE_KEEP_LOGS` | `30` | Nightly logs `nightly_scheduled.sh` keeps |
 
 Path/binary configuration lives in `.env` (see `.env.example`).
 
@@ -853,16 +894,24 @@ means "did not finish inside the budget" at least as often as it means "wrote ba
 code", and raising the budget changes the numbers. Check the failure reasons
 before attributing a coding gap to model quality.
 
-**The scheduled path is unverified.** The k8s manifests account for GPU checks
-and sandbox availability, but have not been deployed or run.
+**The k8s path is unmaintained.** The manifests are an April 2026 snapshot that
+was never deployed (the host's k3s was disabled with no workloads on it). They
+predate the current model list, token budgets, chat-template settings and
+sandbox images, so a run from them would not be comparable with the bare-metal
+nightly. The scheduled path is `scripts/nightly_scheduled.sh` on a systemd timer.
 
-## K8s deployment
+## K8s deployment (unmaintained)
+
+> **Unmaintained.** Kept for reference only. These manifests were never
+> deployed and have drifted from the harness; see Known limitations. The
+> supported unattended path is `scripts/nightly_scheduled.sh` (see
+> "Overnight (unattended)").
 
 For unattended operation on a single-node k3s homelab, the same pipeline runs as a CronJob. Three container images (`nite-eval-orchestrator`, `nite-eval-judge`, `nite-eval-target`) plus manifests in [`k8s/base/`](k8s/base/) reproduce the bare-metal layout: judges as long-running Deployments on the P40, target llama-swap as a Deployment on the 3090, orchestrator as a nightly Job. SQLite checkpoints persist on a PVC so a mid-run pod kill resumes cleanly.
 
 See [`k8s/README.md`](k8s/README.md) for build, push, GPU-UUID config, apply, and ops procedures.
 
-The bare-metal `scripts/run_nightly.sh` flow above remains the supported fallback path.
+The bare-metal `scripts/run_nightly.sh` flow above is the supported path.
 
 ## Development
 
