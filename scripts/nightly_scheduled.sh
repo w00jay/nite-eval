@@ -35,7 +35,10 @@ fi
 
 mkdir -p results
 LOG="results/nightly-$(date +%Y%m%d-%H%M%S).log"
-exec > >(tee -a "$LOG") 2>&1
+# tee ignores SIGTERM: systemd stops the unit by signalling every process in
+# it, and a tee that died first would take the runner's last lines and its
+# failure ping down with it (SIGPIPE). It exits on EOF when the runner does.
+exec > >(trap '' TERM; exec tee -a "$LOG") 2>&1
 
 refuse() {
     echo "ERROR: $*"
