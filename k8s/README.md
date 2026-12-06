@@ -1,4 +1,12 @@
-# nite-eval on k3s
+# nite-eval on k3s (unmaintained)
+
+> **Unmaintained, never deployed.** This is an April 2026 snapshot. It predates
+> the current model list, `max_tokens`, chat-template settings and sandbox
+> images, sets `DOCKER_HOST` empty (so every coding task would fail), pulls
+> `:latest` images and builds llama.cpp from `master`. A run from these
+> manifests would not be comparable with the bare-metal nightly. Use
+> `scripts/nightly_scheduled.sh` on a systemd timer instead (see the main
+> README, "Overnight (unattended)").
 
 Deploy nite-eval as a self-running CronJob on a single-node k3s homelab. The
 container layout mirrors the bare-metal `scripts/run_nightly.sh` flow: judges

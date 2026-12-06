@@ -33,10 +33,12 @@ from nite_eval.gpu_check import preflight as gpu_preflight
 from nite_eval.judge import FLOW_JUDGE_DIMENSIONS, RoutedJudgeClient, build_judge
 from nite_eval.mock_tools import MockToolEnv, summarise_unmatched
 from nite_eval.model_manager import check_health, warm_up_model
+from nite_eval.provenance import collect_provenance, provenance_drift
 from nite_eval.providers import build_backend, is_local, model_id_for, native_tools_for
 from nite_eval.report import save_report  # noqa: TC001
 from nite_eval.results_db import ResultsDB
 from nite_eval.rubrics import get_rubric
+from nite_eval.run_health import UNHEALTHY_EXIT_CODE, HealthThresholds, assess_run_health
 from nite_eval.sandbox import (
     SandboxError,
     SandboxSpec,
@@ -820,8 +822,24 @@ def main() -> None:
     results_dir.mkdir(parents=True, exist_ok=True)
     db = ResultsDB(results_dir / db_name)
 
+    # What produced this run, beyond the config: harness commit, server builds,
+    # GGUF fingerprints, judge builds, sandbox image IDs. Best effort; a probe
+    # that fails records its error and never stops the run.
+    provenance = collect_provenance(
+        repo_dir=Path.cwd(),
+        swap_config=Path(cfg.get("target", {}).get("llama_swap_config", "config/llama_swap_config.yaml")),
+        local_models=list(local_models),
+        judge_cfg=judge_cfg,
+        sandbox_images=sandbox_images if have_docker else None,
+    )
+    harness = provenance.get("harness") or {}
+    if harness.get("dirty"):
+        console.print(
+            "[yellow]warning: tracked files are modified, so the recorded commit is not the code that ran[/yellow]"
+        )
+
     if not args.resume:
-        db.create_run(run_id, models, cfg)
+        db.create_run(run_id, models, cfg, provenance=provenance)
         db.register_tasks(
             run_id,
             models,
@@ -834,9 +852,17 @@ def main() -> None:
             console.print(f"[red]Run {run_id} not found in database[/red]")
             sys.exit(1)
         console.print(f"Resuming run [bold]{run_id}[/bold] (status: {status})")
+        # A resumed run mixes tasks scored before and after the resume. If
+        # anything that produced them changed in between, say so; the stored
+        # provenance stays the original one.
+        stored, _ = db.get_run_provenance(run_id)
+        for change in provenance_drift(stored, provenance):
+            console.print(f"[yellow]warning: since this run started: {change}[/yellow]")
 
     # Initialize judge (local by default; judge.frontier routes dimensions to an API model)
     judge = build_judge(judge_cfg, tracker)
+    health_thresholds = HealthThresholds.from_config(cfg)
+    unhealthy = False
 
     try:
         for model in models:
@@ -851,7 +877,9 @@ def main() -> None:
             if model in local_models and eval_cfg.get("warm_up", True):
                 console.print(f"  Warming up {model}...")
                 if not warm_up_model(target_url, model, timeout=120.0):
-                    console.print(f"  [red]Failed to warm up {model}, skipping[/red]")
+                    # Its tasks stay pending and the run health check reports
+                    # them, so a skipped model no longer passes for a clean run.
+                    console.print(f"  [red]Failed to warm up {model}, skipping (run will be marked unhealthy)[/red]")
                     continue
 
                 # Re-verify placement now that the model is actually resident.
@@ -936,8 +964,18 @@ def main() -> None:
                 for k, v in (cfg.get("scoring", {}).get("dimension_min_detectable_difference") or {}).items()
             },
             judge_samples=3 if eval_cfg.get("judge_averaging", True) else 1,
+            health_thresholds=health_thresholds,
         )
         console.print(f"\nReport saved to [bold]{report_path}[/bold]")
+
+        # A run that finished is not the same as a run worth reading. Exit
+        # non-zero so an unattended runner's heartbeat reports a failure.
+        health = assess_run_health(db, run_id, health_thresholds)
+        if not health.healthy:
+            console.print("\n[red bold]Run is UNHEALTHY:[/red bold]")
+            for problem in health.problems:
+                console.print(f"  [red]- {problem}[/red]")
+            unhealthy = True
 
     except BudgetExceededError as e:
         console.print(f"\n[red]Budget cap reached: {e}[/red]")
@@ -964,6 +1002,9 @@ def main() -> None:
                 leftover = reap_orphans()
                 if leftover:
                     console.print(f"[yellow]Cleaned up {len(leftover)} sandbox container(s)[/yellow]")
+
+    if unhealthy:
+        sys.exit(UNHEALTHY_EXIT_CODE)
 
 
 if __name__ == "__main__":

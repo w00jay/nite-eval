@@ -30,6 +30,15 @@
 #   NITE_JUDGE_GPU    GPU ID for judge servers (default: 2)
 #   NITE_SANDBOX_REBUILD  0 = only warn about a sandbox image not built from
 #                     the current Dockerfile, instead of rebuilding it
+#   NITE_HEARTBEAT_URL  Healthchecks.io / Better Stack heartbeat URL (optional).
+#                     Pinged on success, <url>/fail on any non-zero exit.
+#   NITE_HEARTBEAT_START  1 to also ping <url>/start (Healthchecks.io only)
+#
+# Exit codes: 0 healthy run, 3 run finished but unhealthy (see the report's
+# "Run health" section), 2 API budget cap reached, 130 interrupted, 1 setup error.
+#
+# For the scheduled nightly run use scripts/nightly_scheduled.sh, which adds a
+# clean-checkout check, a fast-forward pull and a dated log file.
 
 set -euo pipefail
 
@@ -43,6 +52,9 @@ if [ -f "$PROJECT_DIR/.env" ]; then
     . "$PROJECT_DIR/.env"
     set +a
 fi
+
+# shellcheck source=lib/heartbeat.sh
+. "$PROJECT_DIR/scripts/lib/heartbeat.sh"
 
 # Config
 TARGET_GPU="${NITE_TARGET_GPU:-${TARGET_GPU:-1}}"
@@ -90,13 +102,30 @@ cleanup() {
     done
     echo "Cleanup complete"
 }
-trap cleanup EXIT INT TERM
+
+# Every exit path, including `set -e` failures and signals, reports to the
+# heartbeat. INT/TERM turn into an exit so the EXIT trap runs once with a
+# meaningful code (systemd stops a unit with SIGTERM).
+on_exit() {
+    local rc=$?
+    trap - EXIT
+    cleanup
+    local report
+    report=$(ls -t results/runs/*.md 2>/dev/null | head -1) || true
+    heartbeat_finish "$rc" "exit $rc${report:+; latest report $report}"
+    exit "$rc"
+}
+trap on_exit EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
 
 echo "=== nite-eval nightly runner ==="
 echo "Time: $(date -u '+%Y-%m-%d %H:%M UTC')"
 echo "Project: $PROJECT_DIR"
 echo "Config: $CONFIG"
 echo ""
+
+heartbeat_ping start
 
 mkdir -p results
 
@@ -291,13 +320,20 @@ if [ -n "${NITE_RESUME:-}" ]; then
     ORCH_ARGS+=(--resume "$NITE_RESUME")
 fi
 
-# Run evaluation
+# Run evaluation. Under `set -e` a non-zero exit used to end the script on this
+# line, so the exit code and report listing below never printed for exactly the
+# runs that needed them.
+set +e
 uv run python -m nite_eval.orchestrator "${ORCH_ARGS[@]}"
 EXIT_CODE=$?
+set -e
 
 echo ""
 echo "=== Evaluation complete ==="
 echo "Exit code: $EXIT_CODE"
+if [ "$EXIT_CODE" -eq 3 ]; then
+    echo "Run finished but is UNHEALTHY; the report's \"Run health\" section says why."
+fi
 echo "Time: $(date -u '+%Y-%m-%d %H:%M UTC')"
 
 # List generated reports
