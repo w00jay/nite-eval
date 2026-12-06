@@ -337,3 +337,53 @@ def test_non_string_scalars_are_coerced():
     assert env._as_text(None) == ""
     assert env._as_text("already text") == "already text"
     assert env._as_text(["a", "b"]).startswith("[")
+
+
+def test_build_command_labels_image_with_dockerfile_hash(monkeypatch):
+    import hashlib
+    from pathlib import Path
+
+    from nite_eval.sandbox import DOCKERFILE_LABEL, build_command
+
+    root = Path(__file__).resolve().parent.parent
+    monkeypatch.chdir(root)
+    cmd = build_command("nite-eval-go:1.23")
+    sha = hashlib.sha256((root / "Dockerfile.sandbox-go").read_bytes()).hexdigest()
+    assert f"--label {DOCKERFILE_LABEL}={sha}" in cmd
+    assert cmd.endswith(" .")
+
+
+def test_stale_images_flags_unlabelled_and_mismatched(tmp_path):
+    from subprocess import CompletedProcess
+
+    from nite_eval.sandbox import dockerfile_sha256, stale_images
+
+    for lang in ("go", "python", "deno"):
+        (tmp_path / f"Dockerfile.sandbox-{lang}").write_text(f"FROM {lang}@sha256:abc\n")
+    good = dockerfile_sha256(tmp_path / "Dockerfile.sandbox-go")
+    labels = {
+        "nite-eval-go:1.23": good,
+        "nite-eval-python:3.12": "<no value>",
+        "nite-eval-deno:2.1": "0" * 64,
+    }
+
+    def inspect(args, timeout):
+        return CompletedProcess(args, 0, labels[args[-1]] + "\n", "")
+
+    with patch("nite_eval.sandbox._docker", side_effect=inspect):
+        stale = dict(stale_images(set(labels), repo_dir=tmp_path))
+    assert "nite-eval-go:1.23" not in stale
+    assert "before Dockerfile labelling" in stale["nite-eval-python:3.12"]
+    assert "different Dockerfile.sandbox-deno" in stale["nite-eval-deno:2.1"]
+
+
+def test_sandbox_base_images_are_pinned_by_digest():
+    """A floating tag lets a rebuild change the toolchain a coding score was measured on."""
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parent.parent
+    for dockerfile in sorted(root.glob("Dockerfile.sandbox-*")):
+        froms = [ln for ln in dockerfile.read_text().splitlines() if ln.startswith("FROM ")]
+        assert froms, dockerfile
+        for ln in froms:
+            assert "@sha256:" in ln, f"{dockerfile.name}: {ln}"

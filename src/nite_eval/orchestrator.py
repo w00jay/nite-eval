@@ -47,6 +47,7 @@ from nite_eval.sandbox import (
     docker_available,
     missing_images,
     reap_orphans,
+    stale_images,
 )
 from nite_eval.scoring import (
     ScoreResult,
@@ -808,6 +809,11 @@ def main() -> None:
             for image in absent:
                 console.print(f"  [red]- {image}[/red]  build with: {build_command(image)}")
             sys.exit(1)
+        # Present but not built from the checkout's Dockerfile (an old build
+        # from an unpinned base, or a Dockerfile edited since). It still runs,
+        # so warn; run_nightly.sh rebuilds these before the orchestrator starts.
+        for image, reason in stale_images(sandbox_images):
+            console.print(f"  [yellow]warning: {image}: {reason}; rebuild with: {build_command(image)}[/yellow]")
 
     console.print(f"Loaded {len(tasks)} tasks across {len({t.dimension for t in tasks})} dimensions")
 

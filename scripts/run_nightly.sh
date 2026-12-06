@@ -28,6 +28,8 @@
 #   NITE_CONFIG       Config path (default: config/eval_config.yaml)
 #   NITE_TARGET_GPU   GPU ID for target llama-swap (default: 1)
 #   NITE_JUDGE_GPU    GPU ID for judge servers (default: 2)
+#   NITE_SANDBOX_REBUILD  0 = only warn about a sandbox image not built from
+#                     the current Dockerfile, instead of rebuilding it
 #   NITE_HEARTBEAT_URL  Healthchecks.io / Better Stack heartbeat URL (optional).
 #                     Pinged on success, <url>/fail on any non-zero exit.
 #   NITE_HEARTBEAT_START  1 to also ping <url>/start (Healthchecks.io only)
@@ -59,6 +61,10 @@ TARGET_GPU="${NITE_TARGET_GPU:-${TARGET_GPU:-1}}"
 JUDGE_GPU="${NITE_JUDGE_GPU:-${JUDGE_GPU:-2}}"
 CONFIG="${NITE_CONFIG:-config/eval_config.yaml}"
 LLAMA_SERVER="${LLAMA_SERVER_BIN:?LLAMA_SERVER_BIN not set — copy .env.example to .env}"
+# The judges get their own binary so rebuilding llama.cpp for a new target
+# model does not silently change the judges' numerics too. Unset = same binary
+# as before this setting existed.
+JUDGE_LLAMA_SERVER="${JUDGE_LLAMA_SERVER_BIN:-$LLAMA_SERVER}"
 LLAMA_SWAP="${LLAMA_SWAP_BIN:?LLAMA_SWAP_BIN not set — copy .env.example to .env}"
 LLAMA_SWAP_CONFIG="config/llama_swap_config.yaml"
 JUDGE_MODEL_DIR="${JUDGE_MODEL_DIR:?JUDGE_MODEL_DIR not set — copy .env.example to .env}"
@@ -161,7 +167,11 @@ if [ "$STALE" -gt 0 ]; then
 fi
 echo "GPU assignment OK (target=${TARGET_GPU_UUID}, judge=${JUDGE_GPU_UUID})"
 
-# --- Build missing coding sandbox images ---
+# --- Build missing or stale coding sandbox images ---
+# Each image is labelled with the sha256 of the Dockerfile it came from. An
+# image without the label, or with another hash, was built from something other
+# than the checkout's Dockerfile (an older build from a then-unpinned base, or
+# a Dockerfile edited since) and is rebuilt. NITE_SANDBOX_REBUILD=0 only warns.
 # They are local-only tags, so a pruned one does not stop the run: each coding
 # task fails alone with "pull access denied" and scores 0.00. That lost the
 # whole coding dimension of run-20261204-060611. Build from the repo's
@@ -172,12 +182,31 @@ if [ -z "${NITE_DIMENSION:-}" ] || [ "$NITE_DIMENSION" = "coding" ]; then
     if docker info > /dev/null 2>&1; then
         echo "Checking coding sandbox images..."
         for image in $(sed -n 's/^  image: *//p' tasks/coding/*.yaml | sort -u); do
+            name="${image%%:*}"
+            dockerfile="Dockerfile.sandbox-${name#nite-eval-}"
+            want="$(sha256sum "$dockerfile" | cut -d' ' -f1)"
             if docker image inspect "$image" > /dev/null 2>&1; then
+                have="$(docker image inspect --format \
+                    '{{ index .Config.Labels "nite-eval.dockerfile-sha256" }}' "$image" 2>/dev/null)" || have=""
+                if [ "$have" = "$want" ]; then
+                    continue
+                fi
+                if [ "${NITE_SANDBOX_REBUILD:-1}" != "1" ]; then
+                    echo "WARNING: $image was not built from the current $dockerfile (NITE_SANDBOX_REBUILD=0, using it anyway)"
+                    continue
+                fi
+                echo "Rebuilding $image: not built from the current $dockerfile..."
+                # A failed rebuild (registry down, no network) keeps the old
+                # image rather than losing the night; the orchestrator warns.
+                docker build -f "$dockerfile" -t "$image" \
+                    --label "nite-eval.dockerfile-sha256=$want" . \
+                    > "results/build-${name}.log" 2>&1 \
+                    || echo "WARNING: rebuilding $image failed, using the old image — see results/build-${name}.log"
                 continue
             fi
-            name="${image%%:*}"
-            echo "Building missing $image from Dockerfile.sandbox-${name#nite-eval-}..."
-            docker build -f "Dockerfile.sandbox-${name#nite-eval-}" -t "$image" . \
+            echo "Building missing $image from $dockerfile..."
+            docker build -f "$dockerfile" -t "$image" \
+                --label "nite-eval.dockerfile-sha256=$want" . \
                 > "results/build-${name}.log" 2>&1 || {
                 echo "ERROR: building $image failed — see results/build-${name}.log"
                 exit 1
@@ -217,6 +246,9 @@ else
 fi
 
 # --- Start judge servers if not running ---
+if [ "$JUDGE_LLAMA_SERVER" = "$LLAMA_SERVER" ]; then
+    echo "Judges use the target's llama-server; set JUDGE_LLAMA_SERVER_BIN in .env to pin them to their own build."
+fi
 start_judge() {
     local model_path="$1"
     local port="$2"
@@ -231,7 +263,7 @@ start_judge() {
 
     echo "Starting $name on :$port (GPU ${gpu_override:-$JUDGE_GPU_UUID})..."
     local gpu="${gpu_override:-${JUDGE_GPU_UUID:-${NITE_JUDGE_UUID:-$JUDGE_GPU}}}"
-    CUDA_VISIBLE_DEVICES="$gpu" "$LLAMA_SERVER" \
+    CUDA_VISIBLE_DEVICES="$gpu" "$JUDGE_LLAMA_SERVER" \
         -m "$model_path" \
         --port "$port" \
         -ngl 999 --ctx-size 4096 -np 1 --no-webui \

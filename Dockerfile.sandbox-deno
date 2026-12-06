@@ -5,7 +5,11 @@
 # Claude Vision, wine lookup) rather than importing the Supabase or Anthropic
 # SDKs, which keeps the suite hermetic and makes every error path testable.
 
-FROM denoland/deno:alpine-2.1.4
+# Pinned by digest (multi-arch index, resolved 2026-12-06). A tag moves when
+# upstream republishes it, so a rebuild months later would silently change the
+# toolchain a coding score was measured on. To move: resolve the tag's current
+# digest, update it here, and expect coding scores to need re-baselining.
+FROM denoland/deno:alpine-2.1.4@sha256:bbbc64e254c4fbd928da597faae8633e2302c630386f3469595444c0b29e14d6
 
 # Deno writes its cache to $DENO_DIR; the rootfs is read-only at run time, so
 # point it at the tmpfs.

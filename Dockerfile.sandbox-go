@@ -11,7 +11,11 @@
 
 # Debian rather than alpine: `go test -race` needs cgo and a C toolchain, and
 # the race detector on musl is unreliable even with gcc installed.
-FROM golang:1.23
+# Pinned by digest (multi-arch index, resolved 2026-12-06). A tag moves when
+# upstream republishes it, so a rebuild months later would silently change the
+# toolchain a coding score was measured on. To move: resolve the tag's current
+# digest, update it here, and expect coding scores to need re-baselining.
+FROM golang:1.23@sha256:60deed95d3888cc5e4d9ff8a10c54e5edc008c6ae3fba6187be6fb592e19e8c0
 
 WORKDIR /skeleton
 
