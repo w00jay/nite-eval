@@ -626,6 +626,12 @@ This requires each coding task to state an API contract in its prompt, since a
 hidden suite has to compile against something. That trades API-design freedom for
 measurability.
 
+The sandbox base images are pinned by digest, and `run_nightly.sh` labels each
+image it builds with the sha256 of its Dockerfile. An image without the label,
+or with another hash, was not built from the checkout's Dockerfile and is
+rebuilt before the run (`NITE_SANDBOX_REBUILD=0` only warns). A failed rebuild
+keeps the old image; a missing image that cannot be built stops the run.
+
 ## Judges
 
 Two judges with complementary biases, routed by scoring dimension:
@@ -647,6 +653,10 @@ MUST pick exactly 1, 3, or 5"*, and 1579 of 2149 historical scores duly landed o
 before that date carry a quantization the current prompt does not.
 
 Calibration: neither judge alone reaches Cohen's kappa > 0.6, but dimension routing exploits their complementary error profiles.
+
+The judges run on `JUDGE_LLAMA_SERVER_BIN` when it is set in `.env`, and on the
+target's `LLAMA_SERVER_BIN` otherwise. Set it: rebuilding llama.cpp for a new
+target model otherwise changes the judges' build too, and with it every score.
 
 ## Output
 

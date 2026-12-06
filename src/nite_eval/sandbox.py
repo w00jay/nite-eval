@@ -18,6 +18,7 @@ never a bind mount, so a symlink in model output cannot reach host paths.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import logging
 import re
@@ -283,16 +284,66 @@ def missing_images(images: set[str]) -> list[str]:
     return sorted(image for image in images if _docker(["image", "inspect", image], timeout=15).returncode != 0)
 
 
+# Label a sandbox image carries with the sha256 of the Dockerfile it was built
+# from. The coding images are local tags, so nothing else ties an image on the
+# host to the Dockerfile in the checkout: an image built in April from an
+# unpinned base and an image built today read the same to `docker run`.
+DOCKERFILE_LABEL = "nite-eval.dockerfile-sha256"
+
+
+def dockerfile_for(image: str, repo_dir: Path | None = None) -> Path | None:
+    """`Dockerfile.sandbox-go` for `nite-eval-go:1.23`; None outside the convention."""
+    name = image.split(":", 1)[0]
+    if not name.startswith("nite-eval-"):
+        return None
+    return (repo_dir or Path()) / f"Dockerfile.sandbox-{name.removeprefix('nite-eval-')}"
+
+
+def dockerfile_sha256(path: Path) -> str:
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
 def build_command(image: str) -> str:
     """The `docker build` that produces a sandbox image, by repo convention.
 
     `nite-eval-go:1.23` comes from `Dockerfile.sandbox-go`. An image outside
-    that convention is not ours to build, so it gets a pull instead.
+    that convention is not ours to build, so it gets a pull instead. When the
+    Dockerfile is reachable from the working directory, the command labels the
+    image with its hash so stale_images() can tell it apart from an old build.
     """
-    name = image.split(":", 1)[0]
-    if name.startswith("nite-eval-"):
-        return f"docker build -f Dockerfile.sandbox-{name.removeprefix('nite-eval-')} -t {image} ."
-    return f"docker pull {image}"
+    dockerfile = dockerfile_for(image)
+    if dockerfile is None:
+        return f"docker pull {image}"
+    cmd = f"docker build -f {dockerfile} -t {image}"
+    if dockerfile.exists():
+        cmd += f" --label {DOCKERFILE_LABEL}={dockerfile_sha256(dockerfile)}"
+    return cmd + " ."
+
+
+def stale_images(images: set[str], repo_dir: Path | None = None) -> list[tuple[str, str]]:
+    """(image, reason) for sandbox images not built from the checkout's Dockerfile.
+
+    An image with no label predates labelling and may have been built from a
+    different base than the Dockerfile now pins. It still runs, so this warns
+    rather than failing; scripts/run_nightly.sh rebuilds such images.
+    """
+    out: list[tuple[str, str]] = []
+    for image in sorted(images):
+        dockerfile = dockerfile_for(image, repo_dir)
+        if dockerfile is None or not dockerfile.exists():
+            continue
+        proc = _docker(
+            ["image", "inspect", "--format", f'{{{{ index .Config.Labels "{DOCKERFILE_LABEL}" }}}}', image],
+            timeout=15,
+        )
+        if proc.returncode != 0:
+            continue  # absent images are missing_images()' job
+        built_from = proc.stdout.strip()
+        if built_from in ("", "<no value>"):
+            out.append((image, "built before Dockerfile labelling; base image unknown"))
+        elif built_from != dockerfile_sha256(dockerfile):
+            out.append((image, f"built from a different {dockerfile.name}"))
+    return out
 
 
 def reap_orphans(older_than_seconds: int = 0, label: str = SANDBOX_LABEL) -> list[str]:
