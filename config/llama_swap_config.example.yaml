@@ -66,6 +66,21 @@ models:
       -fa on --cache-type-k q8_0 --cache-type-v q8_0 --no-webui --metrics
     group: "target-gpu"
 
+  # Qwen4-35B-A3B at 3.50 bpw: ISTA-DASLab's GSQ-RCO IQ3_S, a per-tensor mixed
+  # quant, on the same qwen4 build. Unlike the unsloth files its n-gram table is
+  # not shipped as shard 00002: download ngram/Qwen4-35B-A3B-ngram-BF16.gguf
+  # (40.96 GB) from the same repo and attach it with --ple. It is mmapped and
+  # read from disk, never placed in VRAM. 16253 MiB on the 3090 at ctx 65536.
+  "qwen4-35b-a3b-iq3s":
+    cmd: >
+      env CUDA_VISIBLE_DEVICES=GPU-XXXXXXXX-XXXX-XXXX-XXXX-XXXXXXXXXXXX
+      /ABS/PATH/TO/llama.cpp-qwen4/build/bin/llama-server
+      -m /ABS/PATH/TO/models/Qwen4-35B-A3B-GSQ-RCO-IQ3_S-00001-of-00002.gguf
+      --ple /ABS/PATH/TO/models/Qwen4-35B-A3B-ngram-BF16.gguf
+      --port ${PORT} -ngl 999 --ctx-size 65536
+      -fa on --cache-type-k q8_0 --cache-type-v q8_0 --no-webui --metrics
+    group: "target-gpu"
+
   # Muse-Glimmer-30B (meta-models/Muse-Glimmer-30B-GGUF, Q4_K_M, 15.6 GiB).
   # arch `muse-glimmer`: 52 layers, 39 sliding-attention and 13 full, vocab
   # 202048. Multimodal upstream; the mmproj is not loaded since nite-eval is

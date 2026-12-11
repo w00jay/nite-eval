@@ -340,6 +340,25 @@ models:
     chat_template_kwargs:
       reasoning_effort: "high"
 
+  # Qwen4-35B-A3B at 3.50 bpw (ISTA-DASLab GSQ-RCO IQ3_S), run beside the
+  # unsloth UD-IQ4_XS entry above to measure what the smaller quant costs here.
+  # Two things differ, not one: the main weights (IQ3_S-centred mixed quant vs
+  # UD-IQ4_XS) and the n-gram table (BF16 vs unsloth's IQ4_NL). The card puts
+  # IQ3_S at 98.4% of the base model's task average.
+  #
+  # Settings mirror qwen4-35b-a3b because the template is the same. Probed on
+  # the live model 2026-12-10: reasoning_effort accepts xhigh/high/low with
+  # high the default; "medium" and "off" raise template exceptions (HTTP 500).
+  # Tools, turn 1 of 5 tasks at reasoning_effort high: prompt-text 10/10 clean,
+  # native 10/10 clean, no repairs; native turn 2 accepted 5/5. Prompt-text
+  # path kept so the two quants are measured the same way.
+  #
+  # 16253 MiB peak on the 3090 at ctx 65536, about 4.2 GB under the IQ4_XS.
+  - name: "qwen4-35b-a3b-iq3s"
+    backend: "llama.cpp"
+    chat_template_kwargs:
+      reasoning_effort: "high"
+
   - name: "muse-glimmer-30b"
     backend: "llama.cpp"
     native_tools: true
