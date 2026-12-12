@@ -62,7 +62,11 @@ import yaml
 #    alone and 0 after two other planning tasks (P1, 2026-12-14). Turning it off
 #    changes generation on every task, so every model's scores move; one coding
 #    cell went 0.675 -> 0.058 on one run. The judges are unchanged.
-SCORING_EPOCH = 4
+# 5: 2026-12-18, planning phase 3: planning_artemis_medium_01 and
+#    planning_brain_hard_01 added. Tasks 15 -> 17, so planning and the
+#    composite move for every model. Held until epoch 4, because with the prompt
+#    cache on, adding tasks changed the order and moved unrelated tasks' scores.
+SCORING_EPOCH = 5
 
 _FINGERPRINT_CHUNK = 1 << 20
 _VERSION_TIMEOUT_S = 15

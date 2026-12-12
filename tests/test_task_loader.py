@@ -9,17 +9,17 @@ TASKS_DIR = Path("tasks")
 
 def test_load_all_tasks():
     tasks = load_tasks(TASKS_DIR)
-    assert len(tasks) == 15
+    assert len(tasks) == 17
 
 
 def test_load_by_dimension():
-    for dim, expected in [("research", 3), ("planning", 3), ("coding", 4), ("agentic", 5)]:
+    for dim, expected in [("research", 3), ("planning", 5), ("coding", 4), ("agentic", 5)]:
         tasks = load_tasks(TASKS_DIR, dimension=dim)
         assert len(tasks) == expected, f"{dim}: expected {expected}, got {len(tasks)}"
 
 
 def test_load_by_difficulty():
-    for diff, expected in [("easy", 4), ("medium", 6), ("hard", 5)]:
+    for diff, expected in [("easy", 4), ("medium", 7), ("hard", 6)]:
         tasks = load_tasks(TASKS_DIR, difficulty=diff)
         assert len(tasks) == expected, f"{diff}: expected {expected}, got {len(tasks)}"
 

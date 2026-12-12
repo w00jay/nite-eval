@@ -6,10 +6,10 @@ Built for dual-GPU rigs running [llama.cpp](https://github.com/ggerganov/llama.c
 
 ## What it does
 
-Evaluates local models across 4 dimensions (15 tasks total):
+Evaluates local models across 4 dimensions (17 tasks total; 15 before scoring epoch 5):
 
 - **Research** (3 tasks) — multi-step information gathering and synthesis
-- **Planning** (3 tasks) — task decomposition, dependency ordering, risk assessment
+- **Planning** (5 tasks, one per source project) — task decomposition, dependency ordering, risk assessment, and acting on a constraint the tools report
 - **Coding** (4 tasks) — code generation with iterative tool use
 - **Agentic** (5 tasks) — multi-turn tool calling, error recovery, context maintenance
 
