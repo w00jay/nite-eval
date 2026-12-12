@@ -46,7 +46,12 @@ import yaml
 #
 # 1: 2026-12-06, the first recorded epoch. Runs before it carry no epoch and
 #    are not known to share one; compare them with care.
-SCORING_EPOCH = 1
+# 2: 2026-12-12, research_wine_medium_01 rewritten in place: verdicts removed
+#    from its fixtures, one contradicting fact planted, `grounding` and
+#    `contradiction_handling` added and the other weights cut to fit; and
+#    agentic_brain_easy_01 the same way (an earlier decision planted in its
+#    search results). Research, agentic and the composite move for every model.
+SCORING_EPOCH = 2
 
 _FINGERPRINT_CHUNK = 1 << 20
 _VERSION_TIMEOUT_S = 15

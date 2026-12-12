@@ -24,6 +24,8 @@
 # Environment variables:
 #   NITE_MODELS       Space-separated model list (default: all from config)
 #   NITE_DIMENSION    Filter to one dimension (default: all)
+#   NITE_DIFFICULTY   Filter to one difficulty (default: all); with NITE_DIMENSION
+#                     it picks out a single task for a pilot, e.g. agentic + easy
 #   NITE_RESUME       Resume a run by ID, e.g. run-20260830-231628
 #   NITE_CONFIG       Config path (default: config/eval_config.yaml)
 #   NITE_TARGET_GPU   GPU ID for target llama-swap (default: 1)
@@ -312,6 +314,9 @@ if [ -n "${NITE_MODELS:-}" ]; then
 fi
 if [ -n "${NITE_DIMENSION:-}" ]; then
     ORCH_ARGS+=(--dimension "$NITE_DIMENSION")
+fi
+if [ -n "${NITE_DIFFICULTY:-}" ]; then
+    ORCH_ARGS+=(--difficulty "$NITE_DIFFICULTY")
 fi
 # Resume a checkpointed run. The orchestrator has always supported --resume, but
 # this script could not pass it, so continuing an interrupted run meant starting
