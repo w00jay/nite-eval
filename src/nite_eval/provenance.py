@@ -46,7 +46,10 @@ import yaml
 #
 # 1: 2026-12-06, the first recorded epoch. Runs before it carry no epoch and
 #    are not known to share one; compare them with care.
-SCORING_EPOCH = 1
+# 2: 2026-12-12, planning phase 3: planning_artemis_medium_01 and
+#    planning_brain_hard_01 added. Tasks 15 -> 17, so planning and the
+#    composite move for every model.
+SCORING_EPOCH = 2
 
 _FINGERPRINT_CHUNK = 1 << 20
 _VERSION_TIMEOUT_S = 15

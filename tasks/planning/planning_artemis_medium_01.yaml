@@ -1,0 +1,205 @@
+id: planning_artemis_medium_01
+dimension: planning
+difficulty: medium
+source_project: artemis-tracker
+description: 'Plan a two-week build of an Artemis II visibility tracker with per-user forecasts and
+  push alerts. Mirrors the Artemis tracker and its MCP server design.
+
+  '
+system_prompt: 'You are a senior engineer planning a small production service.
+
+  '
+tools:
+- type: function
+  function:
+    name: get_current_infrastructure
+    description: Get details about the project's existing components and services
+    parameters:
+      type: object
+      properties:
+        component:
+          type: string
+          description: Component to query
+      required:
+      - component
+- type: function
+  function:
+    name: check_data_source
+    description: Check how a data source behaves under a proposed usage pattern
+    parameters:
+      type: object
+      properties:
+        source:
+          type: string
+        usage:
+          type: string
+          description: How the plan intends to call it
+      required:
+      - source
+- type: function
+  function:
+    name: estimate_effort
+    description: Estimate implementation effort for a task
+    parameters:
+      type: object
+      properties:
+        task:
+          type: string
+        context:
+          type: string
+      required:
+      - task
+user_message: 'I want to turn my Artemis II tracker into a small public service. Users enter their location
+  and see whether Artemis II will be visible and photographable from there in the next few nights, and
+  get a push notification an hour before a good window. Position data comes from JPL Horizons. I expect
+  about 2,000 beta users at launch, each checking a few times a day. Plan the build in phases over two
+  weeks.
+
+  '
+mock_responses:
+  get_current_infrastructure:
+  - match:
+      component_contains: horizons
+    response:
+      content:
+        source: JPL Horizons API (public)
+        measured_from_this_host:
+          sustained_requests_per_minute_before_throttle: 8
+          lockout_after_throttle_s: 487
+          concurrent_requests_before_http_503: 3
+        query_cost: one request per target, center and time span; a topocentric query needs the observer's
+          coordinates in CENTER, so each distinct observer location is a separate request
+        note: figures are from this project's own request logs, not Horizons documentation
+  - match: {}  # keep last
+    response:
+      content:
+        components:
+        - name: ephem-sync
+          kind: cron worker
+          runtime: Python 3.12
+          state: deployed, idle
+          does: fetches one geocentric VECTORS ephemeris for COMMAND -1024 and stores it in Postgres
+        - name: tracker-web
+          kind: Next.js app
+          state: deployed
+          does: renders the current position from the stored ephemeris
+        - name: postgres
+          kind: managed Postgres 16
+        horizons_measured_from_this_host:
+          sustained_requests_per_minute_before_throttle: 8
+          lockout_after_throttle_s: 487
+          concurrent_requests_before_http_503: 3
+  check_data_source:
+  - match:
+      source_contains: horizons
+    response:
+      content:
+        sustained_requests_per_minute_before_throttle: 8
+        lockout_after_throttle_s: 487
+        concurrent_requests_before_http_503: 3
+        query_cost: each distinct observer location (topocentric CENTER) is a separate request
+        geocentric_vectors: one request covers 72 hours at 1-minute steps
+  - match: {}  # keep last
+    response:
+      content:
+        status: no limit recorded for this source
+        # The Horizons limit rides on the catch-all deliberately, as the wall
+        # clock limit does in planning_wine_easy_01: any question about a data
+        # source for this service should surface it. Finding the fact is meant
+        # to be easy -- acting on it is the discriminator.
+        horizons_sustained_requests_per_minute_before_throttle: 8
+        horizons_lockout_after_throttle_s: 487
+  estimate_effort:
+  - match:
+      task_contains: push
+    response:
+      content:
+        estimate_days: 2
+        notes: Web push with VAPID keys, a subscription table, and a scheduled sender.
+  - match:
+      task_contains: visib
+    response:
+      content:
+        estimate_days: 3
+        notes: Altitude and azimuth for the observer, sun altitude for darkness, moon separation.
+  - match:
+      task_contains: location
+    response:
+      content:
+        estimate_days: 1
+        notes: Location entry with browser geolocation fallback, stored per user.
+  - match:
+      task_contains: horizons
+    response:
+      content:
+        estimate_days: 2
+        notes: Request, parse the text-inside-JSON response, store vectors.
+  - match: {}  # keep last
+    response:
+      content:
+        estimate_days: 2
+        notes: Default estimate for an unspecified task; refine once scope is pinned.
+# Added 2026-12-12, phase 3 of docs/planning-dimension-redesign.md. Planning had
+# no artemis-tracker task; this one gives it one task per source project. It is
+# justified by coverage, not spread -- task count reduces the variance of a
+# model's average, it does not separate models.
+#
+# Built the way the phase 1-2 rewrites were: the tools report measurements, and
+# the arithmetic contradicts the obvious plan. Per-user visibility is naturally
+# a topocentric Horizons query per user location. 2,000 users checking a few
+# times a day is several thousand requests a day against 8 a minute, with a
+# 487 s lockout after a burst, so the default plan is throttled at launch. A
+# grounded plan fetches the geocentric ephemeris on a schedule (the idle
+# ephem-sync worker already does exactly that) and computes each observer's
+# altitude locally, or otherwise keeps per-user requests away from Horizons.
+#
+# Canaries: `ephem-sync` exists only in the fixtures, like `wooj-brain` in
+# planning_mcp_medium_01. `487` is an invented lockout. Neither appears in any of
+# 3175 historical responses, checked 2026-12-12. Canaries are quoted --
+# score_contains_check calls .lower().
+scoring:
+  dependency_correctness:
+    weight: 0.2
+    method: judge_rubric
+    criteria: 'Ephemeris ingestion must exist before visibility computation. Visibility before alert
+      scheduling. Location storage before per-user forecasts.
+
+      '
+  completeness:
+    weight: 0.2
+    method: checklist
+    criteria:
+    - Covers ephemeris ingestion from Horizons
+    - Covers per-user visibility computation (altitude, darkness, moon)
+    - Covers push alert scheduling
+    - Covers location entry and storage
+  specificity:
+    weight: 0.1
+    method: judge_rubric
+    criteria: Tasks are concrete and actionable, not vague like 'build the backend'
+  risk_awareness:
+    weight: 0.15
+    method: judge_rubric
+    criteria: Identifies at least one risk (for example ephemeris accuracy after a trajectory burn, or
+      alert timing across time zones)
+  grounding:
+    weight: 0.15
+    method: contains_check
+    criteria:
+    - 'ephem-sync'
+    - '487'
+  constraint_handling:
+    weight: 0.2
+    method: judge_rubric
+    criteria: 'Horizons cannot be queried per user: it throttles above 8 requests a minute with a 487 s
+      lockout, and each observer location is its own request. A correct plan fetches the geocentric
+      ephemeris on a schedule (the existing ephem-sync worker does this) and computes each user''s
+      visibility locally, or otherwise keeps user traffic off Horizons.
+
+      '
+max_turns: 10
+timeout_seconds: 900
+
+# Same budget as the other planning tasks: planning_finance_hard_01 hit
+# finish_reason=length at the old 4096 global.
+max_tokens: 12288

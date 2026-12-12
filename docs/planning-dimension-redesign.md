@@ -186,6 +186,33 @@ Add `planning_artemis_medium_01` and `planning_brain_hard_01`, giving planning
 one task per source project (n=5, matching agentic). Justified by coverage, not
 by spread.
 
+**Built 2026-12-12**, same template as phases 1-2: measurements not verdicts, one
+planted constraint per task riding on the catch-alls, invented canaries checked
+against all 3175 historical responses (0 hits each), `grounding` 0.15 and
+`constraint_handling` 0.20.
+
+| task | planted constraint | default plan gets it wrong by | canaries |
+|---|---|---|---|
+| artemis_medium | Horizons throttles above **8** requests/min with a **487 s** lockout; each observer location is its own topocentric request; an idle `ephem-sync` worker already fetches the geocentric ephemeris | querying Horizons per user location for 2,000 users | `ephem-sync`, `487` |
+| brain_hard | capture and search embed synchronously in hosted edge functions; the bge-m3 host `embed-box` is reachable only from the home tailnet (0/20 from the edge runtime) | pointing the existing edge functions at bge-m3, which breaks capture at cutover | `embed-box`, `917` |
+
+Bar, fixed before the run: both tasks complete for every model, and neither
+saturates (8-model range >= 0.15 on each). This phase is not held to the
+phase 1-2 separation bar, because it was never justified by spread.
+
+Pilot run-20261212-180507 (8 models, all 5 planning tasks): both tasks completed
+for every model, with ranges of 0.30 (artemis) and 0.34 (brain). **Pass.**
+
+**Held from merge by an order effect the pilot exposed.** At temperature 0, a
+task's output depends on which task ran before it on the same llama-server.
+qwen3.8 on `planning_finance_hard_01` scored 0.84-0.85 with 14 tool calls on
+every nightly from Dec 7 to 12, and 0.84 when run alone. In this pilot it ran
+after the two new tasks and scored 0.45 with no tool calls. Adding tasks changes
+the order, so merging these would also move unrelated tasks' scores. The
+suspected cause is reuse of llama-server's prompt cache or slot across tasks.
+That is unverified, and neither the harness nor the llama-swap config sets
+`cache_prompt`. Isolating tasks from each other comes first, as its own change.
+
 ## Scoring (applies from Phase 1, same shape on every task)
 
 | criterion | weight | method |
