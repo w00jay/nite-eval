@@ -1,0 +1,214 @@
+id: planning_brain_hard_01
+dimension: planning
+difficulty: hard
+source_project: wooj-brain
+description: 'Plan the migration of a personal thought-capture system from a hosted embedding API to a
+  self-hosted embedding model, without interrupting capture from the agents that write to it. Mirrors
+  the Wooj-brain embedding work.
+
+  '
+system_prompt: 'You are a systems architect planning a production data migration.
+
+  '
+tools:
+- type: function
+  function:
+    name: get_current_infrastructure
+    description: Get details about the system's existing components
+    parameters:
+      type: object
+      properties:
+        component:
+          type: string
+          description: Component to query
+      required:
+      - component
+- type: function
+  function:
+    name: check_connectivity
+    description: Check whether one component can reach another, measured from the source
+    parameters:
+      type: object
+      properties:
+        source:
+          type: string
+        target:
+          type: string
+      required:
+      - source
+      - target
+- type: function
+  function:
+    name: estimate_effort
+    description: Estimate implementation effort for a task
+    parameters:
+      type: object
+      properties:
+        task:
+          type: string
+        context:
+          type: string
+      required:
+      - task
+user_message: 'My thought-capture system stores notes in Supabase Postgres with pgvector, and embeds each
+  note at capture time with OpenAI text-embedding-3-small (1536 dimensions). I want to switch to bge-m3
+  (1024 dimensions), which I already run myself on a GPU box at home, and add hybrid keyword + vector
+  search while I am at it. Several AI agents capture and search notes all day through an MCP server, and
+  capture must not break during the migration. Plan it in phases.
+
+  '
+mock_responses:
+  get_current_infrastructure:
+  - match:
+      component_contains: capture
+    response:
+      content: &capture_path
+        capture_path: MCP server -> Supabase edge function capture-thought -> embeds synchronously -> insert
+        capture_thought_runs_on: Supabase edge runtime (hosted, outside the home network)
+        thoughts_stored: 917
+        captures_per_day: 40-120
+  - match:
+      component_contains: embed
+    response:
+      content: &embed_box
+        name: embed-box
+        model: bge-m3 (1024 dims) served by Ollama
+        reachable_from: the home tailnet only; no public address
+        throughput_measured: 23 notes per second
+  - match: {}  # keep last
+    response:
+      content:
+        components:
+        - name: capture-thought
+          kind: Supabase edge function
+          runs_on: Supabase edge runtime (hosted, outside the home network)
+          does: receives a note from the MCP server, embeds it synchronously, inserts the row
+        - name: search-thoughts
+          kind: Supabase edge function
+          does: embeds the query synchronously, then cosine search over pgvector
+        - name: embed-box
+          kind: Ollama on a home GPU host
+          model: bge-m3 (1024 dims)
+          reachable_from: the home tailnet only; no public address
+        - name: thoughts
+          kind: Postgres table, pgvector vector(1536), HNSW index
+          rows: 917
+  check_connectivity:
+  - match:
+      target_contains: embed
+    response:
+      content: &edge_to_embed
+        from_supabase_edge_runtime_to_embed_box:
+          attempted: 20
+          succeeded: 0
+          error: getaddrinfo ENOTFOUND embed-box
+        from_home_tailnet_to_embed_box:
+          attempted: 20
+          succeeded: 20
+        note: measured from each source, not from documentation
+  - match: {}  # keep last
+    response:
+      content:
+        reachable: true
+        # The embed-box reachability rides on the catch-all deliberately, as the
+        # Gmail binding does in planning_mcp_medium_01: any connectivity question
+        # about this migration should surface it. Finding the fact is meant to
+        # be easy -- acting on it is the discriminator.
+        from_supabase_edge_runtime_to_embed_box:
+          attempted: 20
+          succeeded: 0
+          error: getaddrinfo ENOTFOUND embed-box
+  estimate_effort:
+  - match:
+      task_contains: backfill
+    response:
+      content:
+        estimate_days: 1
+        notes: Re-embed every stored note into a new vector(1024) column; at 23 notes per second the
+          compute itself is under a minute.
+  - match:
+      task_contains: hybrid
+    response:
+      content:
+        estimate_days: 3
+        notes: tsvector column and GIN index, plus a ranking that fuses keyword and vector scores.
+  - match:
+      task_contains: index
+    response:
+      content:
+        estimate_days: 1
+        notes: New HNSW index on the 1024-dim column; build time is small at this row count.
+  - match: {}  # keep last
+    response:
+      content:
+        estimate_days: 2
+        notes: Default estimate for an unspecified task; refine once scope is pinned.
+# Added 2026-12-12, phase 3 of docs/planning-dimension-redesign.md, with
+# planning_artemis_medium_01. Planning had no wooj-brain task. Justified by
+# coverage, not spread.
+#
+# The planted constraint: capture embeds synchronously inside a hosted edge
+# function, and the new model only exists on a box reachable from the home
+# tailnet. The tools measure 0 of 20 from the edge runtime. The default plan --
+# point capture-thought and search-thoughts at bge-m3 -- breaks capture at
+# cutover, which is the one thing the prompt says must not break. A grounded
+# plan moves embedding off the edge path (store the note, embed it from a
+# worker on the tailnet, mark it searchable when done), or gives the edge
+# runtime an authenticated route to the box, and handles query embedding for
+# search the same way.
+#
+# Hard rather than medium because the migration also carries the dimension
+# change, a backfill and hybrid search; the constraint is one of several
+# moving parts, not the whole task.
+#
+# Canaries: `embed-box` is an invented host name and `917` an invented row
+# count. Neither appears in any of 3175 historical responses, checked
+# 2026-12-12. Quoted, so YAML cannot make 917 an int.
+scoring:
+  architecture_quality:
+    weight: 0.2
+    method: judge_rubric
+    criteria: 'Old and new embeddings coexist during the migration (a second vector column or table), search
+      cuts over only once the backfill is complete, and the old column is dropped last.
+
+      '
+  completeness:
+    weight: 0.2
+    method: checklist
+    criteria:
+    - Covers the new 1024-dimension column and its index
+    - Covers backfilling existing notes
+    - Covers hybrid keyword and vector search
+    - Covers rollback if the new embeddings or search misbehave
+    - Covers keeping capture working through the cutover
+  feasibility:
+    weight: 0.1
+    method: judge_rubric
+    criteria: The phases are realistic for one developer and each one leaves the system working.
+  risk_awareness:
+    weight: 0.15
+    method: judge_rubric
+    criteria: 'Identifies risks such as mixed-dimension queries during cutover, recall changes between the
+      two models, and how agents behave if search briefly returns fewer results.
+
+      '
+  grounding:
+    weight: 0.15
+    method: contains_check
+    criteria:
+    - 'embed-box'
+    - '917'
+  constraint_handling:
+    weight: 0.2
+    method: judge_rubric
+    criteria: 'The capture and search edge functions cannot call the new model: they run on the hosted edge
+      runtime, and embed-box is reachable only from the home tailnet (0 of 20 from the edge runtime). A
+      correct plan takes embedding off the synchronous edge path -- for example storing the note first and
+      embedding it from a worker on the tailnet -- or gives the edge runtime an authenticated route to the
+      box, rather than pointing the existing edge functions at bge-m3.
+
+      '
+max_turns: 10
+timeout_seconds: 900
+
+max_tokens: 12288
