@@ -690,6 +690,19 @@ before that date carry a quantization the current prompt does not.
 
 Calibration: neither judge alone reaches Cohen's kappa > 0.6, but dimension routing exploits their complementary error profiles.
 
+**What a judge reads.** Coding judges read the files the model wrote, plus its
+closing text. Research, planning and agentic judges read the final answer, plus
+any passage of 300 or more characters that the model wrote alongside an earlier
+tool call. Each earlier passage is labelled with its turn, and the final answer
+comes last under its own label. Until 2026-12-12 they read only the last
+tool-free turn. On one qwen3.6 planning run that meant an 852-char closing
+summary was scored and the 5572-char plan from turn 1 was not. The response
+block is fitted to the room each judge leaves (6000 chars at most for the local
+pair). The final answer is kept whole first, and any earlier passage that did
+not fit is named at the top. Each turn's text is stored in `turn_texts`.
+`task_results.final_response` still means the last tool-free answer. This was a
+scoring-epoch change (epoch 3).
+
 The judges run on `JUDGE_LLAMA_SERVER_BIN` when it is set in `.env`, and on the
 target's `LLAMA_SERVER_BIN` otherwise. Set it: rebuilding llama.cpp for a new
 target model otherwise changes the judges' build too, and with it every score.

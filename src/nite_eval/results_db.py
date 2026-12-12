@@ -5,6 +5,7 @@ Schema:
   task_results   — per-model per-task results (the checkpoint unit)
   score_details  — per-dimension scores with judge reasoning
   tool_calls     — recorded tool call sequences for provenance
+  turn_texts     — per-turn assistant prose, so what a judge saw is checkable
 """
 
 from __future__ import annotations
@@ -78,6 +79,23 @@ CREATE TABLE IF NOT EXISTS tool_calls (
     arguments   TEXT,              -- JSON
     result      TEXT,              -- JSON mock response
     PRIMARY KEY (run_id, model_name, task_id, turn, call_index),
+    FOREIGN KEY (run_id, model_name, task_id)
+        REFERENCES task_results(run_id, model_name, task_id)
+);
+
+-- Added 2026-12-12. final_response is the last tool-free turn only, and text
+-- written alongside an earlier tool call was stored nowhere, so a judge scoring
+-- a coda instead of the plan was invisible in the DB. CREATE IF NOT EXISTS
+-- runs on every open, so an existing DB gains the table empty.
+CREATE TABLE IF NOT EXISTS turn_texts (
+    run_id          TEXT NOT NULL,
+    model_name      TEXT NOT NULL,
+    task_id         TEXT NOT NULL,
+    turn            INTEGER NOT NULL,
+    content         TEXT,               -- assistant prose; tool-call blocks stripped, reasoning excluded
+    made_tool_call  INTEGER NOT NULL,   -- 0/1
+    from_reasoning  INTEGER NOT NULL DEFAULT 0,  -- 1: the turn's text was reasoning_content, so content is ''
+    PRIMARY KEY (run_id, model_name, task_id, turn),
     FOREIGN KEY (run_id, model_name, task_id)
         REFERENCES task_results(run_id, model_name, task_id)
 );
@@ -473,6 +491,40 @@ class ResultsDB:
                 "result": json.loads(row[4]) if row[4] else {},
             }
             for row in cursor.fetchall()
+        ]
+
+    # --- Per-turn prose ---
+
+    def save_turn_texts(self, run_id: str, model_name: str, task_id: str, turns: list[dict]) -> None:
+        """Save one row per turn: {turn, content, made_tool_call, from_reasoning}."""
+        self._conn.executemany(
+            "INSERT OR REPLACE INTO turn_texts "
+            "(run_id, model_name, task_id, turn, content, made_tool_call, from_reasoning) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?)",
+            [
+                (
+                    run_id,
+                    model_name,
+                    task_id,
+                    t["turn"],
+                    t.get("content") or "",
+                    int(bool(t.get("made_tool_call"))),
+                    int(bool(t.get("from_reasoning"))),
+                )
+                for t in turns
+            ],
+        )
+        self._conn.commit()
+
+    def get_turn_texts(self, run_id: str, model_name: str, task_id: str) -> list[dict]:
+        cursor = self._conn.execute(
+            "SELECT turn, content, made_tool_call, from_reasoning FROM turn_texts "
+            "WHERE run_id = ? AND model_name = ? AND task_id = ? ORDER BY turn",
+            (run_id, model_name, task_id),
+        )
+        return [
+            {"turn": r[0], "content": r[1], "made_tool_call": bool(r[2]), "from_reasoning": bool(r[3])}
+            for r in cursor.fetchall()
         ]
 
     # --- Query helpers ---

@@ -17,7 +17,9 @@ import contextlib
 import logging
 import sys
 from datetime import UTC, datetime
+from functools import partial
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 import yaml
 from rich.console import Console
@@ -31,6 +33,7 @@ from nite_eval.evidence import build_code_evidence, build_tool_evidence
 from nite_eval.gpu_check import GpuPlacementError, resolve_expected_uuids, verify_runtime_placement
 from nite_eval.gpu_check import preflight as gpu_preflight
 from nite_eval.judge import FLOW_JUDGE_DIMENSIONS, RoutedJudgeClient, build_judge
+from nite_eval.judge_text import JUDGE_TEXT_DIMENSIONS, build_judge_text, turn_prose
 from nite_eval.mock_tools import MockToolEnv, summarise_unmatched
 from nite_eval.model_manager import check_health, warm_up_model
 from nite_eval.provenance import collect_provenance, provenance_drift
@@ -63,6 +66,9 @@ from nite_eval.scoring import (
     score_with_judge,
 )
 from nite_eval.task_loader import TaskDefinition, load_tasks
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
 
 logger = logging.getLogger(__name__)
 console = Console()
@@ -133,6 +139,17 @@ def score_task(
     # criterion added to a task YAML would have been excluded the same way.
     code_evidence = build_code_evidence(conv, tools=task.tools)
 
+    # What judges read: the final answer plus substantive text the model wrote
+    # alongside earlier tool calls, fitted per criterion to the room that judge
+    # leaves. Coding keeps `final_response` — its judges see the code itself.
+    # Deterministic criteria (contains_check) still read `final_response`.
+    judge_text = build_judge_text(conv) if task.dimension in JUDGE_TEXT_DIMENSIONS else None
+
+    def judge_response(room: Callable[[], int]) -> str:
+        if judge_text is None or not judge_text.earlier:
+            return conv.final_response
+        return judge_text.render(room())
+
     for dim_name, dim_cfg in task.scoring.items():
         method = dim_cfg.get("method", "")
         weight = dim_cfg.get("weight", 0.0)
@@ -140,14 +157,17 @@ def score_task(
 
         if method == "judge_rubric":
             rubric = get_rubric(dim_name)
+            dim_evidence = evidence if dim_name in EVIDENCE_DIMENSIONS else ""
             sr = score_with_judge(
                 judge=judge,
                 dimension=dim_name,
                 rubric=rubric,
                 task_description=task.user_message,
-                model_response=conv.final_response,
+                model_response=judge_response(
+                    partial(judge.response_room, dim_name, rubric, task.user_message, dim_evidence, code_evidence)
+                ),
                 use_averaging=judge_averaging,
-                evidence=evidence if dim_name in EVIDENCE_DIMENSIONS else "",
+                evidence=dim_evidence,
                 code_evidence=code_evidence,
             )
             # score_with_judge sets weight=0.0 on JudgeError as an escape hatch.
@@ -198,7 +218,7 @@ def score_task(
                 judge=judge,
                 criteria=criteria_list,
                 task_description=task.user_message,
-                response_text=conv.final_response,
+                response_text=judge_response(judge.checklist_room),
             )
             sr = ScoreResult(
                 dimension=dim_name,
@@ -336,6 +356,20 @@ def collect_tool_records(conv: ConversationResult) -> list[dict]:
     ]
 
 
+def collect_turn_records(conv: ConversationResult) -> list[dict]:
+    """One turn_texts row per turn: the prose (calls stripped, reasoning excluded)
+    and whether the turn made a tool call."""
+    return [
+        {
+            "turn": turn.turn,
+            "content": turn_prose(turn),
+            "made_tool_call": bool(turn.parsed.tool_calls),
+            "from_reasoning": turn.from_reasoning,
+        }
+        for turn in conv.turns
+    ]
+
+
 def run_task(
     task: TaskDefinition,
     model_name: str,
@@ -423,6 +457,11 @@ def run_task(
     tool_records = collect_tool_records(conv)
     if tool_records:
         db.save_tool_calls(run_id, model_name, task.id, tool_records)
+    # Per-turn prose, for the same reason: final_response alone could not show
+    # that a judge had scored an 852-char coda instead of a 5572-char plan.
+    turn_records = collect_turn_records(conv)
+    if turn_records:
+        db.save_turn_texts(run_id, model_name, task.id, turn_records)
 
     if conv.error:
         if sandbox is not None:

@@ -276,6 +276,14 @@ raising judge `--ctx-size` above 4096, will not fit — move a judge to the P40
   4096` is fixed. The per-block caps were independent at 6000 chars each and
   could assemble past the window; `coding_mcp_hard_01` wrote 67181 chars in one
   run. `judge._fit_budget` trims the prose summary first and the artifacts last.
+- **Research/planning/agentic judges read every turn, not just the last
+  (2026-12-12, scoring epoch 3).** `judge_text.build_judge_text` adds earlier
+  prose of `SUBSTANTIVE_PROSE_CHARS` (300) or more that was written alongside a
+  tool call. It is labelled by turn, rendered before the final answer and fitted
+  to `judge.response_room`, because `_fit_budget` cuts from the tail and would
+  otherwise cut the final answer. Coding and `final_response` are unchanged.
+  `contains_check` still reads `final_response`. Per-turn prose is stored in
+  `turn_texts`.
 - **Grounding, measured by removing the tools (2026-09-09). Planning is the
   dimension-wide failure; research is one bad task.** The earlier note below is
   correlational — models that happened not to call tools. This is the
