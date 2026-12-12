@@ -49,6 +49,9 @@ class TaskDefinition:
     # Real execution environment. When present the task runs against a
     # container instead of mocks, and `automated` criteria become measurable.
     environment: dict[str, Any] = field(default_factory=dict)
+    # Facts the fixture author invented, so citing one proves retrieval. Feeds
+    # the report-only grounding flag (grounding.py), never a score.
+    canaries: list[str] = field(default_factory=list)
 
     @property
     def judge_dimensions(self) -> list[str]:
@@ -78,6 +81,27 @@ class TaskDefinition:
         ]
 
 
+def _canaries(data: dict[str, Any], path: Path) -> list[str]:
+    """A task's canaries: its `contains_check` grounding criteria, or a top-level list.
+
+    Both at once is an error rather than a merge, so there is one list to keep
+    in step with the fixtures. A non-string canary is an error too: a bare
+    0.847 parses as a float and matching calls .lower() on it.
+    """
+    declared = data.get("canaries")
+    grounding = (data.get("scoring") or {}).get("grounding") or {}
+    scored = None
+    if grounding.get("method") == "contains_check":
+        criteria = grounding.get("criteria")
+        scored = criteria if isinstance(criteria, list) else [criteria]
+    if declared is not None and scored is not None:
+        raise ValueError(f"{path}: declares both top-level canaries and a contains_check grounding criterion; keep one")
+    canaries = declared if declared is not None else (scored or [])
+    if not isinstance(canaries, list) or not all(isinstance(c, str) and c for c in canaries):
+        raise ValueError(f"{path}: canaries must be a list of non-empty strings, quote numbers: {canaries!r}")
+    return canaries
+
+
 def load_task(path: Path) -> TaskDefinition:
     """Load a single task from a YAML file."""
     with open(path) as f:
@@ -105,6 +129,7 @@ def load_task(path: Path) -> TaskDefinition:
         distractor_tools=data.get("distractor_tools", []),
         expected_tool_ordering=data.get("expected_tool_ordering", []),
         environment=data.get("environment", {}),
+        canaries=_canaries(data, path),
     )
 
 

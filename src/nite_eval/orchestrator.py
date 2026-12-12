@@ -965,6 +965,7 @@ def main() -> None:
             },
             judge_samples=3 if eval_cfg.get("judge_averaging", True) else 1,
             health_thresholds=health_thresholds,
+            canaries={t.id: t.canaries for t in tasks if t.canaries},
         )
         console.print(f"\nReport saved to [bold]{report_path}[/bold]")
 

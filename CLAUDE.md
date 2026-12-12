@@ -330,7 +330,8 @@ raising judge `--ctx-size` above 4096, will not fit — move a judge to the P40
   moves no historical score. The strongest single case: gemma4 received all 5
   `research_wine_medium_01` canaries in its tool results, cited none, and
   scored 0.825 — reproducibly across 4 runs. That is why this beats checking
-  `total_tool_calls > 0`.
+  `total_tool_calls > 0`. **Shipped 2026-12-12** as the report's "Grounding"
+  section (`grounding.py`; history: `scripts/grounding_flag_history.py`).
 - **Rubrics do not test grounding, and planning is the worst case.** Since
   2026-08-30, planning completed with zero tool calls 32 times (22.9%) scoring
   0.75 against 0.76 for tool-using runs; research scores *higher* without tools
