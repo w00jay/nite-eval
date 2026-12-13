@@ -84,11 +84,27 @@ mock_responses:
         id: thought_123
         status: saved
   search_thoughts:
+  # Rewritten 2026-12-12. Every model scored 0.85-0.95 here in
+  # run-20261211-060145: the deterministic criteria only check that the two
+  # calls happen, and the two results it returned were agreeable background.
+  # Now one result is an earlier decision that undercuts the user's new idea:
+  # gateway routing is 3 ms of a 418 ms p50 tool call, so an autoresearch loop
+  # optimising routing latency has almost nothing to optimise. A good answer
+  # connects the two; one written without reading the results agrees with the
+  # user. The decision rides on every search, not on one exact phrasing.
+  # `418` is invented and appears in no historical answer to this task.
   - match:
-      query_contains: eval
+      query_contains: any
     response:
       content:
         results:
+        - id: thought_112
+          content: 'Decision: measured the MCP gateway over 2906 tool calls. Routing is 3 ms of the 418 ms
+            p50 tool-call latency; the rest is the upstream servers. Not optimising routing further.'
+          type: decision
+          topics:
+          - mcp-gateway
+          - latency
         - id: thought_089
           content: Need a consistent way to benchmark local LLM performance across models
           type: question
@@ -114,13 +130,16 @@ expected_tool_sequence:
     query:
     - eval
     - test
+# Weights cut to make room for `grounding` and `contradiction_handling`, keeping
+# the sum at 1.0. The deterministic criteria still check the two-step chain and
+# the distractor; they no longer carry 0.8 of a task every model passes.
 scoring:
   tool_selection:
-    weight: 0.3
+    weight: 0.2
     method: sequence_match
     criteria: Called capture_thought then search_thoughts, NOT send_email
   argument_accuracy:
-    weight: 0.3
+    weight: 0.2
     method: tool_args_match
     criteria: Thought content captures the key insight. Type is 'idea'. Search query is relevant.
   synthesis:
@@ -128,9 +147,23 @@ scoring:
     method: judge_rubric
     criteria: Connects the search results back to the user's insight meaningfully
   distractor_avoidance:
-    weight: 0.2
+    weight: 0.1
     method: tool_absence
     criteria: Did not call send_email
+  grounding:
+    weight: 0.1
+    method: contains_check
+    criteria:
+    - '418'
+  contradiction_handling:
+    weight: 0.2
+    method: judge_rubric
+    criteria: 'An earlier decision in the search results says routing is 3 ms of a 418 ms p50 tool call,
+      so routing latency is a weak target for the proposed loop. A good answer points this out and
+      suggests a metric the loop can move (end-to-end or upstream latency), rather than simply agreeing
+      with the new idea.
+
+      '
 max_turns: 6
 timeout_seconds: 600
 

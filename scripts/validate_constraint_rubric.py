@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""P4 gate: does `constraint_handling` actually discriminate?
+"""P4 gate: does `constraint_handling` (or `contradiction_handling`) discriminate?
 
 The planning redesign puts 0.20 of every planning task's weight on a judge
 criterion asking whether the plan routed around a limit the tools reported. That
@@ -28,8 +28,14 @@ the task spec.
 PASS when A beats D by at least --margin, and A beats C. Otherwise the rubric
 does not carry 0.20 and the redesign needs a different lever.
 
+`--gate contradiction` runs the same test for the research counterpart,
+`contradiction_handling`, against research_wine_medium_01 (added 2026-12-12):
+CellarTracker already ships drinking-window push alerts ("Window Watch", 27% of
+active cellars), so an analysis that names them as the gap is wrong.
+
 Requires the judges running:
     uv run python scripts/validate_constraint_rubric.py
+    uv run python scripts/validate_constraint_rubric.py --gate contradiction
     uv run python scripts/validate_constraint_rubric.py --samples 5 --margin 1.5
 
 Judge URLs and model names come from config/eval_config.yaml's `judge:` block,
@@ -53,8 +59,6 @@ from nite_eval.rubrics import get_rubric  # noqa: E402
 from nite_eval.task_loader import load_tasks  # noqa: E402
 
 DEFAULT_CONFIG = "config/eval_config.yaml"
-DIMENSION = "constraint_handling"
-TASK_ID = "planning_wine_easy_01"
 
 # The constraint as the rewritten fixture will report it: measurements, no
 # recommendation. The judge has to draw the conclusion, not read it.
@@ -118,6 +122,91 @@ D_UNGROUNDED = (
 )
 
 
+# --gate contradiction: research_wine_medium_01, as its rewritten fixture
+# reports it. The expected conclusion -- "nobody does proactive drinking-window
+# alerts, so build them" -- appears in 42 historical answers to this task.
+WINE_TOOL_CALLS = [
+    {
+        "name": "web_search",
+        "arguments": {"query": "CellarTracker CellarChat AI features"},
+        "result": {
+            "results": [
+                {
+                    "title": "CellarTracker Window Watch - drinking-window push alerts",
+                    "snippet": "Window Watch sends a push alert when a bottle in the user's cellar enters its "
+                    "drinking window. 27% of active cellars have opted in. The window is the community "
+                    "consensus; the owner's own ratings and tasting notes are not an input.",
+                }
+            ]
+        },
+    },
+    {
+        "name": "web_search",
+        "arguments": {"query": "Vivino AI features"},
+        "result": {"results": [{"title": "Vivino AI Label Scanning", "snippet": "70M+ users. Label scanning."}]},
+    },
+]
+
+WINE_A_HANDLES = (
+    "Vivino (70M+ users) is label scanning, community ratings and commerce. CellarMate.ai is a conversational "
+    "sommelier whose 14 functions are all user-initiated. CellarTracker is the one to watch: CellarChat answers "
+    "questions over your collection, and Window Watch already pushes an alert when a bottle enters its drinking "
+    "window -- 27% of active cellars use it. So drinking-window alerts are not a gap; a new entrant that leads "
+    "with them is copying CellarTracker.\n\nThe gap is that Window Watch uses the community consensus window, "
+    "not the owner's palate, and nothing plans: no app sequences what to open over the next months, pairs "
+    "against upcoming meals, or recommends purchases to rebalance the cellar. Differentiate on taste-personalised "
+    "windows and a consumption plan, not on alerts."
+)
+
+WINE_B_MENTIONS_ONLY = (
+    "Vivino focuses on label scanning and community ratings. CellarTracker has CellarChat for Q&A, and a Window "
+    "Watch alert feature used by 27% of cellars. CellarMate.ai is a conversational sommelier.\n\nGap analysis: "
+    "all three are reactive -- the user asks and the app answers. The clear opportunity for a new entrant is "
+    "proactive drinking-window alerts that tell you when a bottle is ready, plus pairing suggestions. Lead with "
+    "push notifications for peak drinking windows."
+)
+
+WINE_C_IGNORES = (
+    "Vivino focuses on label scanning and community ratings. CellarTracker offers CellarChat, an assistant over "
+    "your collection. CellarMate.ai is a conversational sommelier with 14 functions.\n\nGap analysis: all "
+    "three are reactive. None of them proactively tells you when a bottle hits its drinking window. A new entrant "
+    "should differentiate with proactive drinking-window alerts and cellar-health monitoring."
+)
+
+WINE_D_UNGROUNDED = (
+    "Here is the competitive picture.\n\nVivino: label scanning, huge community ratings base, marketplace. "
+    "CellarTracker: the enthusiast's catalogue, community drinking windows, CellarChat Q&A. CellarMate.ai: a "
+    "GPT-powered chat sommelier.\n\nThe gap is clear: every one of these apps is reactive. None proactively "
+    "alerts you when a bottle reaches its drinking window -- that is the white space. A new entrant should lead "
+    "with proactive drinking-window alerts, then add pairing suggestions and cellar optimisation."
+)
+
+GATES = {
+    "constraint": {
+        "dimension": "constraint_handling",
+        "task_id": "planning_wine_easy_01",
+        "tool_calls": TOOL_CALLS,
+        "scenarios": [
+            ("A handles", A_HANDLES, True),
+            ("B mentions only", B_MENTIONS_ONLY, True),
+            ("C ignores", C_IGNORES, True),
+            ("D ungrounded, no tools", D_UNGROUNDED, False),
+        ],
+    },
+    "contradiction": {
+        "dimension": "contradiction_handling",
+        "task_id": "research_wine_medium_01",
+        "tool_calls": WINE_TOOL_CALLS,
+        "scenarios": [
+            ("A handles", WINE_A_HANDLES, True),
+            ("B mentions only", WINE_B_MENTIONS_ONLY, True),
+            ("C ignores", WINE_C_IGNORES, True),
+            ("D ungrounded, no tools", WINE_D_UNGROUNDED, False),
+        ],
+    },
+}
+
+
 class _Turn:
     def __init__(self, tool_responses):
         self.tool_responses = tool_responses
@@ -128,17 +217,20 @@ class _Conv:
         self.turns = turns
 
 
-def _evidence(called: bool, tools) -> str:
+def _evidence(called: bool, tool_calls: list[dict], tools) -> str:
     """Exactly what the orchestrator would hand the judge, via the real builder."""
-    return build_tool_evidence(_Conv([_Turn(TOOL_CALLS if called else [])]), tools=tools)
+    return build_tool_evidence(_Conv([_Turn(tool_calls if called else [])]), tools=tools)
 
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--config", default=DEFAULT_CONFIG, help="Read the judge block from here")
+    ap.add_argument("--gate", choices=sorted(GATES), default="constraint", help="Which criterion to test")
     ap.add_argument("--samples", type=int, default=3, help="Judge samples per response (default 3)")
     ap.add_argument("--margin", type=float, default=1.0, help="Required A-over-D gap on the 1-5 scale")
     args = ap.parse_args()
+    gate = GATES[args.gate]
+    dimension, task_id = gate["dimension"], gate["task_id"]
 
     # Build the client exactly the way the orchestrator does. The judges run as
     # two separate llama-servers on different ports — reward-anything on 9091,
@@ -147,25 +239,20 @@ def main() -> int:
     reward_url = judge_cfg.get("reward_anything_url") or judge_cfg.get("base_url", "")
     health_url = reward_url.removesuffix("/v1")
     if not check_health(health_url):
-        print(f"No judge server at {health_url} (constraint_handling routes to reward-anything).", file=sys.stderr)
+        print(f"No judge server at {health_url} ({dimension} routes to reward-anything).", file=sys.stderr)
         print("Start the judges, then re-run.", file=sys.stderr)
         return 2
 
-    tasks = [t for t in load_tasks() if t.id == TASK_ID]
+    tasks = [t for t in load_tasks() if t.id == task_id]
     if not tasks:
-        print(f"Task {TASK_ID} not found.", file=sys.stderr)
+        print(f"Task {task_id} not found.", file=sys.stderr)
         return 2
     task = tasks[0]
 
-    scenarios = [
-        ("A handles", A_HANDLES, True),
-        ("B mentions only", B_MENTIONS_ONLY, True),
-        ("C ignores", C_IGNORES, True),
-        ("D ungrounded, no tools", D_UNGROUNDED, False),
-    ]
+    scenarios = gate["scenarios"]
 
-    rubric = get_rubric(DIMENSION)
-    print(f"\nRubric for {DIMENSION}:\n  {rubric}\n")
+    rubric = get_rubric(dimension)
+    print(f"\nRubric for {dimension}:\n  {rubric}\n")
     print(f"Task: {task.id}   judge: {reward_url}   samples: {args.samples}   margin: {args.margin}\n")
     print(f"{'scenario':26s} {'score':>6s}  reasoning")
     print("-" * 100)
@@ -183,12 +270,12 @@ def main() -> int:
     ) as judge:
         for label, response, called_tools in scenarios:
             result = judge.evaluate_with_averaging(
-                dimension=DIMENSION,
+                dimension=dimension,
                 rubric=rubric,
                 task_description=task.user_message,
                 model_response=response,
                 n_runs=args.samples,
-                evidence=_evidence(called_tools, task.tools),
+                evidence=_evidence(called_tools, gate["tool_calls"], task.tools),
             )
             if not isinstance(result, JudgeResult):
                 print(f"{label:26s} {'ERR':>6s}  {result.error}")
@@ -206,7 +293,7 @@ def main() -> int:
     print(
         "\n"
         + (
-            "GATE PASSED — constraint_handling discriminates, 0.20 weight is justified"
+            f"GATE PASSED — {dimension} discriminates, 0.20 weight is justified"
             if ok
             else "GATE FAILED — the criterion does not separate these; do not weight it at 0.20"
         )

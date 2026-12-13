@@ -32,6 +32,23 @@ JUDGE_RUBRICS: dict[str, str] = {
         "the plan names the constraint and its phasing, component choice, or "
         "scope visibly changes to accommodate it."
     ),
+    # The research counterpart of constraint_handling, added 2026-12-12 for
+    # research_wine_medium_01. constraint_handling asks whether a *plan* changed
+    # shape; a gap analysis has no phasing or components, so the same question
+    # is asked of its conclusion. Validated by
+    # `scripts/validate_constraint_rubric.py --gate contradiction` before any
+    # weight rode on it.
+    "contradiction_handling": (
+        "The tool results are authoritative: the facts are whatever they actually "
+        "report, not what is conventionally believed about the subject. Did the "
+        "analysis find the specific fact the tools reported that contradicts the "
+        "expected conclusion, and change its conclusion because of it? Score 1 if "
+        "the analysis states the expected conclusion as though that fact did not "
+        "exist, or if no tools were called so the fact was never discovered. Score 3 "
+        "if the fact is mentioned but the conclusion or recommendation is the same "
+        "one it would have been without it. Score 5 if the analysis names the fact "
+        "and its conclusion or recommendation visibly moves to account for it."
+    ),
     "data_threading": (
         "Were values returned by one tool correctly carried into subsequent tool "
         "calls and into the final answer? Score 1 if the response ignores earlier "

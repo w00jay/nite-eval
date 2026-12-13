@@ -526,6 +526,7 @@ uv run --with gguf python scripts/gguf_meta_diff.py A.gguf B.gguf --labels A B
 |----------|---------|-------------|
 | `NITE_MODELS` | all from config | Space-separated model list |
 | `NITE_DIMENSION` | all | Filter to one dimension |
+| `NITE_DIFFICULTY` | all | Filter to one difficulty; with `NITE_DIMENSION` it selects a single task for a pilot |
 | `NITE_CONFIG` | `config/eval_config.yaml` | Config path |
 | `NITE_TARGET_GPU` | from `.env` or `1` | GPU index for target llama-swap |
 | `NITE_JUDGE_GPU` | from `.env` or `2` | GPU index for judge servers |

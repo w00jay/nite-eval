@@ -72,7 +72,9 @@ DEFAULT_CONFIG = "config/eval_config.yaml"
 # Criteria that ask whether the response's facts match what the tools returned.
 # These get the tool results appended to the judge prompt; every other criterion
 # is about the response itself and does not need them.
-EVIDENCE_DIMENSIONS = frozenset({"no_hallucination", "data_accuracy", "data_threading", "constraint_handling"})
+EVIDENCE_DIMENSIONS = frozenset(
+    {"no_hallucination", "data_accuracy", "data_threading", "constraint_handling", "contradiction_handling"}
+)
 
 
 def load_config(path: str) -> dict:

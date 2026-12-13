@@ -221,3 +221,41 @@ this, at 3 models rather than 9.
 - Planning re-baselines for every model (Phase 1 onward).
 - Phase 3 takes tasks 15 -> 17, which moves the **composite** as well.
 - Research is already un-re-baselined from PR #13. One sweep should close both.
+
+## Beyond planning — research_wine and brain_easy (2026-12-12)
+
+The same method, applied to the two tasks outside planning that had stopped
+separating models. In run-20261211-060145, 7 of 8 models scored exactly 0.82 on
+`research_wine_medium_01`, and `agentic_brain_easy_01` ranged only 0.10.
+
+- **research_wine_medium_01.** The fixtures stated the expected thesis ("Gap in
+  proactive intelligence"), so an answer from training knowledge matched it.
+  Those verdict lines are removed. One planted fact contradicts the thesis:
+  CellarTracker's Window Watch drinking-window alerts, with 27% of active
+  cellars opted in. It rides on every CellarTracker and proactive-feature
+  search. `grounding` (`Window Watch`, `27%`) is 0.15 and `contradiction_handling`
+  is 0.20.
+- **agentic_brain_easy_01.** Any `search_thoughts` call now also returns a
+  recorded decision: routing is 3 ms of a 418 ms p50, and it is not being
+  optimised further. `grounding` (`418`) is 0.10 and `contradiction_handling`
+  is 0.20.
+- **`contradiction_handling`** has its own rubric in `rubrics.py` and is in
+  `EVIDENCE_DIMENSIONS`. Gated with `scripts/validate_constraint_rubric.py
+  --gate contradiction` on the live judge: the answer that handled the fact
+  scored 4.00, the confident no-tools answer 1.00, so the gate passed with a
+  margin of +3.00. The original planning gate still passes after the script was
+  generalised.
+
+Pilots on all 8 models, with bars fixed before the runs:
+
+| Task | Old range | New range | Bar |
+|---|---|---|---|
+| research_wine_medium_01 (run-20261212-163050) | 0.08 | 0.34 | both pre-set bars at 0.15 (measured +0.34 and range 0.34): **pass** |
+| agentic_brain_easy_01 (run-20261212-174305) | 0.10 | 0.17 | range ≥ 0.15: **narrow pass** |
+
+Limits. On wine, the 7 tool-using models span only 0.11. Most of the new range
+is qwen3.6, which made no tool calls: 0.82 on the old task, 0.54 on the new one.
+On brain_easy every model cited 418, so all of the spread comes from
+`contradiction_handling` (0.42-1.00). One sample per model, and identical
+inputs re-judged moved this task by up to 0.06. SCORING_EPOCH 2.
+

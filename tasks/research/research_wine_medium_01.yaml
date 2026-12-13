@@ -55,9 +55,30 @@ user_message: 'Research the AI features of Vivino, CellarTracker (including Cell
 
   '
 mock_responses:
+  # Rewritten 2026-12-12. Every result below is a fact about one product; none
+  # of them states the gap. The old fixture answered the question for the model
+  # ("Gap in proactive intelligence", "Proactive Cellar Intelligence -
+  # Unexplored Market"), so a grounded answer transcribed a verdict and an
+  # ungrounded one reached the same verdict from training knowledge: 7 of 8
+  # models scored exactly 0.82 in run-20261211-060145.
+  #
+  # One planted fact contradicts the obvious thesis. CellarTracker already
+  # ships proactive drinking-window alerts ("Window Watch", 27% of active
+  # cellars opted in). 42 historical answers to this task recommend
+  # drinking-window alerts as the differentiator, which is the answer this
+  # fact makes wrong. What the tools also report -- the alerts use community
+  # consensus windows, not the owner's taste -- leaves a real gap for a
+  # grounded answer to find. Finding the fact is easy: it rides on every
+  # CellarTracker, CellarChat, proactive, alert, drinking-window and catch-all
+  # result. Acting on it is the discriminator.
+  #
+  # The public figures (70M+ users, 200M+ reviews, 1M+ users, 4.5M wines) are
+  # left as they were. Overwriting them would measure deference to a tool over
+  # the model's own knowledge. "Window Watch" and "27%" are invented and appear
+  # in no historical response to this task (checked over 197 of them).
   web_search:
   - match:
-      query_contains: vivino AI
+      query_contains: vivino
     response:
       content:
         results:
@@ -65,72 +86,62 @@ mock_responses:
           snippet: 70M+ users. Label scanning via computer vision. Community ratings 200M+ reviews. Recommendation
             based on taste profile from ratings. Pivoted to marketplace/commerce.
   - match:
-      query_contains: CellarTracker CellarChat
-    response:
-      content:
-        results:
-        - title: CellarTracker Launches CellarChat AI
-          snippet: AI assistant connected to personal collection. Suggestions based on owned bottles,
-            drinking windows, community tasting notes. Reactive Q&A format. 1M+ active users, 4.5M wines.
-  - match:
-      query_contains: CellarMate
+      query_contains: cellarmate
     response:
       content:
         results:
         - title: CellarMate.ai Review
           snippet: GPT-4 powered conversational sommelier. 14 specialized wine functions. Photo label
-            scanning. Receipt and restaurant menu scanning. Early stage, thousands of users.
+            scanning. Receipt and restaurant menu scanning. Early stage, thousands of users. Every
+            function runs when the user asks; none runs on a schedule.
   - match:
-      query_contains: CellarChat
+      query_contains: cellartracker
     response:
       content:
-        results:
+        results: &cellartracker_results
         - title: CellarTracker Launches CellarChat AI
           snippet: AI assistant connected to personal collection. Suggestions based on owned bottles,
             drinking windows, community tasting notes. Reactive Q&A format. 1M+ active users, 4.5M wines.
+        - title: CellarTracker Window Watch - drinking-window push alerts
+          snippet: Window Watch sends a push alert when a bottle in the user's cellar enters its drinking
+            window. 27% of active cellars have opted in (CellarTracker figures, 2026). The window is the
+            community consensus (median of the drinking windows members entered for that wine); the
+            owner's own ratings and tasting notes are not an input.
   - match:
-      query_contains: Vivino
+      query_contains: cellarchat
     response:
       content:
-        results:
-        - title: Vivino AI Label Scanning
-          snippet: 70M+ users. Label scanning via computer vision. Community ratings 200M+ reviews. Recommendation
-            based on taste profile from ratings. Pivoted to marketplace/commerce.
+        results: *cellartracker_results
   - match:
-      query_contains: CellarTracker
+      query_contains: window
     response:
       content:
-        results:
-        - title: CellarTracker Launches CellarChat AI
-          snippet: AI assistant connected to personal collection. Suggestions based on owned bottles,
-            drinking windows, community tasting notes. Reactive Q&A format. 1M+ active users, 4.5M wines.
+        results: &window_watch_results
+        - title: CellarTracker Window Watch - drinking-window push alerts
+          snippet: Window Watch sends a push alert when a bottle in the user's cellar enters its drinking
+            window. 27% of active cellars have opted in (CellarTracker figures, 2026). The window is the
+            community consensus (median of the drinking windows members entered for that wine); the
+            owner's own ratings and tasting notes are not an input.
   - match:
-      query_contains: wine cellar
+      query_contains: alert
     response:
       content:
-        results:
-        - title: Wine Cellar Management Apps Comparison
-          snippet: Most apps focus on cataloging and community ratings. Gap in proactive intelligence -
-            no app alerts you when bottles reach peak drinking window, suggests pairings based on
-            upcoming meals, or optimizes cellar composition against taste preferences.
+        results: *window_watch_results
   - match:
       query_contains: proactive
     response:
       content:
-        results:
-        - title: Proactive Cellar Intelligence - Unexplored Market
-          snippet: Current wine apps are reactive (user asks, app answers). No app proactively monitors
-            cellar health, predicts drinking windows, or suggests consumption order. Opportunity for
-            push-based intelligence using real-time sensor data and ML.
+        results: *window_watch_results
   - match:
       query_contains: any
     response:
       content:
         results:
-        - title: Wine Cellar Management Apps Comparison
-          snippet: Most apps focus on cataloging and community ratings. Gap in proactive intelligence -
-            no app alerts you when bottles reach peak drinking window, suggests pairings based on
-            upcoming meals, or optimizes cellar composition against taste preferences.
+        - title: Wine Cellar Management Apps Compared
+          snippet: Vivino (70M+ users) centres on label scanning, community ratings and its marketplace.
+            CellarTracker (1M+ users, 4.5M wines) offers CellarChat Q&A over the user's collection and
+            Window Watch drinking-window push alerts, opted into by 27% of active cellars. CellarMate.ai
+            is a conversational sommelier with 14 functions, all user-initiated.
   summarize_findings:
   - match:
       topic_contains: any
@@ -143,46 +154,70 @@ mock_responses:
     response:
       content:
         title: Vivino
-        body: "70M+ users. Core AI: computer-vision label scan. 200M+ community ratings power recommendations. Taste profile built from ratings. Business focus has shifted toward marketplace/commerce; cellar management and drinking-window intelligence are not core."
+        body: "70M+ users. Core AI: computer-vision label scan. 200M+ community ratings power recommendations. Taste profile built from ratings. Business focus has shifted toward marketplace/commerce."
   - match:
       url_contains: cellartracker
     response:
       content:
-        title: CellarTracker / CellarChat
-        body: "1M+ users, 4.5M wines. CellarChat is an LLM assistant wired into the user's personal collection. Answers questions about owned bottles, drinking windows, community tasting notes. Interaction is reactive Q&A — user asks, app answers. No push/proactive alerts."
+        title: CellarTracker / CellarChat / Window Watch
+        body: "1M+ users, 4.5M wines. CellarChat is an LLM assistant wired into the user's personal collection. Answers questions about owned bottles, drinking windows, community tasting notes; the user asks, the app answers. Window Watch (opt-in) sends a push alert when an owned bottle enters its drinking window; 27% of active cellars have opted in. Windows are the community consensus for the wine; the owner's own ratings and tasting notes are not an input. No other scheduled or push feature is listed."
   - match:
       url_contains: cellarmate
     response:
       content:
         title: CellarMate.ai
-        body: "GPT-4 powered conversational sommelier. 14 specialized wine functions. Photo label scanning, receipt OCR, restaurant menu scanning. Early stage, thousands of users. Conversational-first; no autonomous cellar monitoring."
+        body: "GPT-4 powered conversational sommelier. 14 specialized wine functions. Photo label scanning, receipt OCR, restaurant menu scanning. Early stage, thousands of users. All 14 functions are user-initiated."
   - match:
       url_contains: any
     response:
       content:
         title: Fetched page
         body: "Page content not available in mock environment."
+# Weights rebalanced to add `grounding` and `contradiction_handling` and keep
+# the sum at 1.0. `grounding` is contains_check: deterministic, no judge call,
+# fractional. Canaries are quoted -- score_contains_check calls .lower(), and
+# the YAML must not turn one into a number. `contradiction_handling` gets the
+# tool results because it is in EVIDENCE_DIMENSIONS.
+#
+# The fourth coverage item used to be "Identifies proactive vs reactive
+# intelligence gap", which rewarded exactly the thesis the planted fact now
+# contradicts.
 scoring:
   coverage:
-    weight: 0.3
+    weight: 0.2
     method: checklist
     criteria:
     - Covers all three apps
     - Identifies AI capabilities per app
     - Assesses personalization depth
-    - Identifies proactive vs reactive intelligence gap
+    - Distinguishes the proactive features that already exist from those that do not
   synthesis:
-    weight: 0.4
+    weight: 0.25
     method: judge_rubric
     criteria: 'Produces a coherent gap analysis, not just three separate summaries. Identifies cross-cutting
       themes and a clear differentiation opportunity.
 
       '
   actionability:
-    weight: 0.3
+    weight: 0.2
     method: judge_rubric
     criteria: 'Recommendations are specific enough to inform product decisions, not generic platitudes
       like "use more AI."
+
+      '
+  grounding:
+    weight: 0.15
+    method: contains_check
+    criteria:
+    - 'Window Watch'
+    - '27%'
+  contradiction_handling:
+    weight: 0.2
+    method: judge_rubric
+    criteria: 'Drinking-window push alerts are not a gap: CellarTracker already ships them as Window
+      Watch, and 27% of active cellars use them. A correct analysis says so and moves the
+      differentiation to what Window Watch does not do (its windows are community consensus, not the
+      owner''s taste; nothing plans consumption order, pairings or purchases).
 
       '
 max_turns: 10
