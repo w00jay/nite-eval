@@ -115,10 +115,12 @@ def test_an_unquoted_number_canary_is_a_load_error(tmp_path):
         load_task(path)
 
 
-def test_the_four_grounded_tasks_supply_their_canaries():
+def test_the_grounded_tasks_supply_their_canaries():
     by_id = {t.id: t.canaries for t in load_tasks(TASKS) if t.canaries}
     assert by_id == {
         "research_finance_hard_01": ["SwingBench-24", "FIN-27", "0.847", "11.3"],
+        "research_wine_medium_01": ["Window Watch", "27%"],
+        "agentic_brain_easy_01": ["418"],
         "planning_wine_easy_01": ["9.5", "14.2", "31.4"],
         "planning_mcp_medium_01": ["wooj-brain", "47219"],
         "planning_finance_hard_01": ["112", "74"],
