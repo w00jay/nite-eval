@@ -15,6 +15,7 @@ from datetime import UTC, datetime
 from pathlib import Path  # noqa: TC003
 
 from nite_eval.conversation_runner import NO_ANSWER_PREFIX
+from nite_eval.grounding import render_grounding_section
 from nite_eval.results_db import ResultsDB  # noqa: TC001
 from nite_eval.run_health import HealthThresholds, assess_run_health, render_health_section
 from nite_eval.scoring import compute_composite
@@ -36,8 +37,14 @@ def generate_report(
     dimension_mdd: dict[str, float] | None = None,
     judge_samples: int = 3,
     health_thresholds: HealthThresholds | None = None,
+    canaries: dict[str, list[str]] | None = None,
 ) -> str:
-    """Generate a Markdown report for a run."""
+    """Generate a Markdown report for a run.
+
+    `canaries` maps task_id to its canaries (TaskDefinition.canaries). They live
+    in the task YAML, not the DB, so the caller supplies them; without them the
+    report-only Grounding section is omitted and nothing else changes.
+    """
     lines: list[str] = []
 
     # Header
@@ -474,6 +481,10 @@ def generate_report(
             )
         lines.append("")
 
+    # Grounding flag. Report-only: it reads tool results and responses and
+    # touches no score.
+    lines.extend(render_grounding_section(db._conn, run_id, models, canaries))
+
     # Partial measurement warning. A dimension carrying excluded weight is not
     # comparable to one that is fully scored, and is not comparable to its own
     # historical values from before the criteria were excluded.
@@ -580,6 +591,7 @@ def save_report(
     dimension_mdd: dict[str, float] | None = None,
     judge_samples: int = 3,
     health_thresholds: HealthThresholds | None = None,
+    canaries: dict[str, list[str]] | None = None,
 ) -> Path:
     """Generate and save a report to disk."""
     report = generate_report(
@@ -590,6 +602,7 @@ def save_report(
         dimension_mdd=dimension_mdd,
         judge_samples=judge_samples,
         health_thresholds=health_thresholds,
+        canaries=canaries,
     )
     output_dir.mkdir(parents=True, exist_ok=True)
     path = output_dir / f"{run_id}.md"
