@@ -29,6 +29,17 @@ def _referenced_paths(cmd: str) -> list[str]:
     return [tok for tok in cmd.split() if tok.startswith("/")]
 
 
+def _load_entries(config_path: Path) -> tuple[dict, list[str]]:
+    """The config's `models:` mapping, or a problem saying why it could not be read."""
+    if not config_path.exists():
+        return {}, [f"{config_path} not found — cannot verify referenced files"]
+    try:
+        cfg = yaml.safe_load(config_path.read_text()) or {}
+    except yaml.YAMLError as e:
+        return {}, [f"{config_path} is not valid YAML: {e}"]
+    return cfg.get("models") or {}, []
+
+
 def check_referenced_files(config_path: Path, model_names: set[str] | None = None) -> list[str]:
     """Confirm the binaries and model files named in the config exist.
 
@@ -36,20 +47,31 @@ def check_referenced_files(config_path: Path, model_names: set[str] | None = Non
     sweep of one model must not fail because an unrelated entry's GGUF has
     moved. Returns human-readable problems; empty means everything resolves.
     """
-    if not config_path.exists():
-        return [f"{config_path} not found — cannot verify referenced files"]
-
-    try:
-        cfg = yaml.safe_load(config_path.read_text()) or {}
-    except yaml.YAMLError as e:
-        return [f"{config_path} is not valid YAML: {e}"]
-
-    problems: list[str] = []
-    for name, entry in (cfg.get("models") or {}).items():
+    entries, problems = _load_entries(config_path)
+    for name, entry in entries.items():
         if model_names is not None and name not in model_names:
             continue
         cmd = str((entry or {}).get("cmd", ""))
         for path in _referenced_paths(cmd):
             if not Path(path).exists():
                 problems.append(f"{name}: {path} does not exist (named in {config_path})")
+    return problems
+
+
+def check_prompt_cache_off(config_path: Path, model_names: set[str] | None = None) -> list[str]:
+    """Confirm every target command turns llama-server's prompt cache off.
+
+    The cache is on by default and carries state from one task to the next, so
+    an answer depended on which tasks ran before it (P1, 2026-12-14: qwen3.8 on
+    `planning_finance_hard_01` made 14 tool calls alone and 0 after two other
+    planning tasks; `--no-cache-prompt` alone removed the difference). Scoring
+    epoch 4 assumes the flag on every target, and the flag lives in the
+    gitignored swap config, so this is what keeps the two in step.
+    """
+    entries, problems = _load_entries(config_path)
+    for name, entry in entries.items():
+        if model_names is not None and name not in model_names:
+            continue
+        if "--no-cache-prompt" not in str((entry or {}).get("cmd", "")).split():
+            problems.append(f"{name}: command lacks --no-cache-prompt (in {config_path})")
     return problems

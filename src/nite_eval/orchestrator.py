@@ -26,7 +26,7 @@ from rich.console import Console
 from rich.table import Table
 
 from nite_eval.automated_scoring import run_automated_checks
-from nite_eval.config_check import check_referenced_files
+from nite_eval.config_check import check_prompt_cache_off, check_referenced_files
 from nite_eval.conversation_runner import ConversationResult, ModelBackend, run_conversation
 from nite_eval.cost import BudgetExceededError, CostTracker, PriceBook
 from nite_eval.evidence import build_code_evidence, build_tool_evidence
@@ -811,6 +811,16 @@ def main() -> None:
         if missing:
             console.print("[red]Files named in the llama-swap config are missing:[/red]")
             for m in missing:
+                console.print(f"  [red]- {m}[/red]")
+            sys.exit(1)
+
+        # Scoring epoch 4 assumes llama-server's prompt cache is off on every
+        # target: with it on, an answer depended on the tasks run before it.
+        # The flag lives in the gitignored swap config, so check it here.
+        cached = check_prompt_cache_off(swap_cfg, model_names=set(local_models))
+        if cached:
+            console.print("[red]Prompt caching is on for a target (scoring epoch 4 needs it off):[/red]")
+            for m in cached:
                 console.print(f"  [red]- {m}[/red]")
             sys.exit(1)
 

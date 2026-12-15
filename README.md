@@ -363,7 +363,7 @@ $EDITOR .env   # set LLAMA_SERVER_BIN, LLAMA_SWAP_BIN, GGUF_DIR, JUDGE_MODEL_DIR
 
 # 3. Configure target models for llama-swap
 cp config/llama_swap_config.example.yaml config/llama_swap_config.yaml
-$EDITOR config/llama_swap_config.yaml   # absolute paths to your GGUFs
+$EDITOR config/llama_swap_config.yaml   # absolute paths to your GGUFs; keep --no-cache-prompt
 ```
 
 You'll need:
@@ -740,6 +740,15 @@ prompts, a task rewritten in place). Each run stores its epoch, and
 `scripts/check_determinism_gate.py` refuses repeats from different epochs and
 warns when they span harness commits, server builds or GGUFs. Runs from before
 this field have no epoch.
+
+Epoch 4 turned llama-server's prompt cache off on every target model. The cache
+is on by default and carried state from one task to the next, so a task's
+answer depended on which tasks ran before it: a probe on 2026-12-14 found
+qwen3.8 made 14 tool calls on `planning_finance_hard_01` alone and none after
+two other planning tasks. Every entry in `config/llama_swap_config.example.yaml`
+carries `--no-cache-prompt`, and the orchestrator refuses to start when a target
+being run lacks it. The judges keep their cache. Before epoch 4, scores are
+comparable task by task only between runs with the same task order.
 
 ### Failed measurements are visible, not scored
 
