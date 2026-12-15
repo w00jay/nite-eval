@@ -526,6 +526,7 @@ uv run --with gguf python scripts/gguf_meta_diff.py A.gguf B.gguf --labels A B
 |----------|---------|-------------|
 | `NITE_MODELS` | all from config | Space-separated model list |
 | `NITE_DIMENSION` | all | Filter to one dimension |
+| `NITE_DIFFICULTY` | all | Filter to one difficulty; with `NITE_DIMENSION` it selects a single task for a pilot |
 | `NITE_CONFIG` | `config/eval_config.yaml` | Config path |
 | `NITE_TARGET_GPU` | from `.env` or `1` | GPU index for target llama-swap |
 | `NITE_JUDGE_GPU` | from `.env` or `2` | GPU index for judge servers |
@@ -822,6 +823,24 @@ prints them under "Recorded arguments" for a person to judge.
 Read those before attributing a low score to either side. A run from before the
 column says the arguments are unavailable rather than implying there were none.
 
+### Grounding is flagged, not scored
+
+A task can declare canaries: facts its fixture author invented, which exist
+nowhere but the task file. A model cannot recall one, so citing one shows the
+answer used what the tools returned. They come from the task's `grounding`
+criterion when it is scored by `contains_check`, or from a top-level
+`canaries:` list for a task that wants the flag without the criterion (both at
+once is a load error).
+
+The report's "Grounding" section shows, per task and model, cited/received: of
+the canaries that arrived in tool results, how many the final answer repeats.
+A canary in the answer that never arrived does not count. Bold `0/N` marks a
+model that received canaries and cited none, which a tool-call count cannot
+see. The flag is computed from stored tool results and responses, changes no
+score, and works backwards over every run;
+`scripts/grounding_flag_history.py` summarises it across the whole DB,
+read-only.
+
 ### Malformed tool calls are repaired and counted
 
 Some models emit structurally broken tool-call JSON. Where the defect is
@@ -979,7 +998,7 @@ src/nite_eval/
   conversation_runner.py     # multi-turn agent loop with Hermes tool execution
   judge.py                   # JudgeClient + RoutedJudgeClient
   scoring.py                 # deterministic + judge-based scoring
-  task_loader.py  results_db.py  report.py
+  task_loader.py  results_db.py  report.py  grounding.py
   hermes_parser.py  mock_tools.py  rubrics.py
   sandbox.py        automated_scoring.py  gpu_check.py
   model_manager.py  ast_comparator.py
@@ -990,6 +1009,7 @@ scripts/
   run_calibration.py         # judge calibration against human scores
   compare_quants.sh          # compare two GGUF quants: metadata, determinism, perplexity
   gguf_meta_diff.py          # standalone GGUF metadata + per-tensor quant diff
+  grounding_flag_history.py  # canary flag over every stored run (read-only)
 docs/comparisons/            # writeups from past comparison runs
 ```
 

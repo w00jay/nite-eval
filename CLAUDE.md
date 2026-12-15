@@ -25,7 +25,7 @@ Read the README first — it covers usage, hardware, models, and the dimension/j
 
 | Script | Purpose |
 |---|---|
-| `scripts/run_nightly.sh` | Main runner. Starts target llama-swap + both judges, runs orchestrator, generates report, cleans up on exit. Honors `NITE_MODELS`, `NITE_DIMENSION`, `NITE_CONFIG`. |
+| `scripts/run_nightly.sh` | Main runner. Starts target llama-swap + both judges, runs orchestrator, generates report, cleans up on exit. Honors `NITE_MODELS`, `NITE_DIMENSION`, `NITE_DIFFICULTY`, `NITE_CONFIG`. |
 | `scripts/smoke_test.py` | Quick end-to-end pipeline check on a single inline task. Use to verify the loop works after changing scoring/runner code. |
 | `scripts/validate_judge_pipeline.py` | Sends synthetic responses (good/bad/refusal) through the judge to sanity-check rubric routing. |
 | `scripts/run_calibration.py` + `score_calibration.py` + `generate_calibration_set.py` | Judge calibration against human scores. |
@@ -338,7 +338,8 @@ raising judge `--ctx-size` above 4096, will not fit — move a judge to the P40
   moves no historical score. The strongest single case: gemma4 received all 5
   `research_wine_medium_01` canaries in its tool results, cited none, and
   scored 0.825 — reproducibly across 4 runs. That is why this beats checking
-  `total_tool_calls > 0`.
+  `total_tool_calls > 0`. **Shipped 2026-12-12** as the report's "Grounding"
+  section (`grounding.py`; history: `scripts/grounding_flag_history.py`).
 - **Rubrics do not test grounding, and planning is the worst case.** Since
   2026-08-30, planning completed with zero tool calls 32 times (22.9%) scoring
   0.75 against 0.76 for tool-using runs; research scores *higher* without tools

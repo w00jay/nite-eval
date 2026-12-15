@@ -78,7 +78,9 @@ DEFAULT_CONFIG = "config/eval_config.yaml"
 # Criteria that ask whether the response's facts match what the tools returned.
 # These get the tool results appended to the judge prompt; every other criterion
 # is about the response itself and does not need them.
-EVIDENCE_DIMENSIONS = frozenset({"no_hallucination", "data_accuracy", "data_threading", "constraint_handling"})
+EVIDENCE_DIMENSIONS = frozenset(
+    {"no_hallucination", "data_accuracy", "data_threading", "constraint_handling", "contradiction_handling"}
+)
 
 
 def load_config(path: str) -> dict:
@@ -1004,6 +1006,7 @@ def main() -> None:
             },
             judge_samples=3 if eval_cfg.get("judge_averaging", True) else 1,
             health_thresholds=health_thresholds,
+            canaries={t.id: t.canaries for t in tasks if t.canaries},
         )
         console.print(f"\nReport saved to [bold]{report_path}[/bold]")
 
