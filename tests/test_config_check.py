@@ -15,7 +15,7 @@ from pathlib import Path
 
 import pytest
 
-from nite_eval.config_check import check_referenced_files
+from nite_eval.config_check import check_prompt_cache_off, check_referenced_files
 
 CONFIG = """\
 models:
@@ -98,3 +98,62 @@ def test_relative_paths_are_ignored(tmp_path: Path):
     path = tmp_path / "rel.yaml"
     path.write_text('models:\n  "m":\n    cmd: "llama-server -m model.gguf"\n')
     assert check_referenced_files(path) == []
+
+
+# --- prompt caching must be off (scoring epoch 4) ---------------------------
+#
+# llama-server caches prompts by default, and the cache carried state from one
+# task to the next: P1 (2026-12-14) found qwen3.8 made 14 tool calls on
+# planning_finance_hard_01 alone and 0 after two other planning tasks. Epoch 4
+# assumes `--no-cache-prompt` on every target, but that flag lives in the
+# gitignored swap config, so this check is what ties the two together.
+
+CACHE_CONFIG = """\
+models:
+  "off-model":
+    cmd: >
+      llama-server -m off.gguf
+      --port ${PORT} --no-webui --metrics --no-cache-prompt
+  "on-model":
+    cmd: >
+      llama-server -m on.gguf
+      --port ${PORT} --no-webui --metrics
+"""
+
+
+@pytest.fixture
+def cache_config(tmp_path: Path) -> Path:
+    path = tmp_path / "llama_swap_config.yaml"
+    path.write_text(CACHE_CONFIG)
+    return path
+
+
+def test_flags_a_target_with_prompt_caching_on(cache_config: Path):
+    problems = check_prompt_cache_off(cache_config)
+    assert len(problems) == 1
+    assert "on-model" in problems[0]
+    assert "--no-cache-prompt" in problems[0]
+
+
+def test_prompt_cache_check_only_covers_the_models_being_run(cache_config: Path):
+    assert check_prompt_cache_off(cache_config, model_names={"off-model"}) == []
+    assert len(check_prompt_cache_off(cache_config, model_names={"on-model"})) == 1
+
+
+def test_flag_must_be_a_whole_token(tmp_path: Path):
+    """A path or another flag that merely contains the text does not count."""
+    path = tmp_path / "c.yaml"
+    path.write_text('models:\n  "m":\n    cmd: "llama-server -m /x/--no-cache-prompt-test.gguf"\n')
+    assert len(check_prompt_cache_off(path)) == 1
+
+
+def test_prompt_cache_check_reports_missing_config(tmp_path: Path):
+    problems = check_prompt_cache_off(tmp_path / "absent.yaml")
+    assert len(problems) == 1
+    assert "not found" in problems[0]
+
+
+def test_example_config_turns_prompt_caching_off_everywhere():
+    """The committed template is what a fresh checkout copies; it must match epoch 4."""
+    example = Path(__file__).resolve().parent.parent / "config" / "llama_swap_config.example.yaml"
+    assert check_prompt_cache_off(example) == []

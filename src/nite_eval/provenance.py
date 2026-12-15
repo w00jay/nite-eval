@@ -46,11 +46,23 @@ import yaml
 #
 # 1: 2026-12-06, the first recorded epoch. Runs before it carry no epoch and
 #    are not known to share one; compare them with care.
+# 2: 2026-12-12, research_wine_medium_01 rewritten in place: verdicts removed
+#    from its fixtures, one contradicting fact planted, `grounding` and
+#    `contradiction_handling` added and the other weights cut to fit; and
+#    agentic_brain_easy_01 the same way (an earlier decision planted in its
+#    search results). Research, agentic and the composite move for every model.
 # 3: 2026-12-12, research/planning/agentic judges see every turn. Prose of 300+
 #    chars written alongside an earlier tool call is added, labelled by turn,
 #    before the final answer (judge_text.py). Moves any model that writes
 #    before calling tools; coding and single-turn answers are unchanged.
-SCORING_EPOCH = 3
+# 4: 2026-12-15, llama-server's prompt cache turned off on every target model
+#    (`--no-cache-prompt` in the gitignored llama_swap_config.yaml, enforced by
+#    config_check.check_prompt_cache_off). With it on, an answer depended on the
+#    tasks run before it: qwen3.8 on planning_finance_hard_01 made 14 tool calls
+#    alone and 0 after two other planning tasks (P1, 2026-12-14). Turning it off
+#    changes generation on every task, so every model's scores move; one coding
+#    cell went 0.675 -> 0.058 on one run. The judges are unchanged.
+SCORING_EPOCH = 4
 
 _FINGERPRINT_CHUNK = 1 << 20
 _VERSION_TIMEOUT_S = 15
