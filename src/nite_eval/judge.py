@@ -220,6 +220,21 @@ class JudgeClient:
     # judge output (max_tokens) within the judge's 4096 context window.
     MAX_RESPONSE_CHARS = 6000
 
+    @staticmethod
+    def _variable_budget(rubric: str) -> int:
+        return MAX_PROMPT_CHARS - PROMPT_BOILERPLATE_CHARS - len(rubric)
+
+    def response_room(self, rubric: str, task_description: str, evidence: str = "", code_evidence: str = "") -> int:
+        """How long a response can be before this judge cuts any of it.
+
+        `_fit_budget` trims the response first and `_build_prompt` then caps it
+        at MAX_RESPONSE_CHARS, both from the tail. A caller assembling text whose
+        last part matters most — the final answer, after earlier turns — fits it
+        to this number so neither cut reaches it.
+        """
+        others = len(task_description) + len(evidence) + len(code_evidence)
+        return max(0, min(self.MAX_RESPONSE_CHARS, self._variable_budget(rubric) - others))
+
     def _fit_budget(
         self, rubric: str, task_description: str, model_response: str, evidence: str, code_evidence: str
     ) -> tuple[str, str, str, str]:
@@ -239,7 +254,7 @@ class JudgeClient:
         everything else still is not enough, because without it the judge does
         not know what was asked.
         """
-        budget = MAX_PROMPT_CHARS - PROMPT_BOILERPLATE_CHARS - len(rubric)
+        budget = self._variable_budget(rubric)
         blocks = {
             "response": model_response,
             "evidence": evidence,
@@ -562,6 +577,16 @@ class RoutedJudgeClient:
         judge = self._select(dimension)
         logger.debug("Routing %s → %s", dimension, judge.model)
         return judge.evaluate(dimension, rubric, task_description, model_response, evidence, code_evidence)
+
+    def response_room(
+        self, dimension: str, rubric: str, task_description: str, evidence: str = "", code_evidence: str = ""
+    ) -> int:
+        """Response room on the judge this dimension routes to."""
+        return self._select(dimension).response_room(rubric, task_description, evidence, code_evidence)
+
+    def checklist_room(self) -> int:
+        """Response room on the checklist judge, which keeps the head and drops the rest."""
+        return self._select("coverage").MAX_RESPONSE_CHARS
 
     def evaluate_checklist(
         self,

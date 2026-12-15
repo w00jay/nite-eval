@@ -46,12 +46,11 @@ import yaml
 #
 # 1: 2026-12-06, the first recorded epoch. Runs before it carry no epoch and
 #    are not known to share one; compare them with care.
-# 2: 2026-12-12, research_wine_medium_01 rewritten in place: verdicts removed
-#    from its fixtures, one contradicting fact planted, `grounding` and
-#    `contradiction_handling` added and the other weights cut to fit; and
-#    agentic_brain_easy_01 the same way (an earlier decision planted in its
-#    search results). Research, agentic and the composite move for every model.
-SCORING_EPOCH = 2
+# 3: 2026-12-12, research/planning/agentic judges see every turn. Prose of 300+
+#    chars written alongside an earlier tool call is added, labelled by turn,
+#    before the final answer (judge_text.py). Moves any model that writes
+#    before calling tools; coding and single-turn answers are unchanged.
+SCORING_EPOCH = 3
 
 _FINGERPRINT_CHUNK = 1 << 20
 _VERSION_TIMEOUT_S = 15

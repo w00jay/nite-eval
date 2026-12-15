@@ -110,6 +110,10 @@ class ModelReply:
     # decoded.
     predicted_ms: float = 0.0
     predicted_n: int = 0
+    # True when `text` is the server's reasoning_content, handed back because
+    # content was empty. It is the model's chain of thought, not something it
+    # wrote for the reader, so per-turn prose must not count it.
+    from_reasoning: bool = False
 
     @property
     def truncated(self) -> bool:
@@ -129,6 +133,7 @@ class TurnResult:
     prompt_tokens: int = 0
     predicted_ms: float = 0.0
     predicted_n: int = 0
+    from_reasoning: bool = False
 
 
 # Per-HTTP-request read timeout — decoupled from the task wall-clock budget.
@@ -390,6 +395,7 @@ def run_conversation(
                 prompt_tokens=reply.prompt_tokens,
                 predicted_ms=reply.predicted_ms,
                 predicted_n=reply.predicted_n,
+                from_reasoning=reply.from_reasoning,
             )
 
             # A generation cut off at max_tokens is not an answer. Previously
@@ -514,6 +520,7 @@ def run_conversation(
                         prompt_tokens=nudge_reply.prompt_tokens,
                         predicted_ms=nudge_reply.predicted_ms,
                         predicted_n=nudge_reply.predicted_n,
+                        from_reasoning=nudge_reply.from_reasoning,
                     )
                     turns.append(nudge_turn)
                     final = nudged_text.strip() or (
@@ -854,6 +861,7 @@ def _try_nudge(
             prompt_tokens=nudge_reply.prompt_tokens,
             predicted_ms=nudge_reply.predicted_ms,
             predicted_n=nudge_reply.predicted_n,
+            from_reasoning=nudge_reply.from_reasoning,
         )
     )
     return NudgeCost(
@@ -1092,6 +1100,7 @@ def _call_model(
                 prompt_tokens=prompt_tokens,
                 predicted_ms=predicted_ms,
                 predicted_n=predicted_n,
+                from_reasoning=True,
             )
     if finish == "length":
         logger.warning(
