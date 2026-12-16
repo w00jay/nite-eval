@@ -76,8 +76,14 @@ mis-sized budgets without anything noticing):**
   failure, after earlier models had already been scored. Only the models the run
   will actually touch are checked, so a sweep of one model does not fail on an
   unrelated entry.
+- `config_check.check_prompt_cache_off()` runs next to it (scoring epoch 4,
+  PR #36, 2026-12-15) and aborts if a target's `cmd` lacks `--no-cache-prompt`.
+  With llama-server's prompt cache on, a task's answer depended on the tasks run
+  before it (P1 probe, 2026-12-14). The live config gained the flag on all 8
+  entries on 2026-12-15; its previous version is
+  `config/llama_swap_config.pre-epoch4.yaml`. Any new entry needs the flag.
 - Bypass with `--skip-gpu-check` only when you know why you are bypassing it —
-  it skips the file check too, since both hang off the same flag.
+  it skips the file check and the cache check too, since all hang off the same flag.
 
 **When changing anything GPU-related, verify with the driver, not the config:**
 
