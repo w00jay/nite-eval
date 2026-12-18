@@ -134,10 +134,13 @@ tools run against a real container.
   `run_tests`. Keep them different, and `isolate_globs` moves the model's own
   test files aside so its helpers cannot collide with the hidden suite at
   compile time.
-- **Container output is mostly reproducible now.** Eight volatile surfaces are
+- **Container output is mostly reproducible now.** Twelve volatile surfaces are
   normalised out (`sandbox._normalize_volatile`): `ls` and `find` dates, ASLR
-  addresses, `go`/`deno`/pytest elapsed times, Go log clocks and the hostname,
-  with ANSI escapes stripped first. Coding's threshold is **0.10** in
+  addresses, `go`/`deno`/pytest elapsed times, Go log clocks, the hostname,
+  loopback ephemeral ports, Go heap pointers, Go `t.TempDir()` names and
+  `/proc`'s link count, with ANSI escapes stripped first. A Python task that
+  prints anything in set order should set `env: {PYTHONHASHSEED: "0"}` in its
+  `environment:` block, as `coding_artemis_medium_01` does. Coding's threshold is **0.10** in
   `scoring.dimension_min_detectable_difference`, lowered from 0.15 once
   `scripts/check_determinism_gate.py` confirmed it. Two surfaces remain and no
   substitution reaches either: Go randomises map iteration, so a table-driven

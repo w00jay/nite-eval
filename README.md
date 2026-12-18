@@ -931,10 +931,13 @@ next turn and write different code. That used to be the norm: ornith-1.5 emitted
 task, and where the code it happened to write hit a real bug both automated
 criteria scored 0 instead of 1.00 and 0.93, moving that task 0.62 to 0.00.
 
-Eight volatile surfaces have since been closed — `ls` and `find` dates, ASLR
+Thirteen volatile surfaces have since been closed — `ls` and `find` dates, ASLR
 heap addresses, `go test` and `deno test` elapsed times, pytest summaries, Go
 `log` wall clocks and the container hostname, with ANSI escapes stripped first
-because deno colourizes even with no TTY. `scripts/check_determinism_gate.py`
+because deno colourizes even with no TTY; then ephemeral loopback ports, Go heap
+pointers, Go `t.TempDir()` names and `/proc`'s link count, plus
+`PYTHONHASHSEED=0` on the Python task, all found on the December caching-off
+nightlies and not yet confirmed by a gate run. `scripts/check_determinism_gate.py`
 measures whether that held. On the confirming run (`run-20260909-030053` and two
 repeats) 7 of 8 model/task pairs produced byte-identical call traces, no task
 flipped completed/failed, no deterministic criterion moved, and the worst
@@ -945,7 +948,8 @@ weighted-score spread was 0.042 against a 0.09 bound. So
 Two surfaces remain and no substitution reaches either. Go randomizes map
 iteration per process, so a table-driven test backed by a map permutes whole
 blocks of output; the gate labels that `[line-permutation only]` rather than
-calling it a leak. And a timestamp the model's own generated code prints is
+calling it a leak, and its note names Python hash order as the other known
+cause. And a timestamp the model's own generated code prints is
 outside the harness's control. Coding stays above the composite's 0.05 for a
 separate reason regardless: the judge floor alone is 0.0875.
 

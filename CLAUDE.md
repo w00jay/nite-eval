@@ -389,7 +389,7 @@ raising judge `--ctx-size` above 4096, will not fit — move a judge to the P40
   new comparability boundary.** Coding runs in a real container and the
   container's output enters the conversation, so any per-container variation
   makes two runs at `temperature: 0` diverge from the next turn and write
-  different code. Eight surfaces have now been closed; the first commit only
+  different code. Thirteen surfaces have now been closed; the first commit only
   ever closed part of one:
 
   | surface | example |
@@ -402,6 +402,20 @@ raising judge `--ctx-size` above 4096, will not fit — move a judge to the P40
   | pytest summary | `347 passed in 18.19s` |
   | Go `log` wall clock | `2026/09/06 18:57:14 INFO proxied call` |
   | container hostname | `HOSTNAME=02c32ab71364`, surfaced by `env` |
+  | ephemeral loopback port | `stub URL: http://127.0.0.1:37291` vs `:45811` (32768-60999 only, so a port in source survives) |
+  | Go heap pointer | `*net.TCPConn 0xc0000c4228 ... in state active` |
+  | Go `t.TempDir()` name | `/tmp/TestLoadErrorIdentifiesServer150728433/001/` |
+  | `/proc` link count | `dr-xr-xr-x  851 root root 0 ... proc` vs 850, in `ls -la /` |
+  | Python hash order | pytest lists a dict's differing keys in set order; `coding_artemis_medium_01` sets `PYTHONHASHSEED=0` through the task's `environment.env` |
+
+  The last five were found by the gate on the caching-off nightlies
+  `run-20261215-060105` / `-20261216-060128` / `-20261217-060130`, where 7 of 32
+  coding pairs diverged and qwen4-iq3s's coding score moved 0.65 -> 0.54 on
+  unchanged code. Replaying those runs' stored results through the new rules
+  removes the first divergence in 5 of the 7 (ornith, qwen3.8 and qwen4-iq3s on
+  mcp_hard, qwen4 on mcp_easy, muse on wine). qwen4 on artemis is the hash-order
+  case, which a replay cannot test, and qwen4 on mcp_hard is a latency its own
+  code prints, which stays open. No gate run has confirmed any of them yet.
 
   ANSI CSI sequences are stripped first, because deno colourizes even with no
   TTY and the colour codes sat between `ok` and `(4ms)`, defeating that anchor.
@@ -419,8 +433,9 @@ raising judge `--ctx-size` above 4096, will not fit — move a judge to the P40
   **Two surfaces remain open and are not fixable by substitution.** Go
   randomizes map iteration order per process, so a table-driven test backed by
   a map permutes whole blocks of output (measured: ornith / mcp_easy, same four
-  subtests in different order across runs). And a timestamp the model's *own*
-  generated code prints is outside the harness's control. Both are why the gate
+  subtests in different order across runs). And a timestamp or duration the
+  model's *own* generated code prints is outside the harness's control
+  (`latency_ms=0.004` vs `0.003`, qwen4 / mcp_hard, 2026-12-16). Both are why the gate
   keeps a documented-exception clause instead of demanding absolute byte
   identity.
 

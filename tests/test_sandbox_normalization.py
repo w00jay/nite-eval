@@ -472,3 +472,74 @@ def test_bracket_sequences_without_an_escape_byte_survive():
         "see ANSI [38;5;245m for grey",
     ):
         assert _normalize_volatile(line) == line, line
+
+
+# --- surfaces found by the caching-off nightlies, 2026-12-15 to 12-17 ---
+# Each "before" pair is the real differing text the determinism gate printed for
+# run-20261215-060105 / run-20261216-060128 / run-20261217-060130.
+
+
+def test_ephemeral_loopback_ports_are_replaced():
+    a = '    dbg_test.go:14: stub URL: http://127.0.0.1:37291\n  err: Post "http://127.0.0.1:43663": context deadline'
+    b = '    dbg_test.go:14: stub URL: http://127.0.0.1:45811\n  err: Post "http://127.0.0.1:40055": context deadline'
+    assert a != b
+    assert _normalize_volatile(a) == _normalize_volatile(b)
+    assert "127.0.0.1:40000" in _normalize_volatile(a)
+
+
+def test_fixed_loopback_ports_in_source_survive():
+    """read_file output passes through here; a port the model wrote must stay."""
+    for src in (
+        'addr := "127.0.0.1:8080"',
+        "url = 'http://127.0.0.1:5432/db'",
+        "listen 127.0.0.1:61000",  # just above the ephemeral range
+        "listen 127.0.0.1:32767",  # just below it
+        "ip 10.127.0.0.1:45811",  # not 127.0.0.1 itself
+    ):
+        assert _normalize_volatile(src) == src
+
+
+def test_go_heap_pointers_are_replaced():
+    a = "waiting for connections:\n  *net.TCPConn 0xc0000c4228 127.0.0.1:59686 in state active"
+    b = "waiting for connections:\n  *net.TCPConn 0xc0000c4250 127.0.0.1:49876 in state active"
+    assert _normalize_volatile(a) == _normalize_volatile(b)
+    assert "*net.TCPConn 0xc000000000 127.0.0.1:40000 in state active" in _normalize_volatile(a)
+
+
+def test_hex_literals_that_are_not_go_heap_pointers_survive():
+    for src in ("mask := 0xc0ffee", "x = 0xc0000c4228ff", "const k = 0xc000_0000", "id_0xc0000c4228"):
+        assert _normalize_volatile(src) == src
+
+
+def test_go_tempdir_names_are_replaced():
+    a = 'invalid config \\"/tmp/TestLoadErrorIdentifiesServer150728433/001/mcp.yaml\\": servers[1]'
+    b = 'invalid config \\"/tmp/TestLoadErrorIdentifiesServer2994949877/001/mcp.yaml\\": servers[1]'
+    assert _normalize_volatile(a) == _normalize_volatile(b)
+    assert "/tmp/TestLoadErrorIdentifiesServer0/001/mcp.yaml" in _normalize_volatile(a)
+
+
+def test_go_tempdir_for_a_test_name_ending_in_a_digit_is_stable():
+    a = "/tmp/TestParseV2123456789/002/x"
+    b = "/tmp/TestParseV2987654321/002/x"
+    assert _normalize_volatile(a) == _normalize_volatile(b)
+
+
+def test_tmp_paths_that_are_not_go_tempdirs_survive():
+    for src in ("/tmp/Test123/data.txt", "/tmp/testdata/001/x", "/tmp/Test42/0001/x"):
+        assert _normalize_volatile(src) == src
+
+
+def test_proc_link_count_in_a_root_listing_is_replaced():
+    opt = "drwxr-xr-x    2 root     root          4096 Jan  1 00:00 opt\n"
+    a = opt + "dr-xr-xr-x  851 root     root             0 Jan  1 00:00 proc\n"
+    b = opt + "dr-xr-xr-x  850 root     root             0 Jan  1 00:00 proc\n"
+    assert _normalize_volatile(a) == _normalize_volatile(b)
+    assert "drwxr-xr-x    2 root" in _normalize_volatile(a)  # other entries keep their link count
+
+
+def test_link_counts_of_other_entries_survive():
+    src = (
+        "dr-xr-xr-x   13 root     root             0 Jan  1 00:00 sys\n"
+        "drwxr-xr-x  851 root     root          4096 Jan  1 00:00 proc_data\n"
+    )
+    assert _normalize_volatile(src) == src

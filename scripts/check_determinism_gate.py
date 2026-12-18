@@ -89,6 +89,23 @@ def permutation_shape(a: str, b: str) -> tuple[int, int]:
     return len(la), moved
 
 
+def permutation_note(total: int, moved: int) -> str:
+    """The note for a G1 failure whose preceding results differ only in line order.
+
+    Two known causes print the same lines in a different order: Go randomizes
+    map iteration per process, and CPython salts str hashes per process, which
+    reorders anything printed in set order (pytest's "Differing items" for a
+    dict comparison was the measured case, before coding_artemis_medium_01
+    pinned PYTHONHASHSEED). The line order alone cannot tell them apart, so the
+    note names both rather than guessing the runtime.
+    """
+    return (
+        f"line-permutation only: {total} lines, {moved} positions reordered, none added or removed — "
+        "the known line-order exception (Go map iteration, or Python hash order where "
+        "PYTHONHASHSEED is not pinned), not a leak"
+    )
+
+
 def fetch_pairs(conn: sqlite3.Connection, runs: list[str], dimension: str | None) -> list[tuple[str, str]]:
     placeholders = ",".join("?" * len(runs))
     q = f"SELECT DISTINCT model_name, task_id FROM task_results WHERE run_id IN ({placeholders})"
@@ -287,11 +304,7 @@ def main() -> int:
                         elif line_permutation(ra, rb):
                             total, moved = permutation_shape(ra, rb)
                             perm_only = True
-                            note = (
-                                f"line-permutation only: {total} lines, {moved} positions reordered, "
-                                "none added or removed — the known Go map-iteration exception, "
-                                "not a leak"
-                            )
+                            note = permutation_note(total, moved)
                         else:
                             note = f"volatile markers present: {hint or 'NONE — investigate, this may be real'}"
                         failures["G1_detail"].append(

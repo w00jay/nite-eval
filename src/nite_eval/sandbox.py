@@ -91,6 +91,12 @@ class SandboxSpec:
     pids: int = DEFAULT_PIDS
     workspace_size: str = DEFAULT_WORKSPACE_SIZE
     tmp_size: str = DEFAULT_TMP_SIZE
+    # Environment variables set on the container, so every exec inherits them.
+    # coding_artemis_medium_01 sets PYTHONHASHSEED=0: CPython salts str hashes
+    # per process, and pytest prints a failed dict comparison's differing keys
+    # in set order, so the same failure listed its lines in a different order
+    # on each run and the conversation diverged from there.
+    env: dict[str, str] = field(default_factory=dict)
 
     @classmethod
     def from_task_yaml(cls, data: dict | None) -> SandboxSpec | None:
@@ -110,6 +116,7 @@ class SandboxSpec:
             tmp_size=data.get("tmp_size", DEFAULT_TMP_SIZE),
             cpus=str(data.get("cpus", DEFAULT_CPUS)),
             command_timeout=int(data.get("command_timeout", DEFAULT_COMMAND_TIMEOUT)),
+            env={str(k): str(v) for k, v in (data.get("env") or {}).items()},
         )
 
 
@@ -196,6 +203,44 @@ _SLOG_TIME_PLACEHOLDER = "time=1970-01-01T00:00:00Z"
 _HOSTNAME_RE = re.compile(r"^(HOSTNAME=)[0-9a-f]{12}$", re.MULTILINE)
 _HOSTNAME_PLACEHOLDER = "sandbox"
 
+# A port the kernel picked for a loopback listener: Go's httptest.NewServer and
+# any `:0` bind land in the ephemeral range, and the URL reaches the model
+# through test output (`stub URL: http://127.0.0.1:37291`, `Post
+# "http://127.0.0.1:43663": context deadline exceeded`). Only 127.0.0.1 and only
+# Linux's ephemeral range 32768-60999 are replaced, because read_file output
+# passes through here too and a fixed port in the model's own source
+# (`127.0.0.1:8080`) must survive for it to copy.
+_LOOPBACK_PORT_RE = re.compile(r"(?<![\d.])(127\.0\.0\.1:)(\d{5})(?!\d)")
+_EPHEMERAL_PORTS = range(32768, 61000)
+_LOOPBACK_PORT_PLACEHOLDER = "40000"
+
+# A Go heap pointer. The Go runtime's heap arena on linux/amd64 starts at
+# 0xc000000000, so `%p`, `%v` of a pointer and httptest's
+# `*net.TCPConn 0xc0000c4228 ... in state active` all print 0xc000 followed by
+# six hex digits. That shape has no reason to appear as a literal in source, so
+# it is matched as a whole token rather than through its context, which differs
+# with every printer.
+_GO_PTR_RE = re.compile(r"(?<![0-9A-Za-z_])0xc000[0-9a-f]{6}(?![0-9A-Za-z_])")
+_GO_PTR_PLACEHOLDER = "0xc000000000"
+
+# Go's t.TempDir(): os.MkdirTemp appends random digits to the test's name, then
+# numbers the directories inside it (`/tmp/TestLoadErrorIdentifiesServer150728433/001/`).
+# Anchored on `/tmp/Test` and the three-digit child. The lazy name and greedy
+# digits mean a test whose name ends in a digit loses that digit too, which is
+# harmless: the rewrite is the same on every run.
+_GO_TEMPDIR_RE = re.compile(r"(/tmp/Test[A-Za-z0-9_]*?)\d+(/\d{3}(?![0-9]))")
+_GO_TEMPDIR_PLACEHOLDER = "0"
+
+# `ls -l /` shows /proc with a link count equal to the number of entries in it,
+# one per process, so it moves with whatever else is running in the container
+# (`dr-xr-xr-x  851 root root 0 Jan  1 00:00 proc` vs 850). Matched on the full
+# listing shape and the name `proc` at the end of the line.
+_PROC_LINKS_RE = re.compile(
+    r"^(\s*(?:\d+\s+){0,2}dr-xr-xr-x\s+)\d+(\s+\S+\s+\S+\s+0\s+.*\sproc/?)$",
+    re.MULTILINE,
+)
+_PROC_LINKS_PLACEHOLDER = "1"
+
 
 def _normalize_volatile(text: str) -> str:
     """Blank out per-container variation, so two runs see byte-identical output.
@@ -208,7 +253,9 @@ def _normalize_volatile(text: str) -> str:
     result, on one of seven surfaces: `ls` mtimes, ASLR heap addresses in Python
     reprs, elapsed times from all three test runners the sandbox images provide
     (`pytest`, `go test`, `deno test`), a wall clock printed by the model's own
-    generated code, and the container hostname.
+    generated code, and the container hostname. The caching-off nightlies of
+    2026-12-15 to 12-17 found four more: ephemeral loopback ports, Go heap
+    pointers, Go t.TempDir() names, and /proc's link count in `ls -l /`.
 
     Every pattern is anchored to the context that identifies it, never to the
     bare volatile token, because every shell result passes through here —
@@ -241,6 +288,13 @@ def _normalize_volatile(text: str) -> str:
     text = _DENO_SUMMARY_TIME_RE.sub(lambda m: m.group(1) + _DENO_TIME_PLACEHOLDER, text)
     text = _GO_LOG_TIME_RE.sub(_GO_LOG_TIME_PLACEHOLDER, text)
     text = _SLOG_TIME_RE.sub(_SLOG_TIME_PLACEHOLDER, text)
+    text = _LOOPBACK_PORT_RE.sub(
+        lambda m: m.group(1) + (_LOOPBACK_PORT_PLACEHOLDER if int(m.group(2)) in _EPHEMERAL_PORTS else m.group(2)),
+        text,
+    )
+    text = _GO_PTR_RE.sub(_GO_PTR_PLACEHOLDER, text)
+    text = _GO_TEMPDIR_RE.sub(lambda m: m.group(1) + _GO_TEMPDIR_PLACEHOLDER + m.group(2), text)
+    text = _PROC_LINKS_RE.sub(lambda m: m.group(1) + _PROC_LINKS_PLACEHOLDER + m.group(2), text)
     return _HOSTNAME_RE.sub(lambda m: m.group(1) + _HOSTNAME_PLACEHOLDER, text)
 
 
@@ -422,6 +476,7 @@ class SandboxToolEnv:
                 "ALL",
                 "--workdir",
                 self.spec.workdir,
+                *(arg for key, value in self.spec.env.items() for arg in ("--env", f"{key}={value}")),
                 self.spec.image,
                 "sleep",
                 "infinity",
