@@ -124,6 +124,8 @@ def test_the_grounded_tasks_supply_their_canaries():
         "planning_wine_easy_01": ["9.5", "14.2", "31.4"],
         "planning_mcp_medium_01": ["wooj-brain", "47219"],
         "planning_finance_hard_01": ["112", "74"],
+        "planning_artemis_medium_01": ["ephem-sync", "487"],
+        "planning_brain_hard_01": ["embed-box", "917"],
     }
 
 

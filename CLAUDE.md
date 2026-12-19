@@ -541,6 +541,26 @@ this.** Check the `repaired_tool_calls` column and the report's "Malformed Tool
 Calls" section before comparing models; a model with a high repair rate was
 previously being penalised for a one-character defect.
 
+**qwen4-35b-a3b closes a call with one `}` too many** (2026-12-19). It writes the
+JSON with a surplus brace and then XML closers, `…"}}}\n</parameter>\n</function>`.
+`_strip_trailing_xml_closers` already took the closers off, and the leftover
+brace failed with "Extra data". `_trim_surplus_closing_braces` drops a trailing
+run of `}` up to the surplus, only when the payload does not already parse. Found
+when `planning_artemis_medium_01` failed in PR #34's re-pilot
+(`run-20261219-021009`): the retry turn held three calls, none parsed; with the
+trim two parse. The third, `<function="x">` with `<parameter name="k">`, is a
+dialect no path reads, seen once, and is left alone on purpose.
+
+**A call that fails beside one that parses is dropped silently.**
+`conversation_runner` reads `parsed.errors` only when nothing parsed. Otherwise
+the failed call is not stored, not counted and not logged, and the model is not
+told. So no parser change can be measured backwards on completed tasks: the
+replay of the 314 stored final responses holding a `<tool_call>` covers failures
+and final turns only. Counting them would need a `dropped_tool_calls` column on
+`task_results`, nullable for older runs, filled from `len(parsed.errors)` on
+turns that also had calls, with samples of the raw text the way
+`unmatched_mock_samples` keeps them. That is not built.
+
 ## Accepted limitations (do not "fix" these by accident)
 
 - **Coding prompts state an API contract.** Required for hidden suites to

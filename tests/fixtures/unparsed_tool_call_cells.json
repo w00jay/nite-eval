@@ -1,0 +1,104 @@
+{
+ "source": "main results DB, every task_results row with error LIKE 'unparsed_tool_call%' and run_id >= run-20261201, read 2026-12-19; expected = extract_tool_calls at 8463c65",
+ "cells": 28,
+ "texts": [
+  {
+   "model": "gemma4-26b-a4b",
+   "task": "coding_mcp_hard_01",
+   "runs": [
+    "run-20261207-060119",
+    "run-20261208-060132",
+    "run-20261209-060132",
+    "run-20261210-060136",
+    "run-20261211-060145",
+    "run-20261212-060141",
+    "run-20261213-060112",
+    "run-20261214-060105"
+   ],
+   "text": "<tool_call>\n{\"name\": \"write_file\", \"arguments\": {\"content\": \"package gateway\\n\\nimport (\\n\\t\\\"bytes\\\"\\n\\t\\\"context\\\"\\n\\t\\\"encoding/json\\\"\\n\\t\\\"fmt\\\"\\n\\t\\\"io\\\"\\n\\t\\\"log/slog\\\"\\n\\t\\\"net/http\\\"\\n\\t\\\"sync\\\"\\n\\t\\\"time\\\"\\n\\n\\t\\\"golang.org/x/sync/errgroup\\\"\\n)\\n\\ntype ServerConfig struct {\\n\\tName      string `yaml:\\\"name\\\"`\\n\\tBaseURL   string `yaml:\\\"base_url\\\"`\\n\\tAuthType  string `yaml:\\\"auth_type\\\"` // none | bearer | api_key\\n\\tAuthToken string `yaml:\\\"auth_token\\\"`\\n\\tAPIKey    string `yaml:\\\"api_key\\\"`\\n}\\n\\ntype Config struct {\\n\\tServers []ServerConfig `yaml:\\\"servers\\\"`\\n}\\n\\ntype Tool struct {\\n\\tName        string `json:\\\"name\\\"`\\n\\tDescription string `json:\\\"description\\\"`\\n}\\n\\ntype toolsListResponse struct {\\n\\tTools []Tool `json:\\\"tools\\\"`\\n}\\n\\ntype toolsCallRequest struct {\\n\\tTool      string          `json:\\\"tool\\\"`\\n\\tArguments json.RawMessage `json:\\\"arguments\\\"`\\n}\\n\\ntype Gateway struct {\\n\\tcfg          *Config\\n\\tclient       *http.Client\\n\\tlogger       *slog.Logger\\n\\ttoolToServer map[string]ServerConfig\\n\\tmu           sync.RWMutex\\n}\\n\\nfunc New(cfg *Config, client *http.Client, logger *slog.Logger) *Gateway {\\n\\treturn &Gateway{\\n\\t\\tcfg:          cfg,\\n\\t\\tclient:       client,\\n\\t\\tlogger:       logger,\\n\\t\\ttoolToServer: make(map[string]ServerConfig),\\n\\t}\\n}\\n\\nfunc (g *Gateway) Handler() http.Handler {\\n\\tmux := http.NewServeMux()\\n\\tmux.HandleFunc(\\\"/mcp/tools/list\\\", g.handleList)\\n\\tmux/mux.HandleFunc(\\\"/mcp/tools/call\\\", g.handleCall)\\n\\treturn mux\\n}\\n\\nfunc (g *Gateway) handleList(w http.ResponseWriter, r *http.Request) {\\n\\tif r.Method != http.MethodPost {\\n\\t\\thttp.Error(w, \\\"Method not allowed\\\", http.StatusMethodNotAllowed)\\n\\t\\treturn\\n\\t}\\n\\n\\tctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)\\n\\tdefer cancel()\\n\\n\\tvar ( \\n\\t\\teg, ctx = errgroup.WithContext(ctx)\\n\\t\\tmu sync.Mutex\\n\\t\\tallTools []Tool\\n\\t\\tseenTools = make(map[string]bool)\\n\\t)\\n\\n\\t// We iterate in order to respect \"first configured server winning\"\\n\\t// But we fetch concurrently. To respect order, we'll collect results and then merge.\\n\\t\\ttype fetchResult struct {\\n\\t\\t\\tserver ServerConfig\\n\\t\\t\\ttools  []Tool\\n\\t\\t\\terr    error\\n\\t\\t}\\n\\t\\tresults := make([]fetchResult, len(g.cfg.Servers))\\n\\n\\tfor i, srv := range g.cfg.Servers {\\n\\t\\tidx := i\\n\\t\\tsrv := srv\\n\\t\\teg.Go(func() error {\\n\\t\\t\\turl := fmt.Sprintf(\\\"%s/tools/list\\\", srv.BaseURL)\\n\\t\\t\\treq, err := http.NewRequestWithContext(ctx, http.MethodPost, url, nil)\\n\\t\\t\\tif err != nil {\\n\\t\\t\\t\\treturn err\\n\\t\\t\\t}\\n\\t\\t\\tresp, err := g.client.Do(req)\\n\\t\\t\\tif err != nil {\\n\\t\\t\\t\\tresults[idx] = fetchResult{server: srv, err: err}\\n\\t\\t\\t\\treturn nil // Don't fail the whole group, just record error\\n\\t\\t\\t}\\n\\t\\t\\tdefer resp.Body.Close()\\n\\n\\t\\t\\tif resp.StatusCode != http.StatusOK {\\n\\t\\t\\t\\tresults[idx] = fetchResult{server: srv, err: fmt.Errorf(\\\"status %d\\\", resp.StatusCode)}\\n\\t\\t\\t\\treturn nil\\n\\t\\t\\t}\\n\\n\\t\\t\\tvar listResp toolsListResponse\\n\\t\\t\\tif err := json.NewDecoder(resp.Body).Decode(&listResp); err != nil {\\n\\t\\t\\t\\tresults[idx] = fetchResult{server: srv, err: err}\\n\\t\\t\\t\\treturn nil\\n\\t\\t\\t}\\n\\t\\t\\tresults[idx] = fetchResult{server: srv, tools: listResp.Tools, err: nil}\\n\\t\\t\\treturn nil\\n\\t\\t})\\n\\t}\\n\\n\\tif err := eg.Wait(); err != nil {\\n\\t\\thttp.Error(w, err.Error(), http.StatusInternalServerError)\\n\\t\\treturn\\n\\t}\\n\\n\\t// Merge results in order of configuration\\n\\tfor _, res := range results {\\n\\t\\tif res.err != nil {\\n\\t\\t\\tg.logger.Error(\\\"failed to fetch tools from upstream\\\", \\\"server\\\", res.server.Name, \\\"error\\\", res.err)\\n\\t\\t\\tcontinue\\n\\t\\t}\\n\\t\\tfor _, t := range res.tools {\\n\\t\\t\\tif !seenTools[t.Name] {\\n\\t\\t\\t\\tseenTools[t.Name] = true\\n\\t\\t\\t\\tallTools = append(allTools, t)\\n\\t\\t\\t\\tg.mu.Lock()\\n\\t\\t\\t\\tg.toolToServer[t.Name] = res.server\\n\\t\\t\\t\\tg.mu.Unlock()\\n\\t\\t\\t}\\n\\t\\t}\\n\\t}\\n\\n\\tw.Header().Set(\\\"Content-Type\\\", \\\"application/json\\\")\\n\\tjson.NewEncoder(w).Encode(toolsListResponse{Tools: allTools})\\n}\\n\\nfunc (g *Gateway) handleCall(w http.ResponseWriter, r *http.Request) {\\n\\tif r.Method != http.MethodPost {\\n\\t\\thttp.Error(w, \\\"Method not allowed\\\", http.StatusMethodNotAllowed)\\n\\t\\treturn\\n\\t}\\n\\n\\tvar req toolsCallRequest\\n\\tif err := json.NewDecoder(r.Body).Decode(&req); err != nil {\\n\\t\\thttp.Error(w, \\\"Bad request\\\", http.StatusBadRequest)\\n\\t\\treturn\\n\\t}\\n\\n\\tg.mu.RLock()\\n\\tserver, ok := g.toolToServer[req.Tool]\\n\\tg.mu.RUnlock()\\n\\n\\tif !ok {\\n\\t\\thttp.Error(w, \\\"Tool not found\\\", http.StatusNotFound)\\n\\t\\treturn\\n\\t}\\n\\n\\tstart := time.Now()\\n\\t\\n\\t// Prepare proxy request\\n\\tproxyURL := fmt.Sprintf(\\\"%s/tools/call\\\", server.BaseURL)\\n\\t\\n\\t// We need to re-read the body because we already decoded it\\n\\t// But wait, we didn't consume the body yet? No, we did. \\n\\t// Let's use a trick: we'll use the original body if we hadn't decoded it, \\n\\t// but since we did, we need to reconstruct it or use a buffer.\\n\\t// Actually, let's just use the raw bytes from the request if possible.\\n\\t// Since we are in a handler, we can't easily get the original body back unless we buffer it.\\n\\t// Let's assume we buffered it or we'll fix this by reading it into a buffer first.\\n\\t// (Self-correction: I'll fix the implementation to buffer the body in the next iteration)\\n\\n\\t// For now, let's assume we have the body.\\n\\t// (Wait, I'll rewrite the whole thing properly in one go)\\n}\", \"path\": \"/app/mcpgateway/gateway.go\"}}\n</tool_call>",
+   "expected": {
+    "tool_calls": [],
+    "errors": [
+     "malformed_json"
+    ],
+    "repaired": 0
+   }
+  },
+  {
+   "model": "qwen3.6-35b-a3b",
+   "task": "coding_artemis_medium_01",
+   "runs": [
+    "run-20261207-060119",
+    "run-20261208-060132",
+    "run-20261209-060132",
+    "run-20261210-060136",
+    "run-20261211-060145",
+    "run-20261212-060141",
+    "run-20261213-060112",
+    "run-20261214-060105"
+   ],
+   "text": "<tool_call>\n{\"name\": \"run_code\", \"arguments\": {\"command\": \"cd /app/artemis && python3 -c \\\"\\nfrom horizons_client import parse_vectors\\n\\nSAMPLE_TEXT = '''\\n\\$\\$SOE\\n2460600.500000000 = A.D. 2024-Sep-15 00:00:00.0000 TDB\\n X = 1.234567890123456E+05 Y =-2.345678901234567E+05 Z = 3.456789012345678E+04\\n VX=-1.234567890123456E+00 VY= 2.345678901234567E+00 VZ= 3.456789012345678E-01\\n LT= 1.234567890123456E+00 RG= 3.456789012345678E+05 RR= 1.234567890123456E-01\\n2460601.500000000 = A.D. 2024-Sep-16 00:00:00.0000 TDB\\n X = 2.234567890123456E+05 Y =-1.345678901234567E+05 Z = 4.456789012345678E+04\\n VX=-2.234567890123456E+00 VY= 1.345678901234567E+00 VZ= 4.456789012345678E-01\\n LT= 2.234567890123456E+00 RG= 4.456789012345678E+05 RR= 2.234567890123456E-01\\n\\$\\$EOE\\n'''\\n\\nresults = parse_vectors(SAMPLE_TEXT)\\nfor r in results:\\n    print(r)\\n\\\"\\n\"}}\n</tool_call>",
+   "expected": {
+    "tool_calls": [],
+    "errors": [
+     "malformed_json"
+    ],
+    "repaired": 0
+   }
+  },
+  {
+   "model": "gemma4-26b-a4b",
+   "task": "coding_mcp_hard_01",
+   "runs": [
+    "run-20261215-060105",
+    "run-20261216-060128",
+    "run-20261217-060130",
+    "run-20261218-060112"
+   ],
+   "text": "<tool_call>\n{\"name\": \"write_file\", \"arguments\": {\"content\": \"package gateway\\n\\nimport (\\n\\t\\\"bytes\\\"\\n\\t\\\"context\\\"\\n\\t\\\"encoding/json\\\"\\n\\t\\\"fmt\\\"\\n\\t\\\"io\\\"\\n\\t\\\"log/slog\\\"\\n\\t\\\"net/http\\\"\\n\\t\\\"sync\\\"\\n\\t\\\"time\\\"\\n\\n\\t\\\"golang.org/x/sync/errgroup\\\"\\n)\\n\\ntype ServerConfig struct {\\n\\tName      string `yaml:\\\"name\\\"`\\n\\tBaseURL   string `yaml:\\\"base_url\\\"`\\n\\tAuthType  string `yaml:\\\"auth_type\\\"` // none | bearer | api_key\\n\\tAuthToken string `yaml:\\\"auth_token\\\"`\\n\\tAPIKey    string `yaml:\\\"api_key\\\"`\\n}\\n\\ntype Config struct {\\n\\tServers []ServerConfig `yaml:\\\"servers\\\"`\\n}\\n\\ntype Tool struct {\\n\\tName        string `json:\\\"name\\\"`\\n\\tDescription string `json:\\\"description\\\"`\\n}\\n\\ntype ToolListResponse struct {\\n\\tTools []Tool `json:\\\"tools\\\"`\\n}\\n\\ntype ToolCallRequest struct {\\n\\tTool      string          `json:\\\"tool\\\"`\\n\\tArguments json.RawMessage `json:\\\"arguments\\\"`\\n}\\n\\ntype Gateway struct {\\n\\tcfg          *Config\\n\\tclient       *http.Client\\n\\tlogger       *slog.Logger\\n\\ttoolToServer map[string]ServerConfig\\n\\tmu           sync.RWMutex\\n}\\n\\nfunc New(cfg *Config, client *http.Client, logger *slog.Logger) *Gateway {\\n\\tg := &Gateway{\\n\\t\\tcfg:          cfg,\\n\\t\\tclient:       client,\\n\\t\\tlogger:       logger,\\n\\t\\ttoolToServer: make(map[string]ServerConfig),\\n\\t}\\n\\treturn g\\n}\\n\\nfunc (g *Gateway) Handler() http.Handler {\\n\\tmux := http.NewServeMux()\\n\\tmux.HandleFunc(\\\"/mcp/tools/list\\\", g.handleList)\\n\\tmux.HandleFunc(\\\"/mcp/tools/call\\\", g.handleCall)\\n\\treturn mux\\n}\\n\\nfunc (g *Gateway) handleList(w http.ResponseWriter, r *http.Request) {\\n\\tif r.Method != http.MethodPost {\\n\\t\\thttp.Error(w, \\\"Method not allowed\\\", http.StatusMethodNotAllowed)\\n\\t\\treturn\\n\\t}\\n\\n\\tctx := r.Context()\\n\\teg, ctx := errgroup.WithContext(ctx)\\n\\n\\tvar mu sync.Mutex\\n\\tallTools := []Tool{}\\n\\tseenNames := make(map[string]bool)\\n\\n\\tfor _, srv := range g.cfg.Servers {\\n\\t\\tsrv := srv\\n\\t\\teg.Go(func() error {\\n\\t\\t\\turl := fmt.Sprintf(\\\"%s/tools/list\\\", srv.BaseURL)\\n\\t\\t\\treq, err := http.NewRequestWithContext(ctx, \\\"POST\\\", url, nil)\\n\\t\\t\\tif err != nil {\\n\\t\\t\\t\\treturn err\\n\\t\\t\\t}\\n\\t\\t\\tg.injectAuth(req, srv)\\n\\n\\t\\t\\tresp, err := g.client.Do(req)\\n\\t\\t\\tif err != nil {\\n\\t\\t\\t\\treturn err\\n\\t\\t\\t}\\n\\t\\t\\tdefer resp.Body.Close()\\n\\n\\t\\t\\tif resp.StatusCode != http.StatusOK {\\n\\t\\t\\t\\treturn fmt.Errorf(\\\"upstream %s error: %d\\\", srv.Name, resp.StatusCode)\\n\\t\\t\\t}\\n\\n\\t\\t\\tvar list ToolListResponse\\n\\t\\t\\tif err := json.NewDecoder(resp.Body).Decode(&list); err != nil {\\n\\t\\t\\t\\treturn err\\n\\t\\t\\t}\\n\\n\\t\\t\\tmu.Lock()\\n\\t\\t\\tfor _, t := range list.Tools {\\n\\t\\t\\t\\tif !seenNames[t.Name] {\\n\\t\\t\\t\\t\\tallTools = append(allTools, t)\\n\\t\\t\\t\\t\\tseenNames[t.Name] = true\\n\\t\\t\\t\\t\\tg.mu.Lock()\\n\\t\\t\\t\\t\\tg.toolToServer[t.Name] = srv\\n\\t\\t\\t\\t\\tg.mu.Unlock()\\n\\t\\t\\t\\t}\\n\\t\\t\\t}\\n\\t\\t\\tmu.Unlock()\\n\\t\\t\\treturn nil\\n\\t\\t})\\n\\t}\\n\\n\\tif err := eg.Wait(); err != nil {\\n\\t\\thttp.Error(w, err.Error(), http.StatusInternalServerError)\\n\\t\\treturn\\n\\t}\\n\\n\\tw.Header().Set(\\\"Content-Type\\\", \\\"application/json\\\")\\n\\tjson.NewEncoder(w).Encode(ToolListResponse{Tools: allTools})\\n}\\n\\nfunc (g *Gateway) handleCall(w http.ResponseWriter, r *http.Request) {\\n\\tif r.Method != http.MethodPost {\\n\\t\\thttpttp.Error(w, \\\"Method not allowed\\\", http.StatusMethodNotAllowed)\\n\\t\\treturn\\n\\t}\\n\\n\\tbodyBytes, err := io.ReadAll(r.Body)\\n\\tif err != nil {\\n\\t\\thttp.Error(w, \\\"Failed to read request body\\\", http.StatusBadRequest)\\n\\t\\treturn\\n\\t}\\n\\n\\tvar req ToolCallRequest\\n\\tif err := json.Unmarshal(bodyBytes, &req); err != nil {\\n\\t\\thttp.Error(w, \\\"Invalid request body\\\", http.StatusBadRequest)\\n\\t\\treturn\\n\\t}\\n\\n\\tg.mu.RLock()\\n\\tsrv, ok := g.toolToServer[req.Tool]\\n\\tg.mu.RUnlock()\\n\\n\\tif !ok {\\n\\t\\thttp.Error(w, \\\"Tool not found\\\", http.StatusNotFound)\\n\\t\\treturn\\n\\t}\\n\\n\\tstart := time.Now()\\n\\turl := fmt.Sprintf(\\\"%s/tools/call\\\", srv.BaseURL)\\n\\n\\tproxyReq, err := http.NewRequestWithContext(r.Context(), \\\"POST\\\", url, bytes.NewReader(bodyBytes))\\n\\tif err != nil {\\n\\t\\thttp.Error(w, \\\"Failed to create proxy request\\\", http.StatusInternalServerError)\\n\\t\\treturn\\n\\t}\\n\\tproxyReq.Header.Set(\\\"Content-Type\\\", \\\"application/json\\\")\\n\\tg.injectAuth(proxyReq, srv)\\n\\n\\tresp, err := g.client.Do(proxyReq)\\n\\tlatency := time.Since(start)\\n\\n\\tif err != nil {\\n\\t\\tstatus := http.StatusBadGateway\\n\\t\\tif r.Context().Err() == context.DeadlineExceeded {\\n\\t\\t\\tstatus = http.StatusGatewayTimeout\\n\\t\\t}\\n\\t\\tg.logProxyRequest(srv.Name, req.Tool, latency, status)\\n\\t\\thttp.Error(w, \\\"Upstream error\\\", status)\\n\\t\\treturn\\n\\t}\\n\\tdefer resp.Body.Close()\\n\\n\\tstatus := resp.StatusCode\\n\\tg.logProxyRequest(srv.Name, req.Tool, latency, status)\\n\\n\\tfor k, v := range resp.Header {\\n\\t\\tw.Header()[k] = v\\n\\t}\\n\\tw.WriteHeader(status)\\n\\tio.Copy(w, resp.Body)\\n}\\n\\nfunc (g *Gateway) injectAuth(req *http.Request, srv ServerConfig) {\\n\\tswitch srv.AuthType {\\n\\tcase \\\"bearer\\\", \\\"oauth2\\\":\\n\\t\\treq.Header.Set(\\\"Authorization\\\", fmt.Sprintf(\\\"Bearer %s\\\", srv.AuthToken))\\n\\tcase \\\"api_key\\\":\\n\\t\\treq.Header.Set(\\\"X-API-Key\\\", srv.APIKey)\\n\\t}\\n}\\n\\nfunc (g *Gateway) logProxyRequest(server, tool string, latency time.Duration, status int) {\\n\\tg.logger.Info(\\\"proxied request\\\",\\n\\t\\t\\\"server\\\", server,\\n\\t\\t\\\"tool\\\", tool,\\n\\t\\t\\\"latency_ms\\\", latency.Milliseconds(),\\n\\t\\t\\\"status\\\", status,\\n\\t)\\n}\\n\", \"path\": \"/app/mcpgateway/gateway.go\"}]}</tool_call>",
+   "expected": {
+    "tool_calls": [],
+    "errors": [
+     "malformed_json"
+    ],
+    "repaired": 0
+   }
+  },
+  {
+   "model": "gemma4-26b-a4b",
+   "task": "coding_wine_medium_01",
+   "runs": [
+    "run-20261215-060105",
+    "run-20261216-060128",
+    "run-20261217-060130",
+    "run-20261218-060112"
+   ],
+   "text": "<|tool_call>call:write_file{content:\n\"import { assertEquals } from \\\"https://deno.land/std@0.224.0/testing/asserts.ts\\\";\nimport { createHandler, Deps, WineData, Wine } from \\\"./scan_label.ts\\\";\n\nconst SIMILARITY_THRESHOLD = 0.6;\n\nasync function testScanLabel() {\n  const mockDeps: Deps = {\n    uploadImage: async (bytes, path) => {\n      return { url: `https://storage.com/${path}` };\n    },\n    extractLabel: async (base64) => {\n      if (base64 === \\\"error_trigger\\\") throw new Error(\\\"Claude API failed\\\");\n      if (base64 === \\\"empty_trigger\\\") return { producer: null, wine_name: null, vintage: null, region: null, varietal: null, wine_type: null };\n      if (base64 === \\\"new_wine_trigger\\\") return { producer: \\\"New Producer\\\", wine_name: \\\"New Wine\\\", vintage: 2022, region: \\\"Unknown\\\", varietal: \\\"Unknown\\\", wine_type: \\\"Unknown\\\" };\n      return { producer: \\\"Chateau Test\\\", wine_name: \\\"Test Wine\\\", vintage: 2020, region: \\\"Bordeaux\\\", varietal: \\\"Merlot\\\", wine_type: \\\"Red\\\" };\n    },\n    findSimilarWine: async (producer, wineName) => {\n      if (producer === \\\"Chateau Test\\\" && wineName === \\\"Test Wine\\\") {\n        return { wine: { id: \\\"123\\\", producer: \\\"Chateau Test\\\", wine_name: \\\"Test Wine\\\", vintage: 2020, region: \\\"Bordeaux\\\", varietal: \\\"Merlot\\\", wine_type: \\\"Red\\\" }, score: 0.9 };\n      }\n      return null;\n    },\n    createWine: async (data, imageUrl) => {\n      return { id: \\\"new-id\\\", ...data };\n    },\n  };\n\n  const handler = createHandler(mockDeps);\n\n  // 1. Test Success - Match Found\n  const res1 = await handler(new Request(\\\"POST\\\", {\n    body: JSON.stringify({ image: \\\"YmFzZTY0X2ltYWdlX2hlcmU=\\\" }), // \\\"base64_image_rel_here\\\"\n    headers: { \\\"Content-Type\\\": \\\"application/json\\\" }\n  }));\n  const body1 = await res1.json();\n  assertEquals(res1.status, 200);\n  assertEquals(body1.matched, true);\n  assertEquals(body1.wine.producer, \\\"Chateau Test\\\");\n  assertEquals(body1.score, 0.9);\n\n  // 2. Test Success - No Match (Create New)\n  const res2 = await handler(new Request(\\\"POST\\\", {\n    body: JSON.stringify({ image: \\\"bmV3X3dpbmVfdHJpZ2dlcg==\\\" }), // \\\"new_wine_trigger\\\" in base64\n    headers: { \\\"Content-Type\\\": \\\"application/json\\\" }\n  }));\n  const body2 = await res2.json();\n  assertEquals(res2.status, 200);\n  assertEquals(body2.matched, false);\n  assertEquals(body2.wine.producer, \\\"New Producer\\\");\n\n  // 3. Test Error - Claude API failed\n  const res3 = await handler(new Request(\\\"POST\\\", {\n    body: JSON.stringify({ image: \\\"ZXJyb3JfdHJpZ2dlcg==\\\" }), // \\\"error_trigger\\\" in base64\n    headers: { \\\"Content-Type\\\": \\\"application/json\\\" }\n  }));\n  const body3 = await res3.json();\n  assertEquals(res3.status, 200);\n  assertEquals(body3.manual_entry_required, true);\n  assertEquals(body3.error, \\\"Claude API failed\\\");\n\n  // 4. Test Error - Invalid Input\n  const res4 = await handler(new Request(\\\"POST\\\", {\n    body: JSON.stringify({ image: \\\"\\\" }),\n    headers: { \\\"Content-Type\\\": \\\"application/json\\\" }\n  }));\n  const body4 = await res4.json();\n  assertEquals(res4.status, 400);\n  assertEquals(body4.error, \\\"Invalid or missing image data\\\");\n\n  console.log(\\\"All tests passed!\\\");\n}\n\ntestScanLabel().catch((e) => {\n  console.error(e);\n  Deno.exit(1);\n});\n\",\n  path: \"/app/scanlabel/test_scan_label.ts\"\n}<tool_call|>",
+   "expected": {
+    "tool_calls": [],
+    "errors": [
+     "malformed_gemma_json"
+    ],
+    "repaired": 0
+   }
+  },
+  {
+   "model": "qwen3.6-35b-a3b",
+   "task": "coding_artemis_medium_01",
+   "runs": [
+    "run-20261215-060105",
+    "run-20261216-060128",
+    "run-20261217-060130",
+    "run-20261218-060112"
+   ],
+   "text": "<tool_call>\n{\"name\": \"run_code\", \"arguments\": {\"command\": \"cd /app/artemis && python3 -c \\\"\\nfrom horizons_client import parse_vectors\\nSAMPLE_TEXT = '''\\n\\$\\$SOE\\n2460600.500000000 = A.D. 2024-Sep-15 00:00:00.0000 TDB\\n X = 1.234567890123456E+05 Y =-2.345678901234567E+05 Z = 3.456789012345678E+04\\n VX=-1.234567890123456E+00 VY= 2.345678901234567E+00 VZ= 3.456789012345678E-01\\n LT= 1.234567890123456E+00 RG= 3.456789012345678E+05 RR= 1.234567890123456E-01\\n2460601.500000000 = A.D. 2024-Sep-16 00:00:00.0000 TDB\\n X = 2.234567890123456E+05 Y =-1.345678901234567E+05 Z = 4.456789012345678E+04\\n VX=-2.234567890123456E+00 VY= 1.345678901234567E+00 VZ= 4.456789012345678E-01\\n LT= 2.234567890123456E+00 RG= 4.456789012345678E+05 RR= 2.234567890123456E-01\\n\\$\\$EOE\\n'''\\nresults = parse_vectors(SAMPLE_TEXT)\\nprint(results)\\n\\\"\\n\"}}\n</tool_call>",
+   "expected": {
+    "tool_calls": [],
+    "errors": [
+     "malformed_json"
+    ],
+    "repaired": 0
+   }
+  }
+ ]
+}
