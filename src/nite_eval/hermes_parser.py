@@ -267,6 +267,31 @@ def _count_unclosed_braces(s: str) -> int:
     return depth
 
 
+def _trim_surplus_closing_braces(s: str, surplus: int) -> tuple[str, int]:
+    """Drop closing braces the payload has too many of, from its very end only.
+
+    qwen4-35b-a3b closes a JSON call with one `}` too many, then switches to
+    XML closers (run-20261219-021009, planning_artemis_medium_01)::
+
+        {"name": "check_data_source", "arguments": {"source": "..."}}}
+        </parameter>
+        </function>
+
+    `_strip_trailing_xml_closers` removes the closers; the brace left over made
+    `json.loads` fail with "Extra data". Only a run of `}` at the end is
+    trimmed, and never more than the surplus, so a brace inside a string value
+    or anywhere before the tail is untouched. Returns (trimmed, count).
+    """
+    out = s.rstrip()
+    trimmed = 0
+    while trimmed < surplus and out.endswith("}"):
+        out = out[:-1].rstrip()
+        trimmed += 1
+    if trimmed < surplus:
+        return s, 0
+    return out, 1
+
+
 def _fix_json(raw: str) -> tuple[str, int]:
     """Attempt to fix common JSON malformations.
 
@@ -307,6 +332,9 @@ def _fix_json(raw: str) -> tuple[str, int]:
     unclosed = _count_unclosed_braces(fixed)
     if unclosed > 0:
         fixed += "}" * unclosed
+    elif unclosed < 0:
+        fixed, surplus_repairs = _trim_surplus_closing_braces(fixed, -unclosed)
+        repairs += surplus_repairs
 
     return fixed, repairs
 
