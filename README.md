@@ -495,6 +495,31 @@ orchestrator exit 3. No score is changed.
 uv run python -m nite_eval.orchestrator --resume run-20260405-232559
 ```
 
+### Re-scoring a stored run
+
+Scores a stored run again under the current code, without running any model,
+into a new database. The source is opened read-only; only the named run's rows
+are copied, and the output must not exist yet.
+
+```bash
+uv run python -m nite_eval.rescore --db results/runs/eval_results.db \
+    --run run-20261218-060112 --out results/rescore/mech.db --only mechanical
+uv run python -m nite_eval.rescore compare results/runs/eval_results.db \
+    results/rescore/mech.db run-20261218-060112
+```
+
+`--only mechanical` re-scores the deterministic criteria and needs no judge;
+`--only judge` re-scores `judge_rubric` and `checklist` against live judges
+(`--judge-samples 1|3`, `--judge-temperature`, `--reward-url`, `--flow-url`).
+The criteria not selected are carried from their stored rows through the same
+`score_task` aggregation a run uses. Coding's `automated` rows are always
+carried, because the hidden suites need the container. Tasks are read at the
+commit in the run's provenance. A run from before scoring epoch 3 stored no
+per-turn text, so a judge re-score of it shows non-coding judges the final
+answer only, and says so. On the four epoch-4 nights (2026-12-15 to 12-18)
+`--only mechanical` reproduced all 119 mechanical rows a night and every task's
+weighted score exactly.
+
 ### Comparing two quants of the same model
 
 When eval scores diverge between two GGUF quants (e.g. unsloth UD-Q4_K_S vs vanilla Q4_K_M of the same base), `compare_quants.sh` decomposes the gap into structural vs behavioral causes:
@@ -1007,7 +1032,7 @@ src/nite_eval/
   conversation_runner.py     # multi-turn agent loop with Hermes tool execution
   judge.py                   # JudgeClient + RoutedJudgeClient
   scoring.py                 # deterministic + judge-based scoring
-  task_loader.py  results_db.py  report.py  grounding.py
+  task_loader.py  results_db.py  report.py  grounding.py  rescore.py
   hermes_parser.py  mock_tools.py  rubrics.py
   sandbox.py        automated_scoring.py  gpu_check.py
   model_manager.py  ast_comparator.py

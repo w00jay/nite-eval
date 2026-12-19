@@ -112,6 +112,7 @@ def score_task(
     judge: RoutedJudgeClient,
     judge_averaging: bool = True,
     automated_results: dict[str, tuple[float, dict]] | None = None,
+    carried: dict[str, ScoreResult] | None = None,
 ) -> tuple[list[ScoreResult], float, float]:
     """Score a completed conversation against a task's scoring config.
 
@@ -119,6 +120,11 @@ def score_task(
     fraction). The third value is what makes the second interpretable: a task
     scored over 35% of its declared criteria is a narrower claim than the same
     number over all of them.
+
+    `carried` maps a criterion name to a result scored earlier, which is used
+    as it is instead of being scored again. The re-score command passes the
+    stored rows it is not re-scoring, so a partial re-score still goes through
+    this one aggregation.
     """
     scores: list[ScoreResult] = []
 
@@ -157,7 +163,10 @@ def score_task(
         weight = dim_cfg.get("weight", 0.0)
         criteria = dim_cfg.get("criteria", "")
 
-        if method == "judge_rubric":
+        if carried and dim_name in carried:
+            scores.append(carried[dim_name])
+
+        elif method == "judge_rubric":
             rubric = get_rubric(dim_name)
             dim_evidence = evidence if dim_name in EVIDENCE_DIMENSIONS else ""
             sr = score_with_judge(
@@ -341,6 +350,33 @@ def score_task(
     unscored_fraction = (excluded / declared) if declared else 0.0
 
     return scores, weighted, unscored_fraction
+
+
+def save_scores(db: ResultsDB, run_id: str, model_name: str, task_id: str, scores: list[ScoreResult]) -> None:
+    """One score_details row per criterion. Shared by a run and the re-score command."""
+    for sr in scores:
+        judge_model = None
+        reasoning = None
+        confidence = None
+        if sr.method == "judge_rubric":
+            judge_model = "flow-judge" if sr.dimension in FLOW_JUDGE_DIMENSIONS else "reward-anything"
+            reasoning = sr.details.get("reasoning")
+            confidence = sr.details.get("confidence")
+
+        db.save_score(
+            run_id=run_id,
+            model_name=model_name,
+            task_id=task_id,
+            dimension=sr.dimension,
+            method=sr.method,
+            raw_score=sr.details.get("raw_score", sr.score),
+            normalized=sr.score,
+            weight=sr.weight,
+            judge_model=judge_model,
+            reasoning=reasoning,
+            confidence=confidence,
+            details=sr.details,
+        )
 
 
 def collect_tool_records(conv: ConversationResult) -> list[dict]:
@@ -528,30 +564,7 @@ def run_task(
         automated_results=automated_results,
     )
 
-    # Persist scores
-    for sr in scores:
-        judge_model = None
-        reasoning = None
-        confidence = None
-        if sr.method == "judge_rubric":
-            judge_model = "flow-judge" if sr.dimension in FLOW_JUDGE_DIMENSIONS else "reward-anything"
-            reasoning = sr.details.get("reasoning")
-            confidence = sr.details.get("confidence")
-
-        db.save_score(
-            run_id=run_id,
-            model_name=model_name,
-            task_id=task.id,
-            dimension=sr.dimension,
-            method=sr.method,
-            raw_score=sr.details.get("raw_score", sr.score),
-            normalized=sr.score,
-            weight=sr.weight,
-            judge_model=judge_model,
-            reasoning=reasoning,
-            confidence=confidence,
-            details=sr.details,
-        )
+    save_scores(db, run_id, model_name, task.id, scores)
 
     # Save task result (checkpoint)
     db.save_task_result(
