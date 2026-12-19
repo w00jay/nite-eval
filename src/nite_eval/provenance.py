@@ -66,6 +66,12 @@ import yaml
 #    planning_brain_hard_01 added. Tasks 15 -> 17, so planning and the
 #    composite move for every model. Held until epoch 4, because with the prompt
 #    cache on, adding tasks changed the order and moved unrelated tasks' scores.
+#    Also in epoch 5: the Hermes parser trims a surplus closing brace
+#    (hermes_parser._trim_surplus_closing_braces). A call it rescues used to be
+#    retried, or dropped unrecorded beside a call that parsed, so the
+#    conversation changes from that turn. In the 40-cell planning re-pilot
+#    run-20261219-161340 it changed 2 cells, both qwen4 builds; outside planning
+#    its effect is first measured on the first epoch-5 nightly.
 SCORING_EPOCH = 5
 
 _FINGERPRINT_CHUNK = 1 << 20
