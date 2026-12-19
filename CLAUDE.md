@@ -389,7 +389,7 @@ raising judge `--ctx-size` above 4096, will not fit — move a judge to the P40
   new comparability boundary.** Coding runs in a real container and the
   container's output enters the conversation, so any per-container variation
   makes two runs at `temperature: 0` diverge from the next turn and write
-  different code. Thirteen surfaces have now been closed; the first commit only
+  different code. Fifteen surfaces have now been closed; the first commit only
   ever closed part of one:
 
   | surface | example |
@@ -407,6 +407,8 @@ raising judge `--ctx-size` above 4096, will not fit — move a judge to the P40
   | Go `t.TempDir()` name | `/tmp/TestLoadErrorIdentifiesServer150728433/001/` |
   | `/proc` link count | `dr-xr-xr-x  851 root root 0 ... proc` vs 850, in `ls -la /` |
   | Python hash order | pytest lists a dict's differing keys in set order; `coding_artemis_medium_01` sets `PYTHONHASHSEED=0` through the task's `environment.env` |
+  | sub-millisecond ISO timestamp | slog's JSON handler: `{"time":"2026-12-18T15:49:05.687922337Z",...}`; 4+ fractional digits only, so a fixture's `...T00:05:00Z` or `.000Z` survives |
+  | Deno cache side files | `ls -la /tmp/deno` lists `check_cache_v2-wal` / `-shm` or not, by SQLite checkpoint timing; dropped, with `total` and the size of `.`, only in a listing that holds a Deno cache file |
 
   The last five were found by the gate on the caching-off nightlies
   `run-20261215-060105` / `-20261216-060128` / `-20261217-060130`, where 7 of 32
@@ -415,7 +417,20 @@ raising judge `--ctx-size` above 4096, will not fit — move a judge to the P40
   removes the first divergence in 5 of the 7 (ornith, qwen3.8 and qwen4-iq3s on
   mcp_hard, qwen4 on mcp_easy, muse on wine). qwen4 on artemis is the hash-order
   case, which a replay cannot test, and qwen4 on mcp_hard is a latency its own
-  code prints, which stays open. No gate run has confirmed any of them yet.
+  code prints, which stays open.
+
+  **The three-run proof of those five** (2026-12-18, worktree DB,
+  `run-20261218-145626` / `-182646` / `-215142`, five models x four coding
+  tasks): 16 of 20 cells byte-identical, no completed/failed flip, no
+  deterministic criterion moved, worst spread among identical cells 0.083. Four
+  of the seven earlier divergences were gone outright. qwen3.8 and qwen4-iq3s on
+  mcp_hard got past their old leak (turn 27 -> 32, turn 7 -> 19) and met the
+  next one, slog's JSON `time` field; ornith on wine_medium hit the Deno cache
+  side files, which the 12-18 nightly on main shows at the same turn. Those are
+  the last two rows above. Replaying the proof's stored results through them
+  makes qwen3.8's and ornith's preceding results identical; qwen4-iq3s and
+  qwen4 on mcp_hard still differ on `latency_ms`. Not yet confirmed by a gate
+  run.
 
   ANSI CSI sequences are stripped first, because deno colourizes even with no
   TTY and the colour codes sat between `ok` and `(4ms)`, defeating that anchor.
@@ -433,9 +448,11 @@ raising judge `--ctx-size` above 4096, will not fit — move a judge to the P40
   **Two surfaces remain open and are not fixable by substitution.** Go
   randomizes map iteration order per process, so a table-driven test backed by
   a map permutes whole blocks of output (measured: ornith / mcp_easy, same four
-  subtests in different order across runs). And a timestamp or duration the
-  model's *own* generated code prints is outside the harness's control
-  (`latency_ms=0.004` vs `0.003`, qwen4 / mcp_hard, 2026-12-16). Both are why the gate
+  subtests in different order across runs). And a duration the model's *own*
+  generated code prints is outside the harness's control (`latency_ms=0.004` vs
+  `0.003`, qwen4 / mcp_hard, 2026-12-16; `coding_mcp_hard_01`'s contract asks for
+  that key in every log line), as is a timestamp it formats more coarsely than
+  the ISO rule's four fractional digits. Both are why the gate
   keeps a documented-exception clause instead of demanding absolute byte
   identity.
 

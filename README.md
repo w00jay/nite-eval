@@ -937,7 +937,9 @@ heap addresses, `go test` and `deno test` elapsed times, pytest summaries, Go
 because deno colourizes even with no TTY; then ephemeral loopback ports, Go heap
 pointers, Go `t.TempDir()` names and `/proc`'s link count, plus
 `PYTHONHASHSEED=0` on the Python task, all found on the December caching-off
-nightlies and not yet confirmed by a gate run. `scripts/check_determinism_gate.py`
+nightlies; then sub-millisecond ISO timestamps (slog's JSON handler) and Deno's
+SQLite cache side files, found by the three-run proof of the previous batch.
+The last two are not yet confirmed by a gate run. `scripts/check_determinism_gate.py`
 measures whether that held. On the confirming run (`run-20260909-030053` and two
 repeats) 7 of 8 model/task pairs produced byte-identical call traces, no task
 flipped completed/failed, no deterministic criterion moved, and the worst
@@ -949,8 +951,9 @@ Two surfaces remain and no substitution reaches either. Go randomizes map
 iteration per process, so a table-driven test backed by a map permutes whole
 blocks of output; the gate labels that `[line-permutation only]` rather than
 calling it a leak, and its note names Python hash order as the other known
-cause. And a timestamp the model's own generated code prints is
-outside the harness's control. Coding stays above the composite's 0.05 for a
+cause. And a duration the model's own generated code prints (`latency_ms`) is
+outside the harness's control, as is a timestamp it formats coarser than
+four fractional digits. Coding stays above the composite's 0.05 for a
 separate reason regardless: the judge floor alone is 0.0875.
 
 **One sample per task.** 15 tasks, each run once, judge scores averaged over

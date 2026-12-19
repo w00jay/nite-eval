@@ -241,6 +241,51 @@ _PROC_LINKS_RE = re.compile(
 )
 _PROC_LINKS_PLACEHOLDER = "1"
 
+# A wall-clock ISO 8601 timestamp at sub-millisecond precision, as Go's slog JSON
+# handler writes it (`{"time":"2026-12-18T15:49:05.687922337Z",...}`) and Python's
+# datetime.isoformat() does. Matched by shape, not by key, because the key is the
+# logger's choice. Four or more fractional digits are required: a timestamp a
+# model writes into a fixture or test (`2024-09-15T00:05:00Z`,
+# `2024-01-15T10:30:00.000Z`) has none or three, and must reach it unchanged
+# through read_file. A clock reading has nine (Go) or six (Python) unless its
+# trailing digits happen to be zero. Any zone suffix is left as it was.
+_ISO_CLOCK_RE = re.compile(r"(?<![\w.:-])\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{4,9}(?![\d])")
+_ISO_CLOCK_PLACEHOLDER = "1970-01-01T00:00:00.000000"
+
+# Deno keeps its caches in SQLite files under $DENO_DIR (/tmp/deno in the
+# sandbox image), in WAL mode, and whether a `-wal` or `-shm` file is on disk
+# when the model looks depends on when SQLite last checkpointed. `ls -la
+# /tmp/deno` on ornith-1.5-35b-a3b / coding_wine_medium_01 listed
+# `check_cache_v2-wal` in one run, `check_cache_v2-shm` and a larger `-wal` in
+# another and neither in a third, with `total` and the size of `.` (tmpfs
+# counts its entries) moving with them. In a listing that holds a Deno cache
+# file, the side files are dropped and `total` and the size of `.` are
+# replaced. A listing without one is left alone, so `total` keeps its meaning
+# everywhere else. A line that is only a side file's name or path (`find`,
+# `ls -1`) is dropped wherever it appears.
+_LS_LINE = r"[ \t]*(?:\d+[ \t]+){0,2}[bcdlps-][rwxsStT-]{9}[.+]?[ \t]+\d+[ \t]+\S+[ \t]+\S+[ \t]+\d+[ \t]+[^\n]*"
+_LS_BLOCK_RE = re.compile(r"^total \d+\n(?:" + _LS_LINE + r"(?:\n|$))+", re.MULTILINE)
+_DENO_CACHE_ENTRY_RE = re.compile(r"[ \t][a-z0-9_]+_cache_v\d+(?:-wal|-shm)?$")
+_DENO_SIDECAR_ENTRY_RE = re.compile(r"[ \t][a-z0-9_]+_cache_v\d+-(?:wal|shm)$")
+_LS_DOT_SIZE_RE = re.compile(
+    r"^([ \t]*(?:\d+[ \t]+){0,2}d[rwxsStT-]{9}[.+]?[ \t]+\d+[ \t]+\S+[ \t]+\S+[ \t]+)\d+(?=[ \t].*[ \t]\.$)"
+)
+_DENO_SIDECAR_PATH_RE = re.compile(r"^(?:\S*/)?[a-z0-9_]+_cache_v\d+-(?:wal|shm)(?:\n|$)", re.MULTILINE)
+_DENO_LS_SIZE_PLACEHOLDER = "0"
+
+
+def _drop_deno_cache_sidecars(block: re.Match[str]) -> str:
+    lines = block.group(0).split("\n")
+    entries = lines[1:]
+    if not any(_DENO_CACHE_ENTRY_RE.search(line) for line in entries):
+        return block.group(0)
+    kept = [
+        _LS_DOT_SIZE_RE.sub(lambda m: m.group(1) + _DENO_LS_SIZE_PLACEHOLDER, line)
+        for line in entries
+        if not _DENO_SIDECAR_ENTRY_RE.search(line)
+    ]
+    return "\n".join(["total " + _DENO_LS_SIZE_PLACEHOLDER, *kept])
+
 
 def _normalize_volatile(text: str) -> str:
     """Blank out per-container variation, so two runs see byte-identical output.
@@ -255,7 +300,9 @@ def _normalize_volatile(text: str) -> str:
     (`pytest`, `go test`, `deno test`), a wall clock printed by the model's own
     generated code, and the container hostname. The caching-off nightlies of
     2026-12-15 to 12-17 found four more: ephemeral loopback ports, Go heap
-    pointers, Go t.TempDir() names, and /proc's link count in `ls -l /`.
+    pointers, Go t.TempDir() names, and /proc's link count in `ls -l /`. The
+    three-run proof of those on 2026-12-18 found two more: sub-millisecond ISO
+    timestamps (slog's JSON handler) and Deno's SQLite cache side files.
 
     Every pattern is anchored to the context that identifies it, never to the
     bare volatile token, because every shell result passes through here —
@@ -264,8 +311,10 @@ def _normalize_volatile(text: str) -> str:
 
     **Model-authored output is only partly controllable.** The harness does not
     choose the log format of code it did not write, so only Go's `log` default
-    prefix and `log/slog`'s `time=` key are handled. A model that formats its own
-    timestamp, prints a duration, or seeds from the clock still diverges.
+    prefix, `log/slog`'s `time=` key and ISO timestamps with four or more
+    fractional digits are handled. A model that formats its own timestamp more
+    coarsely, prints a duration (`latency_ms`), or seeds from the clock still
+    diverges.
 
     **An eighth surface is out of reach of substitution entirely: Go randomizes
     map iteration order per process**, so a table-driven test backed by a map
@@ -295,6 +344,9 @@ def _normalize_volatile(text: str) -> str:
     text = _GO_PTR_RE.sub(_GO_PTR_PLACEHOLDER, text)
     text = _GO_TEMPDIR_RE.sub(lambda m: m.group(1) + _GO_TEMPDIR_PLACEHOLDER + m.group(2), text)
     text = _PROC_LINKS_RE.sub(lambda m: m.group(1) + _PROC_LINKS_PLACEHOLDER + m.group(2), text)
+    text = _ISO_CLOCK_RE.sub(_ISO_CLOCK_PLACEHOLDER, text)
+    text = _LS_BLOCK_RE.sub(_drop_deno_cache_sidecars, text)
+    text = _DENO_SIDECAR_PATH_RE.sub("", text)
     return _HOSTNAME_RE.sub(lambda m: m.group(1) + _HOSTNAME_PLACEHOLDER, text)
 
 
