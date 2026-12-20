@@ -26,6 +26,7 @@ Read the README first — it covers usage, hardware, models, and the dimension/j
 | Script | Purpose |
 |---|---|
 | `scripts/run_nightly.sh` | Main runner. Starts target llama-swap + both judges, runs orchestrator, generates report, cleans up on exit. Honors `NITE_MODELS`, `NITE_DIMENSION`, `NITE_DIFFICULTY`, `NITE_CONFIG`. |
+| `python -m nite_eval.rescore` | Re-score a stored run under the current code into a new DB (`--only mechanical` needs no judge); `rescore compare A B RUN` diffs two scorings. Source opened read-only. See README "Re-scoring a stored run". |
 | `scripts/smoke_test.py` | Quick end-to-end pipeline check on a single inline task. Use to verify the loop works after changing scoring/runner code. |
 | `scripts/validate_judge_pipeline.py` | Sends synthetic responses (good/bad/refusal) through the judge to sanity-check rubric routing. |
 | `scripts/run_calibration.py` + `score_calibration.py` + `generate_calibration_set.py` | Judge calibration against human scores. |
