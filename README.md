@@ -510,7 +510,11 @@ uv run python -m nite_eval.rescore compare results/runs/eval_results.db \
 
 `--only mechanical` re-scores the deterministic criteria and needs no judge;
 `--only judge` re-scores `judge_rubric` and `checklist` against live judges
-(`--judge-samples 1|3`, `--judge-temperature`, `--reward-url`, `--flow-url`).
+(`--judge-samples 1|3`, `--judge-temperature`, `--judge-seed`, `--reward-url`, `--flow-url`).
+`--judge-seed N` sends a seed with every judge request: `N + sample × 3 +
+(attempt − 1)`, so each averaged sample and each retry gets its own. A run uses
+the same key as `judge.seed` in `eval_config.yaml`; with neither set, no seed is
+sent, which is the nightly's behaviour.
 The criteria not selected are carried from their stored rows through the same
 `score_task` aggregation a run uses. Coding's `automated` rows are always
 carried, because the hidden suites need the container. Tasks are read at the

@@ -157,11 +157,13 @@ class JudgeClient:
         temperature: float = 0.1,
         max_tokens: int = 1024,
         timeout: float = 60.0,
+        seed: int | None = None,
     ):
         self.base_url = base_url
         self.model = model
         self.temperature = temperature
         self.max_tokens = max_tokens
+        self.seed = seed
         self._client = httpx.Client(timeout=timeout)
 
     def evaluate(
@@ -172,10 +174,11 @@ class JudgeClient:
         model_response: str,
         evidence: str = "",
         code_evidence: str = "",
+        sample: int = 0,
     ) -> JudgeResult | JudgeError:
         """Send a single evaluation request to the judge."""
         prompt = self._build_prompt(dimension, rubric, task_description, model_response, evidence, code_evidence)
-        return self._call(prompt)
+        return self._call(prompt, sample=sample)
 
     def evaluate_with_averaging(
         self,
@@ -192,7 +195,9 @@ class JudgeClient:
         errors: list[JudgeError] = []
 
         for i in range(n_runs):
-            result = self.evaluate(dimension, rubric, task_description, model_response, evidence, code_evidence)
+            result = self.evaluate(
+                dimension, rubric, task_description, model_response, evidence, code_evidence, sample=i
+            )
             if isinstance(result, JudgeError):
                 errors.append(result)
                 logger.warning("Judge run %d/%d failed: %s", i + 1, n_runs, result.error)
@@ -363,18 +368,31 @@ not credit requirements just because the task listed them.
 First write 2-3 sentences of reasoning, then output your score.
 Output ONLY valid JSON: {{"reasoning": "your 2-3 sentence analysis", "score": N}}"""
 
-    def _call(self, prompt: str, max_retries: int = 3) -> JudgeResult | JudgeError:
+    def _request_body(self, prompt: str, sample: int, attempt: int, max_retries: int) -> dict:
+        """The chat request, with a seed when one is configured.
+
+        The seed is `seed + sample * max_retries + (attempt - 1)`: each of the
+        averaged samples and each retry gets its own. One seed for all would make
+        the 3 samples equal, and a retry after an empty reply would repeat the
+        same generation, which is how a greedy run-on failed all 3 attempts.
+        """
+        body = {
+            "model": self.model,
+            "messages": [{"role": "user", "content": prompt}],
+            "temperature": self.temperature,
+            "max_tokens": self.max_tokens,
+        }
+        if self.seed is not None:
+            body["seed"] = self.seed + sample * max_retries + (attempt - 1)
+        return body
+
+    def _call(self, prompt: str, max_retries: int = 3, sample: int = 0) -> JudgeResult | JudgeError:
         last_error = ""
         for attempt in range(1, max_retries + 1):
             try:
                 resp = self._client.post(
                     f"{self.base_url}/chat/completions",
-                    json={
-                        "model": self.model,
-                        "messages": [{"role": "user", "content": prompt}],
-                        "temperature": self.temperature,
-                        "max_tokens": self.max_tokens,
-                    },
+                    json=self._request_body(prompt, sample, attempt, max_retries),
                 )
                 resp.raise_for_status()
             except httpx.HTTPError as e:
@@ -473,12 +491,7 @@ in the same order as the requirements:
             try:
                 resp = self._client.post(
                     f"{self.base_url}/chat/completions",
-                    json={
-                        "model": self.model,
-                        "messages": [{"role": "user", "content": prompt}],
-                        "temperature": self.temperature,
-                        "max_tokens": self.max_tokens,
-                    },
+                    json=self._request_body(prompt, 0, attempt, max_retries),
                 )
                 resp.raise_for_status()
             except httpx.HTTPError as e:
@@ -537,6 +550,7 @@ class RoutedJudgeClient:
         max_tokens: int = 1024,
         timeout: float = 120.0,
         overrides: dict[str, JudgeClient] | None = None,
+        seed: int | None = None,
     ):
         self._flow_dims = flow_judge_dimensions
         # Dimension → judge, taking priority over the local routing below.
@@ -548,6 +562,7 @@ class RoutedJudgeClient:
             temperature=temperature,
             max_tokens=max_tokens,
             timeout=timeout,
+            seed=seed,
         )
         self._reward = JudgeClient(
             base_url=reward_anything_url or base_url,
@@ -555,6 +570,7 @@ class RoutedJudgeClient:
             temperature=temperature,
             max_tokens=max_tokens,
             timeout=timeout,
+            seed=seed,
         )
 
     def _select(self, dimension: str) -> JudgeClient:
@@ -673,7 +689,7 @@ class ApiJudgeClient(JudgeClient):
             return reply.text
         return JudgeError(error=last_error, raw_response="")
 
-    def _call(self, prompt: str, max_retries: int = 3) -> JudgeResult | JudgeError:
+    def _call(self, prompt: str, max_retries: int = 3, sample: int = 0) -> JudgeResult | JudgeError:
         raw = self._generate(prompt, max_retries)
         if isinstance(raw, JudgeError):
             return raw
@@ -724,4 +740,5 @@ def build_judge(judge_cfg: dict, tracker=None) -> RoutedJudgeClient:
         temperature=judge_cfg.get("temperature", 0.1),
         max_tokens=judge_cfg.get("max_tokens", 2048),
         overrides=overrides,
+        seed=judge_cfg.get("seed"),
     )

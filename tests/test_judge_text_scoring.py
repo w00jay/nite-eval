@@ -27,7 +27,7 @@ class _Capture(JudgeClient):
         super().__init__(base_url="http://localhost:0", model="capture")
         self.prompts: list[str] = []
 
-    def _call(self, prompt: str, max_retries: int = 3):
+    def _call(self, prompt: str, max_retries: int = 3, sample: int = 0):
         self.prompts.append(prompt)
         return JudgeResult(reasoning="ok", score=3.0, raw_response="{}")
 

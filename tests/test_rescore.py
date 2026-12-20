@@ -51,7 +51,7 @@ class _Capture(JudgeClient):
         super().__init__(base_url="http://localhost:0", model="capture")
         self.prompts: list[str] = []
 
-    def _call(self, prompt: str, max_retries: int = 3):
+    def _call(self, prompt: str, max_retries: int = 3, sample: int = 0):
         self.prompts.append(prompt)
         return JudgeResult(reasoning="ok", score=4.0, raw_response="{}")
 
@@ -240,3 +240,22 @@ def test_report_is_written_next_to_the_output(stored, tmp_path):
     _run(src, out, tasks, "--only", "mechanical", "--report", "--config", str(config))
     report = out.parent / f"{RUN}.md"
     assert report.exists() and "planning_rescore_01" in report.read_text()
+
+
+def test_a_judge_seed_reaches_the_judge_config_and_provenance(stored, tmp_path, monkeypatch):
+    src, tasks, config, _ = stored
+    seen = {}
+    monkeypatch.setattr(rescore, "build_judge", lambda cfg: seen.update(cfg) or _routed()[0])
+    out = tmp_path / "seeded.db"
+    _run(src, out, tasks, "--only", "judge", "--config", str(config), "--judge-seed", "1")
+    assert seen["seed"] == 1
+    provenance = json.loads(sqlite3.connect(out).execute("SELECT provenance FROM eval_runs").fetchone()[0])
+    assert provenance["rescore"]["judge_seed"] == 1
+
+
+def test_no_judge_seed_leaves_the_config_without_one(stored, tmp_path, monkeypatch):
+    src, tasks, config, _ = stored
+    seen = {}
+    monkeypatch.setattr(rescore, "build_judge", lambda cfg: seen.update(cfg) or _routed()[0])
+    _run(src, tmp_path / "unseeded.db", tasks, "--only", "judge", "--config", str(config))
+    assert "seed" not in seen

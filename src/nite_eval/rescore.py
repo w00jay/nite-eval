@@ -2,7 +2,7 @@
 
     python -m nite_eval.rescore --db SRC --run RUN --out results/rescore/LABEL.db
         [--only mechanical|judge] [--models M ...] [--tasks T ...]
-        [--judge-samples 1|3] [--judge-temperature T] [--reward-url URL] [--flow-url URL]
+        [--judge-samples 1|3] [--judge-temperature T] [--judge-seed N] [--reward-url URL] [--flow-url URL]
         [--tasks-dir DIR] [--report]
 
     python -m nite_eval.rescore compare A.db B.db RUN
@@ -196,6 +196,8 @@ def rescore(args: argparse.Namespace) -> int:
         if selected & JUDGED:
             cfg = yaml.safe_load(Path(args.config).read_text())
             judge_cfg = dict(cfg["judge"], temperature=args.judge_temperature)
+            if args.judge_seed is not None:
+                judge_cfg["seed"] = args.judge_seed
             if args.reward_url:
                 judge_cfg["reward_anything_url"] = args.reward_url
             if args.flow_url:
@@ -246,6 +248,7 @@ def rescore(args: argparse.Namespace) -> int:
             "tasks_from": tasks_from,
             "judge_samples": args.judge_samples,
             "judge_temperature": args.judge_temperature,
+            "judge_seed": args.judge_seed,
             "reward_url": args.reward_url,
             "flow_url": args.flow_url,
         }
@@ -348,6 +351,7 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--tasks", nargs="*")
     p.add_argument("--judge-samples", type=int, choices=[1, 3], default=3)
     p.add_argument("--judge-temperature", type=float, default=0.1)
+    p.add_argument("--judge-seed", type=int, help="base seed for judge requests (default: none sent)")
     p.add_argument("--reward-url")
     p.add_argument("--flow-url")
     p.add_argument("--config", default="config/eval_config.yaml", help="judge settings (judged rows only)")
