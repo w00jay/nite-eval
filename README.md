@@ -6,10 +6,10 @@ Built for dual-GPU rigs running [llama.cpp](https://github.com/ggerganov/llama.c
 
 ## What it does
 
-Evaluates local models across 4 dimensions (15 tasks total):
+Evaluates local models across 4 dimensions (17 tasks total; 15 before scoring epoch 5):
 
 - **Research** (3 tasks) — multi-step information gathering and synthesis
-- **Planning** (3 tasks) — task decomposition, dependency ordering, risk assessment
+- **Planning** (5 tasks, one per source project) — task decomposition, dependency ordering, risk assessment, and acting on a constraint the tools report
 - **Coding** (4 tasks) — code generation with iterative tool use
 - **Agentic** (5 tasks) — multi-turn tool calling, error recovery, context maintenance
 
@@ -887,12 +887,21 @@ the call, and records the count in `task_results.repaired_tool_calls`. Reports
 include a per-model repair rate. A high rate is a model-quality signal — see
 `CLAUDE.md` for the qwen3.8 case (34% of coding tool calls).
 
-Two repairs exist, for two one-character defects in different positions:
+Three repairs exist for one-character defects in different positions:
 
 | Model | Defect | Repair |
 |---|---|---|
 | qwen3.8-27b | drops the opening quote of the **key** after the name — `{"name": "write_file",\narguments":` | `_repair_dropped_key_quote` |
 | ornith-1.5-35b-a3b | drops the opening quote of the name's **value** — `{"name": search_thoughts",` | `_repair_dropped_name_value_quote` |
+| qwen4-35b-a3b | closes the JSON with one **`}` too many**, then adds XML closers — `…"}}}\n</parameter>\n</function>` | `_trim_surplus_closing_braces` |
+
+The third trims only a trailing run of `}` and never more than the surplus, and
+only on a payload that does not already parse. Added 2026-12-19 after
+`planning_artemis_medium_01` failed on it (run-20261219-021009). Replayed over
+every stored final response holding a `<tool_call>` (314 in the main database),
+it changes none. Calls dropped beside a call that did parse were never stored,
+though, so its effect on completed tasks cannot be measured backwards: it is a
+scoring change, mainly for the two qwen4 builds, which make most of the repairs.
 
 They run value-first: a dropped value quote leaves an unbalanced quote that
 desynchronises the key repair's string tracking, which then rewrites
