@@ -171,5 +171,10 @@ environment:
   isolate_globs: "test_*.py *_test.py"
   language: python
   command_timeout: 180
+  # CPython salts str hashes per process, and pytest lists a failed dict
+  # comparison's differing keys in set order, so the same failure printed its
+  # lines in a different order on each run and the conversation diverged.
+  env:
+    PYTHONHASHSEED: "0"
   checks:
     parsing_correctness: python -m pytest test_hidden_horizons.py -k parse -q -p no:cacheprovider

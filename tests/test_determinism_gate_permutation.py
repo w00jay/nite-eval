@@ -97,3 +97,11 @@ def test_moved_line_count_reports_positions_not_lines():
     # ORDER_A -> ORDER_B rotates all four subtests in both the RUN and PASS
     # blocks, so every one of the eight lines lands somewhere new.
     assert moved == 8
+
+
+def test_the_permutation_note_names_both_known_runtimes():
+    """The 12-17 gate called a pytest reordering on a Python task a Go map exception."""
+    note = gate.permutation_note(41, 2)
+    assert "41 lines, 2 positions reordered" in note
+    assert "Go map iteration" in note and "PYTHONHASHSEED" in note
+    assert note.endswith("not a leak")

@@ -4,6 +4,7 @@ Split into two groups: pure logic that runs anywhere, and integration tests
 that need a Docker daemon and are skipped without one.
 """
 
+from pathlib import Path
 from unittest.mock import patch
 
 import pytest
@@ -387,3 +388,37 @@ def test_sandbox_base_images_are_pinned_by_digest():
         assert froms, dockerfile
         for ln in froms:
             assert "@sha256:" in ln, f"{dockerfile.name}: {ln}"
+
+
+def test_spec_env_is_read_from_the_task_and_passed_to_docker_run():
+    """coding_artemis_medium_01 pins PYTHONHASHSEED so pytest's set-ordered output repeats."""
+    from subprocess import CompletedProcess
+
+    spec = SandboxSpec.from_task_yaml({"image": "nite-eval-python:3.12", "env": {"PYTHONHASHSEED": 0}})
+    assert spec is not None and spec.env == {"PYTHONHASHSEED": "0"}
+
+    with patch("nite_eval.sandbox._docker", return_value=CompletedProcess([], 0, "abc123\n", "")) as docker:
+        SandboxToolEnv(spec).start()
+    args = docker.call_args_list[0].args[0]
+    assert args[0] == "run"
+    i = args.index("--env")
+    assert args[i + 1] == "PYTHONHASHSEED=0"
+    assert i < args.index("nite-eval-python:3.12"), "--env must precede the image or docker passes it to the command"
+
+
+def test_a_spec_without_env_adds_no_env_flags():
+    from subprocess import CompletedProcess
+
+    spec = SandboxSpec.from_task_yaml({"image": "nite-eval-go:1.23"})
+    assert spec is not None and spec.env == {}
+    with patch("nite_eval.sandbox._docker", return_value=CompletedProcess([], 0, "abc123\n", "")) as docker:
+        SandboxToolEnv(spec).start()
+    assert "--env" not in docker.call_args_list[0].args[0]
+
+
+def test_artemis_pins_the_python_hash_seed():
+    import yaml
+
+    data = yaml.safe_load(Path("tasks/coding/coding_artemis_medium_01.yaml").read_text())
+    spec = SandboxSpec.from_task_yaml(data["environment"])
+    assert spec is not None and spec.env.get("PYTHONHASHSEED") == "0"

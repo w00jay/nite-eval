@@ -472,3 +472,183 @@ def test_bracket_sequences_without_an_escape_byte_survive():
         "see ANSI [38;5;245m for grey",
     ):
         assert _normalize_volatile(line) == line, line
+
+
+# --- surfaces found by the caching-off nightlies, 2026-12-15 to 12-17 ---
+# Each "before" pair is the real differing text the determinism gate printed for
+# run-20261215-060105 / run-20261216-060128 / run-20261217-060130.
+
+
+def test_ephemeral_loopback_ports_are_replaced():
+    a = '    dbg_test.go:14: stub URL: http://127.0.0.1:37291\n  err: Post "http://127.0.0.1:43663": context deadline'
+    b = '    dbg_test.go:14: stub URL: http://127.0.0.1:45811\n  err: Post "http://127.0.0.1:40055": context deadline'
+    assert a != b
+    assert _normalize_volatile(a) == _normalize_volatile(b)
+    assert "127.0.0.1:40000" in _normalize_volatile(a)
+
+
+def test_fixed_loopback_ports_in_source_survive():
+    """read_file output passes through here; a port the model wrote must stay."""
+    for src in (
+        'addr := "127.0.0.1:8080"',
+        "url = 'http://127.0.0.1:5432/db'",
+        "listen 127.0.0.1:61000",  # just above the ephemeral range
+        "listen 127.0.0.1:32767",  # just below it
+        "ip 10.127.0.0.1:45811",  # not 127.0.0.1 itself
+    ):
+        assert _normalize_volatile(src) == src
+
+
+def test_go_heap_pointers_are_replaced():
+    a = "waiting for connections:\n  *net.TCPConn 0xc0000c4228 127.0.0.1:59686 in state active"
+    b = "waiting for connections:\n  *net.TCPConn 0xc0000c4250 127.0.0.1:49876 in state active"
+    assert _normalize_volatile(a) == _normalize_volatile(b)
+    assert "*net.TCPConn 0xc000000000 127.0.0.1:40000 in state active" in _normalize_volatile(a)
+
+
+def test_hex_literals_that_are_not_go_heap_pointers_survive():
+    for src in ("mask := 0xc0ffee", "x = 0xc0000c4228ff", "const k = 0xc000_0000", "id_0xc0000c4228"):
+        assert _normalize_volatile(src) == src
+
+
+def test_go_tempdir_names_are_replaced():
+    a = 'invalid config \\"/tmp/TestLoadErrorIdentifiesServer150728433/001/mcp.yaml\\": servers[1]'
+    b = 'invalid config \\"/tmp/TestLoadErrorIdentifiesServer2994949877/001/mcp.yaml\\": servers[1]'
+    assert _normalize_volatile(a) == _normalize_volatile(b)
+    assert "/tmp/TestLoadErrorIdentifiesServer0/001/mcp.yaml" in _normalize_volatile(a)
+
+
+def test_go_tempdir_for_a_test_name_ending_in_a_digit_is_stable():
+    a = "/tmp/TestParseV2123456789/002/x"
+    b = "/tmp/TestParseV2987654321/002/x"
+    assert _normalize_volatile(a) == _normalize_volatile(b)
+
+
+def test_tmp_paths_that_are_not_go_tempdirs_survive():
+    for src in ("/tmp/Test123/data.txt", "/tmp/testdata/001/x", "/tmp/Test42/0001/x"):
+        assert _normalize_volatile(src) == src
+
+
+def test_proc_link_count_in_a_root_listing_is_replaced():
+    opt = "drwxr-xr-x    2 root     root          4096 Jan  1 00:00 opt\n"
+    a = opt + "dr-xr-xr-x  851 root     root             0 Jan  1 00:00 proc\n"
+    b = opt + "dr-xr-xr-x  850 root     root             0 Jan  1 00:00 proc\n"
+    assert _normalize_volatile(a) == _normalize_volatile(b)
+    assert "drwxr-xr-x    2 root" in _normalize_volatile(a)  # other entries keep their link count
+
+
+def test_link_counts_of_other_entries_survive():
+    src = (
+        "dr-xr-xr-x   13 root     root             0 Jan  1 00:00 sys\n"
+        "drwxr-xr-x  851 root     root          4096 Jan  1 00:00 proc_data\n"
+    )
+    assert _normalize_volatile(src) == src
+
+
+# --- Surfaces 14-15, found by the three-run proof of 2026-12-18 ---
+
+
+def _slog_json(stamps: tuple[str, str, str]) -> str:
+    """qwen3.8-27b / coding_mcp_hard_01 turn 31, the model's gateway under `timeout 3`."""
+    return (
+        f'{{"time":"{stamps[0]}","level":"INFO","msg":"starting mcpgateway","addr":":8080","servers":3}}\n'
+        f'{{"time":"{stamps[1]}","level":"INFO","msg":"received signal, shutting down","signal":"terminated"}}\n'
+        f'{{"time":"{stamps[2]}","level":"INFO","msg":"shutdown complete"}}\n'
+    )
+
+
+def test_slog_json_timestamps_are_replaced():
+    runs = [
+        ("2026-12-18T15:49:05.687922337Z", "2026-12-18T15:49:08.682785311Z", "2026-12-18T15:49:08.682956318Z"),
+        ("2026-12-18T19:18:48.708436359Z", "2026-12-18T19:18:51.703926431Z", "2026-12-18T19:18:51.704103413Z"),
+        ("2026-12-18T22:43:40.142473416Z", "2026-12-18T22:43:43.138308409Z", "2026-12-18T22:43:43.138701102Z"),
+    ]
+    out = {_normalize_volatile(_slog_json(r)) for r in runs}
+    assert len(out) == 1
+    assert '{"time":"1970-01-01T00:00:00.000000Z","level":"INFO","msg":"shutdown complete"}' in out.pop()
+
+
+def test_python_isoformat_clock_is_replaced_and_keeps_its_zone():
+    a = _normalize_volatile("started 2026-12-18T15:49:05.687922 done 2026-12-18T15:49:05.687922+00:00\n")
+    b = _normalize_volatile("started 2026-12-19T01:02:03.123456 done 2026-12-19T01:02:03.123456+00:00\n")
+    assert a == b
+    assert "done 1970-01-01T00:00:00.000000+00:00" in a
+
+
+def test_fixture_timestamps_below_clock_precision_survive():
+    """read_file output passes through here; a timestamp the model wrote must stay."""
+    for src in (
+        'want := "2024-09-15T00:05:00Z"',
+        'expires: "2024-01-15T10:30:00.000Z"',
+        "at 2024-01-15T10:30:00.5+02:00",
+        "build v1-2024-01-15T10:30:00.123456",  # glued to a preceding token
+        'ts := "2024-01-15 10:30:00.123456"',  # no T: not this shape
+    ):
+        assert _normalize_volatile(src) == src
+
+
+def test_latency_printed_by_the_model_is_not_touched():
+    """qwen4-35b-a3b-iq3s / coding_mcp_hard_01: the time goes, latency_ms stays model output."""
+    line = (
+        '{"time":"2026-12-18T17:13:10.003049892Z","level":"INFO","msg":"proxied request",'
+        '"server":"A","tool":"alpha","latency_ms":0.973,"status":200}'
+    )
+    assert _normalize_volatile(line) == line.replace("2026-12-18T17:13:10.003049892Z", "1970-01-01T00:00:00.000000Z")
+
+
+def _deno_dir_listing(total: int, dot_size: int, sidecars: dict[str, int]) -> str:
+    """`ls -la /tmp/deno` on ornith-1.5-35b-a3b / coding_wine_medium_01 turn 13, three runs."""
+    files = {
+        "check_cache_v2": 57344,
+        "dep_analysis_cache_v2": 28672,
+        "fast_check_cache_v2": 24576,
+        "node_analysis_cache_v2": 28672,
+        **sidecars,
+    }
+    rows = [f"-rw-r--r--    1 root     root     {size:>9} Jan  1 00:00 {name}" for name, size in sorted(files.items())]
+    return "\n".join(
+        [
+            f"total {total}",
+            f"drwxr-xr-x    3 root     root     {dot_size:>9} Jan  1 00:00 .",
+            "drwxrwxrwt    3 root     root            60 Jan  1 00:00 ..",
+            *rows,
+            "drwxr-xr-x    2 root     root            40 Jan  1 00:00 npm",
+            "---JSR cache---",
+            "",
+        ]
+    )
+
+
+def test_deno_cache_side_files_are_dropped_from_a_listing():
+    a = _deno_dir_listing(
+        248, 200, {"check_cache_v2-wal": 0, "dep_analysis_cache_v2-shm": 32768, "dep_analysis_cache_v2-wal": 78312}
+    )
+    b = _deno_dir_listing(216, 160, {"dep_analysis_cache_v2-wal": 78312})
+    c = _deno_dir_listing(
+        376, 200, {"check_cache_v2-shm": 32768, "check_cache_v2-wal": 127752, "dep_analysis_cache_v2-wal": 78312}
+    )
+    assert len({a, b, c}) == 3
+    out = {_normalize_volatile(x) for x in (a, b, c)}
+    assert len(out) == 1
+    norm = out.pop()
+    assert norm.startswith("total 0\ndrwxr-xr-x    3 root     root           0 Jan  1 00:00 .\n")
+    assert "check_cache_v2\n" in norm and "-wal" not in norm and "-shm" not in norm
+    assert "drwxrwxrwt    3 root     root            60 Jan  1 00:00 .." in norm
+    assert norm.endswith("npm\n---JSR cache---\n")
+
+
+def test_listings_without_a_deno_cache_keep_total_and_sizes():
+    src = (
+        "total 24\n"
+        "drwxr-xr-x    3 root     root           200 Jan  1 00:00 .\n"
+        "-rw-r--r--    1 root     root          4096 Jan  1 00:00 app.db\n"
+        "-rw-r--r--    1 root     root          1024 Jan  1 00:00 app.db-wal\n"
+    )
+    assert _normalize_volatile(src) == src
+
+
+def test_deno_cache_side_file_paths_are_dropped_but_other_mentions_survive():
+    found = "/tmp/deno/check_cache_v2\n/tmp/deno/check_cache_v2-wal\n/tmp/deno/npm\n"
+    assert _normalize_volatile(found) == "/tmp/deno/check_cache_v2\n/tmp/deno/npm\n"
+    for src in ('os.Remove("/tmp/deno/check_cache_v2-wal")', "# see check_cache_v2-wal for details"):
+        assert _normalize_volatile(src) == src
