@@ -513,8 +513,12 @@ uv run python -m nite_eval.rescore compare results/runs/eval_results.db \
 (`--judge-samples 1|3`, `--judge-temperature`, `--judge-seed`, `--reward-url`, `--flow-url`).
 `--judge-seed N` sends a seed with every judge request: `N + sample × 3 +
 (attempt − 1)`, so each averaged sample and each retry gets its own. A run uses
-the same key as `judge.seed` in `eval_config.yaml`; with neither set, no seed is
-sent, which is the nightly's behaviour.
+the same key as `judge.seed` in `eval_config.yaml`, which is 1 from scoring
+epoch 6; with neither set, no seed is sent. A re-score reads `judge.seed` from
+`--config` when `--judge-seed` is not given, and its provenance records the seed
+actually sent (`rescore.judge_seed`; None for `--only mechanical`). Before
+2026-12-21 it recorded only the flag, so a re-score that sent the config's seed
+said None.
 The criteria not selected are carried from their stored rows through the same
 `score_task` aggregation a run uses. Coding's `automated` rows are always
 carried, because the hidden suites need the container. Tasks are read at the
@@ -737,6 +741,17 @@ The judges run on `JUDGE_LLAMA_SERVER_BIN` when it is set in `.env`, and on the
 target's `LLAMA_SERVER_BIN` otherwise. Set it: rebuilding llama.cpp for a new
 target model otherwise changes the judges' build too, and with it every score.
 
+**Seeded, with the prompt cache off (scoring epoch 6).** `judge.seed: 1` sends
+each judge request the seed `1 + sample × 3 + (attempt − 1)`, so the three
+averaged samples draw from seeds 1, 4 and 7, and a retry from the next seed in
+its block. `run_nightly.sh` starts both judges with `--no-cache-prompt`, so a
+reply does not depend on the request before it. Two re-score passes of one night
+under both settings matched on 353 of 353 judged rows. One gap: `run_nightly.sh`
+reuses a judge it finds already healthy on its port, and nothing checks the flags
+that judge was started with. Stop a hand-started judge before a nightly, or read
+its `/proc/<pid>/cmdline`. `/props` probably does not show the flag (from the
+server source; not checked at runtime).
+
 ## Output
 
 Results live in `results/runs/`:
@@ -776,8 +791,14 @@ answer depended on which tasks ran before it: a probe on 2026-12-14 found
 qwen3.8 made 14 tool calls on `planning_finance_hard_01` alone and none after
 two other planning tasks. Every entry in `config/llama_swap_config.example.yaml`
 carries `--no-cache-prompt`, and the orchestrator refuses to start when a target
-being run lacks it. The judges keep their cache. Before epoch 4, scores are
-comparable task by task only between runs with the same task order.
+being run lacks it. The judges kept their cache until epoch 6. Before epoch 4,
+scores are comparable task by task only between runs with the same task order.
+
+Epoch 6 seeded the judges and turned their prompt cache off (see Judges), read
+a judge score written as a bold `Score:` label with the digit on the next line,
+and closed six more container leaks in coding, plus `PYTHONHASHSEED=0` on the
+Python task (see Known limitations). Every
+judged row's draw changes, so no epoch-5 score is comparable.
 
 ### Failed measurements are visible, not scored
 
@@ -969,10 +990,17 @@ next turn and write different code. That used to be the norm: ornith-1.5 emitted
 task, and where the code it happened to write hit a real bug both automated
 criteria scored 0 instead of 1.00 and 0.93, moving that task 0.62 to 0.00.
 
-Eight volatile surfaces have since been closed — `ls` and `find` dates, ASLR
+Thirteen volatile surfaces have since been closed — `ls` and `find` dates, ASLR
 heap addresses, `go test` and `deno test` elapsed times, pytest summaries, Go
 `log` wall clocks and the container hostname, with ANSI escapes stripped first
-because deno colourizes even with no TTY. `scripts/check_determinism_gate.py`
+because deno colourizes even with no TTY; then ephemeral loopback ports, Go heap
+pointers, Go `t.TempDir()` names and `/proc`'s link count, plus
+`PYTHONHASHSEED=0` on the Python task, all found on the December caching-off
+nightlies; then sub-millisecond ISO timestamps (slog's JSON handler) and Deno's
+SQLite cache side files, found by the three-run proof of the previous batch.
+The epoch-6 pre-merge pair confirmed the last two for the four models it ran
+(`run-20261221-004753` / `-054526`): 14 of 16 coding traces byte-identical, and
+both splits a `latency_ms` value the model's own code logged. `scripts/check_determinism_gate.py`
 measures whether that held. On the confirming run (`run-20260909-030053` and two
 repeats) 7 of 8 model/task pairs produced byte-identical call traces, no task
 flipped completed/failed, no deterministic criterion moved, and the worst
@@ -983,8 +1011,13 @@ weighted-score spread was 0.042 against a 0.09 bound. So
 Two surfaces remain and no substitution reaches either. Go randomizes map
 iteration per process, so a table-driven test backed by a map permutes whole
 blocks of output; the gate labels that `[line-permutation only]` rather than
-calling it a leak. And a timestamp the model's own generated code prints is
-outside the harness's control. Coding stays above the composite's 0.05 for a
+calling it a leak, and its note names Python hash order as the other known
+cause. And a duration the model's own generated code prints (`latency_ms`) is
+outside the harness's control, as is a timestamp it formats coarser than
+four fractional digits. The gate traces a split back to the earliest tool
+result that differs, which can be turns before the split, and labels it
+`[latency_ms only]` when that first difference is inside a `latency_ms` value.
+Both labels annotate: the pair still counts as a G1 failure. Coding stays above the composite's 0.05 for a
 separate reason regardless: the judge floor alone is 0.0875.
 
 **One sample per task.** 15 tasks, each run once, judge scores averaged over

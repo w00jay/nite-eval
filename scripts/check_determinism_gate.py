@@ -20,8 +20,15 @@ byte-identical, the worst weighted-score spread was 0.0875 and every criterion
 that moved was judge_rubric.
 
 A G1 failure prints the first differing byte of the tool result that PRECEDES
-the divergence, because that result is the leak. The gate is only honestly
+the divergence, and of the EARLIEST tool result that differs, when that is an
+earlier one. A model can read a differing result, carry on identically for a
+few turns and only then write something different, so the preceding result
+can be identical while the leak sits further back. The gate is only honestly
 waived by showing that byte carries no clock, address, hostname or temp path.
+
+Two known non-leaks are tagged on the earliest differing result: a line
+permutation, and a latency_ms value the model's own code logs. Tagged, never
+excused: both remain G1 failures and the gate still exits non-zero.
 """
 
 from __future__ import annotations
@@ -50,6 +57,13 @@ VOLATILE_HINTS = (
     "ms)",
     "s)",
 )
+
+# A duration the model's own generated code logs, e.g. coding_mcp_hard_01's
+# gateway writing latency_ms=0.004 or "latency_ms":1.144. It is outside the
+# harness's control. Matches text that ends inside such a value: the key, any
+# quoting or separator (stored JSON escapes quotes as \"), then the digits the
+# two results still share.
+_LATENCY_TAIL_RE = re.compile(r'latency_ms[\\"=: ]*[0-9.]*$')
 
 # Results are stored as JSON, so a newline inside one arrives as the two
 # characters \ and n. Splitting on real newlines alone would see a single line
@@ -87,6 +101,42 @@ def permutation_shape(a: str, b: str) -> tuple[int, int]:
     la, lb = _split_lines(a), _split_lines(b)
     moved = sum(1 for x, y in zip(la, lb, strict=False) if x != y)
     return len(la), moved
+
+
+def permutation_note(total: int, moved: int) -> str:
+    """The note for a G1 failure whose preceding results differ only in line order.
+
+    Two known causes print the same lines in a different order: Go randomizes
+    map iteration per process, and CPython salts str hashes per process, which
+    reorders anything printed in set order (pytest's "Differing items" for a
+    dict comparison was the measured case, before coding_artemis_medium_01
+    pinned PYTHONHASHSEED). The line order alone cannot tell them apart, so the
+    note names both rather than guessing the runtime.
+    """
+    return (
+        f"line-permutation only: {total} lines, {moved} positions reordered, none added or removed — "
+        "the known line-order exception (Go map iteration, or Python hash order where "
+        "PYTHONHASHSEED is not pinned), not a leak"
+    )
+
+
+def in_latency_value(a: str, b: str, pos: int) -> bool:
+    """True when the first differing byte, at pos, lies inside a latency_ms value.
+
+    Both results must hold a digit at pos, and the 40 characters before it must
+    end inside a latency_ms value. A difference anywhere else, or one result
+    simply ending, is not this exception.
+    """
+    if pos >= len(a) or pos >= len(b) or not (a[pos].isdigit() and b[pos].isdigit()):
+        return False
+    return bool(_LATENCY_TAIL_RE.search(a[:pos][-40:]))
+
+
+def latency_note() -> str:
+    return (
+        "latency_ms only: the first differing byte is inside a latency_ms value that the "
+        "model's own code logs — the known model-logged duration exception, not a leak"
+    )
 
 
 def fetch_pairs(conn: sqlite3.Connection, runs: list[str], dimension: str | None) -> list[tuple[str, str]]:
@@ -144,6 +194,53 @@ def preceding_result(conn: sqlite3.Connection, run: str, model: str, task: str, 
         (run, model, task, turn, turn, idx),
     ).fetchone()
     return row[0] if row and row[0] else ""
+
+
+def earlier_results(conn: sqlite3.Connection, run: str, model: str, task: str, turn: int, idx: int) -> list[tuple]:
+    """Every (turn, call_index, result) before the diverging call, in trace order."""
+    rows = conn.execute(
+        "SELECT turn, call_index, result FROM tool_calls "
+        "WHERE run_id=? AND model_name=? AND task_id=? "
+        "AND (turn < ? OR (turn = ? AND call_index < ?)) "
+        "ORDER BY turn, call_index",
+        (run, model, task, turn, turn, idx),
+    )
+    return [(t, i, r or "") for t, i, r in rows]
+
+
+def first_differing_result(
+    conn: sqlite3.Connection, run_a: str, run_b: str, model: str, task: str, turn: int, idx: int
+) -> tuple | None:
+    """The earliest tool result before the divergence that differs between two runs.
+
+    Returns (turn, call_index, byte, kind, result_a, result_b), or None when every
+    earlier result is identical. Up to the divergence the two traces are
+    identical, so their calls pair by position; a position whose (turn,
+    call_index) does not match stops the scan rather than compare unlike calls.
+    """
+    for (ta, ia, ra), (tb, ib, rb) in zip(
+        earlier_results(conn, run_a, model, task, turn, idx),
+        earlier_results(conn, run_b, model, task, turn, idx),
+        strict=False,
+    ):
+        if (ta, ia) != (tb, ib):
+            break
+        if ra != rb:
+            pos, kind = first_diff(ra, rb)
+            return ta, ia, pos, kind, ra, rb
+    return None
+
+
+def preceding_key(conn: sqlite3.Connection, run: str, model: str, task: str, turn: int, idx: int) -> tuple | None:
+    """(turn, call_index) of the call immediately before the diverging one."""
+    row = conn.execute(
+        "SELECT turn, call_index FROM tool_calls "
+        "WHERE run_id=? AND model_name=? AND task_id=? "
+        "AND (turn < ? OR (turn = ? AND call_index < ?)) "
+        "ORDER BY turn DESC, call_index DESC LIMIT 1",
+        (run, model, task, turn, turn, idx),
+    ).fetchone()
+    return (row[0], row[1]) if row else None
 
 
 def first_diff(a: str, b: str) -> tuple[int, str]:
@@ -268,7 +365,7 @@ def main() -> int:
 
         if not g1:
             base = traces[0]
-            perm_only = False
+            tag = ""
             for other_i, other in enumerate(traces[1:], start=1):
                 for i in range(max(len(base), len(other))):
                     a = base[i] if i < len(base) else None
@@ -279,32 +376,45 @@ def main() -> int:
                         rb = preceding_result(conn, args.runs[other_i], model, task, turn, idx)
                         p, kind = first_diff(ra, rb)
                         lo, hi = max(0, p - args.context), p + args.context
-                        hint = [h for h in VOLATILE_HINTS if h in ra[lo:hi] or h in rb[lo:hi]]
-                        if not ra and not rb:
-                            note = "no preceding result stored — trace unavailable, not evidence"
-                        elif kind == "identical":
-                            note = "preceding result identical — the leak is further upstream"
-                        elif line_permutation(ra, rb):
-                            total, moved = permutation_shape(ra, rb)
-                            perm_only = True
-                            note = (
-                                f"line-permutation only: {total} lines, {moved} positions reordered, "
-                                "none added or removed — the known Go map-iteration exception, "
-                                "not a leak"
-                            )
-                        else:
-                            note = f"volatile markers present: {hint or 'NONE — investigate, this may be real'}"
-                        failures["G1_detail"].append(
+                        origin = first_differing_result(conn, args.runs[0], args.runs[other_i], model, task, turn, idx)
+                        detail = (
                             f"  {label}: first divergence at turn {turn} call {idx}\n"
                             f"    preceding result {kind} at byte {p}\n"
                             f"      run A: ...{ra[lo:hi]!r}...\n"
                             f"      run B: ...{rb[lo:hi]!r}...\n"
-                            f"    {note}"
                         )
+                        # Classify on the earliest differing result: that is where
+                        # the runs first saw different things.
+                        oa, ob, op, okind = ra, rb, p, kind
+                        if origin is not None:
+                            ot, oi, op, okind, oa, ob = origin
+                            if (ot, oi) != preceding_key(conn, args.runs[0], model, task, turn, idx):
+                                olo, ohi = max(0, op - args.context), op + args.context
+                                detail += (
+                                    f"    earliest differing result: turn {ot} call {oi}, {okind} at byte {op}\n"
+                                    f"      run A: ...{oa[olo:ohi]!r}...\n"
+                                    f"      run B: ...{ob[olo:ohi]!r}...\n"
+                                )
+                        olo, ohi = max(0, op - args.context), op + args.context
+                        hint = [h for h in VOLATILE_HINTS if h in oa[olo:ohi] or h in ob[olo:ohi]]
+                        if not ra and not rb:
+                            note = "no preceding result stored — trace unavailable, not evidence"
+                        elif origin is None:
+                            note = "every earlier result identical — the split did not come from a tool result"
+                        elif line_permutation(oa, ob):
+                            total, moved = permutation_shape(oa, ob)
+                            tag = " [line-permutation only]"
+                            note = permutation_note(total, moved)
+                        elif okind == "differs" and in_latency_value(oa, ob, op):
+                            tag = " [latency_ms only]"
+                            note = latency_note()
+                        else:
+                            note = f"volatile markers present: {hint or 'NONE — investigate, this may be real'}"
+                        failures["G1_detail"].append(detail + f"    {note}")
                         break
                 break
-            # Annotated, never excused: a permutation is still a G1 failure.
-            failures["G1"].append(label + (" [line-permutation only]" if perm_only else ""))
+            # Annotated, never excused: a permutation or a model-logged latency is still a G1 failure.
+            failures["G1"].append(label + tag)
         if not g2:
             failures["G2"].append(f"{label}: {' -> '.join(statuses)}")
         if not g3:
@@ -333,7 +443,7 @@ def main() -> int:
             for line in failures[gate]:
                 print(f"  {line}")
     if failures["G1_detail"]:
-        print("\nG1 divergence origins (the leak is in the PRECEDING result):")
+        print("\nG1 divergence origins (the leak is in the earliest differing result before the split):")
         for line in failures["G1_detail"]:
             print(line)
 

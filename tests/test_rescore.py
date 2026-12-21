@@ -259,3 +259,28 @@ def test_no_judge_seed_leaves_the_config_without_one(stored, tmp_path, monkeypat
     monkeypatch.setattr(rescore, "build_judge", lambda cfg: seen.update(cfg) or _routed()[0])
     _run(src, tmp_path / "unseeded.db", tasks, "--only", "judge", "--config", str(config))
     assert "seed" not in seen
+
+
+def test_the_configs_judge_seed_is_sent_and_recorded(stored, tmp_path, monkeypatch):
+    """Without --judge-seed the config's judge.seed is sent, so provenance must say so, not None."""
+    src, tasks, config, _ = stored
+    seeded = tmp_path / "seeded_config.yaml"
+    seeded.write_text(yaml.safe_dump({"judge": {**yaml.safe_load(config.read_text())["judge"], "seed": 1}}))
+    seen = {}
+    monkeypatch.setattr(rescore, "build_judge", lambda cfg: seen.update(cfg) or _routed()[0])
+    out = tmp_path / "config_seed.db"
+    _run(src, out, tasks, "--only", "judge", "--config", str(seeded))
+    assert seen["seed"] == 1
+    provenance = json.loads(sqlite3.connect(out).execute("SELECT provenance FROM eval_runs").fetchone()[0])
+    assert provenance["rescore"]["judge_seed"] == 1
+
+
+def test_a_mechanical_rescore_records_no_judge_seed(stored, tmp_path):
+    """No judge is called, so no seed was used, whatever the config says."""
+    src, tasks, config, _ = stored
+    seeded = tmp_path / "seeded_config.yaml"
+    seeded.write_text(yaml.safe_dump({"judge": {**yaml.safe_load(config.read_text())["judge"], "seed": 1}}))
+    out = tmp_path / "mech_seed.db"
+    _run(src, out, tasks, "--only", "mechanical", "--config", str(seeded))
+    provenance = json.loads(sqlite3.connect(out).execute("SELECT provenance FROM eval_runs").fetchone()[0])
+    assert provenance["rescore"]["judge_seed"] is None

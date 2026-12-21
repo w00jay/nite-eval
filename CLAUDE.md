@@ -83,6 +83,12 @@ mis-sized budgets without anything noticing):**
   before it (P1 probe, 2026-12-14). The live config gained the flag on all 8
   entries on 2026-12-15; its previous version is
   `config/llama_swap_config.pre-epoch4.yaml`. Any new entry needs the flag.
+- The judges are seeded and start with `--no-cache-prompt` (scoring epoch 6,
+  2026-12-21): `judge.seed: 1` in `eval_config.yaml`, the flag in
+  `run_nightly.sh`'s `start_judge`. **Nothing checks a judge's flags at run
+  time.** `start_judge` reuses any judge already healthy on its port, whatever it
+  was started with, so stop a hand-started judge before a nightly. Read
+  `/proc/<pid>/cmdline`, not `/props`, to check one.
 - Bypass with `--skip-gpu-check` only when you know why you are bypassing it —
   it skips the file check and the cache check too, since all hang off the same flag.
 
@@ -390,7 +396,7 @@ raising judge `--ctx-size` above 4096, will not fit — move a judge to the P40
   new comparability boundary.** Coding runs in a real container and the
   container's output enters the conversation, so any per-container variation
   makes two runs at `temperature: 0` diverge from the next turn and write
-  different code. Eight surfaces have now been closed; the first commit only
+  different code. Fifteen surfaces have now been closed; the first commit only
   ever closed part of one:
 
   | surface | example |
@@ -403,6 +409,40 @@ raising judge `--ctx-size` above 4096, will not fit — move a judge to the P40
   | pytest summary | `347 passed in 18.19s` |
   | Go `log` wall clock | `2026/09/06 18:57:14 INFO proxied call` |
   | container hostname | `HOSTNAME=02c32ab71364`, surfaced by `env` |
+  | ephemeral loopback port | `stub URL: http://127.0.0.1:37291` vs `:45811` (32768-60999 only, so a port in source survives) |
+  | Go heap pointer | `*net.TCPConn 0xc0000c4228 ... in state active` |
+  | Go `t.TempDir()` name | `/tmp/TestLoadErrorIdentifiesServer150728433/001/` |
+  | `/proc` link count | `dr-xr-xr-x  851 root root 0 ... proc` vs 850, in `ls -la /` |
+  | Python hash order | pytest lists a dict's differing keys in set order; `coding_artemis_medium_01` sets `PYTHONHASHSEED=0` through the task's `environment.env` |
+  | sub-millisecond ISO timestamp | slog's JSON handler: `{"time":"2026-12-18T15:49:05.687922337Z",...}`; 4+ fractional digits only, so a fixture's `...T00:05:00Z` or `.000Z` survives |
+  | Deno cache side files | `ls -la /tmp/deno` lists `check_cache_v2-wal` / `-shm` or not, by SQLite checkpoint timing; dropped, with `total` and the size of `.`, only in a listing that holds a Deno cache file |
+
+  The last five were found by the gate on the caching-off nightlies
+  `run-20261215-060105` / `-20261216-060128` / `-20261217-060130`, where 7 of 32
+  coding pairs diverged and qwen4-iq3s's coding score moved 0.65 -> 0.54 on
+  unchanged code. Replaying those runs' stored results through the new rules
+  removes the first divergence in 5 of the 7 (ornith, qwen3.8 and qwen4-iq3s on
+  mcp_hard, qwen4 on mcp_easy, muse on wine). qwen4 on artemis is the hash-order
+  case, which a replay cannot test, and qwen4 on mcp_hard is a latency its own
+  code prints, which stays open.
+
+  **The three-run proof of those five** (2026-12-18, worktree DB,
+  `run-20261218-145626` / `-182646` / `-215142`, five models x four coding
+  tasks): 16 of 20 cells byte-identical, no completed/failed flip, no
+  deterministic criterion moved, worst spread among identical cells 0.083. Four
+  of the seven earlier divergences were gone outright. qwen3.8 and qwen4-iq3s on
+  mcp_hard got past their old leak (turn 27 -> 32, turn 7 -> 19) and met the
+  next one, slog's JSON `time` field; ornith on wine_medium hit the Deno cache
+  side files, which the 12-18 nightly on main shows at the same turn. Those are
+  the last two rows above. Replaying the proof's stored results through them
+  makes qwen3.8's and ornith's preceding results identical; qwen4-iq3s and
+  qwen4 on mcp_hard still differ on `latency_ms`. The epoch-6 pre-merge pair
+  (`run-20261221-004753` / `-054526`, 4 models x 4 coding tasks, 2026-12-21)
+  confirms it for the models it ran: G1 14/16, G2-G4 all pass, worst spread
+  0.042. ornith's wine_medium is byte-identical (the Deno side-file fix held),
+  and qwen4-iq3s's mcp_hard now first differs on `latency_ms` with slog's
+  `time` already normalised (that fix held). Both G1 splits are qwen4-family
+  mcp_hard on model-logged `latency_ms`. qwen3.8 was not in that pair.
 
   ANSI CSI sequences are stripped first, because deno colourizes even with no
   TTY and the colour codes sat between `ok` and `(4ms)`, defeating that anchor.
@@ -420,8 +460,11 @@ raising judge `--ctx-size` above 4096, will not fit — move a judge to the P40
   **Two surfaces remain open and are not fixable by substitution.** Go
   randomizes map iteration order per process, so a table-driven test backed by
   a map permutes whole blocks of output (measured: ornith / mcp_easy, same four
-  subtests in different order across runs). And a timestamp the model's *own*
-  generated code prints is outside the harness's control. Both are why the gate
+  subtests in different order across runs). And a duration the model's *own*
+  generated code prints is outside the harness's control (`latency_ms=0.004` vs
+  `0.003`, qwen4 / mcp_hard, 2026-12-16; `coding_mcp_hard_01`'s contract asks for
+  that key in every log line), as is a timestamp it formats more coarsely than
+  the ISO rule's four fractional digits. Both are why the gate
   keeps a documented-exception clause instead of demanding absolute byte
   identity.
 
@@ -445,7 +488,12 @@ raising judge `--ctx-size` above 4096, will not fit — move a judge to the P40
   where every criterion that moved was the judge's. G1 carries the power — G2
   alone is underpowered at n=3, because the flip rate given a diverged trace is
   only ~26% per pair. On a G1 failure it prints the first differing byte of the
-  *preceding* tool result, since that result is the leak.
+  *preceding* tool result, and, when that is not the same result, of the
+  *earliest* tool result before the split that differs. A model can read a
+  differing result, carry on identically and diverge turns later: in the
+  epoch-6 pair qwen4 / mcp_hard split at turn 28 with turn 27 byte-identical,
+  and the leak was turn 26. Before 2026-12-21 the gate stopped at "preceding
+  result identical — the leak is further upstream".
   **Run it against the baseline before trusting a fix**: doing so found the
   `find -ls` leak and the ANSI gap, neither of which code review caught.
 
@@ -458,6 +506,15 @@ raising judge `--ctx-size` above 4096, will not fit — move a judge to the P40
   at a 60-char window around the first differing byte and the reordered lines
   carry no volatile token. It annotates, it does not excuse: a permutation is
   still a G1 failure and the gate still exits non-zero.
+
+  **It tags a model-logged duration the same way.** When the first differing
+  byte of the earliest differing result lies inside a `latency_ms` value
+  (`in_latency_value`: a digit in both results, preceded by `latency_ms` and its
+  quoting or separator), the failure is tagged `[latency_ms only]`. Only the
+  first differing byte across all earlier results decides it, so a real leak
+  earlier in the trace is never hidden behind a later latency. Tagged, not
+  excused: still a G1 failure, still exit 1. A preregistered bar can excuse it
+  by name, as the epoch-6 pair's `pair_bar.py` did for qwen4 / mcp_hard.
 - **A failed task's tool calls are now recorded.** They used to be counted in
   `total_tool_calls` and never written, because the flattening sat after the
   failure branch's `return` — 32 failed coding rows had 168 calls and 0 stored.

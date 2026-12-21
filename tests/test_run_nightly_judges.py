@@ -1,0 +1,31 @@
+"""run_nightly.sh starts both judges with llama-server's prompt cache off (scoring epoch 6)."""
+
+import re
+from pathlib import Path
+
+SCRIPT = Path(__file__).resolve().parents[1] / "scripts" / "run_nightly.sh"
+LAUNCH = '"$JUDGE_LLAMA_SERVER" \\\n'
+
+
+def _judge_args() -> list[str]:
+    """The judge llama-server's arguments in start_judge, continuation lines joined."""
+    text = SCRIPT.read_text()
+    body = text[text.index("start_judge() {") :]
+    m = re.search(re.escape(LAUNCH) + r"(.*?)>", body, re.S)
+    assert m, "no judge llama-server command in start_judge"
+    return m.group(1).replace("\\\n", " ").split()
+
+
+def test_start_judge_turns_the_prompt_cache_off():
+    assert "--no-cache-prompt" in _judge_args()
+
+
+def test_start_judge_keeps_the_measured_judge_flags():
+    # The flags every judge pass behind epoch 6 ran with (S27/S28 drivers).
+    args = _judge_args()
+    for flag in ("-ngl 999", "--ctx-size 4096", "-np 1", "--no-webui"):
+        assert flag in " ".join(args), flag
+
+
+def test_start_judge_is_the_only_place_a_judge_server_starts():
+    assert SCRIPT.read_text().count(LAUNCH) == 1

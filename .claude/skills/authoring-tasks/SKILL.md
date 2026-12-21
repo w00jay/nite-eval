@@ -134,15 +134,20 @@ tools run against a real container.
   `run_tests`. Keep them different, and `isolate_globs` moves the model's own
   test files aside so its helpers cannot collide with the hidden suite at
   compile time.
-- **Container output is mostly reproducible now.** Eight volatile surfaces are
+- **Container output is mostly reproducible now.** Fourteen volatile surfaces are
   normalised out (`sandbox._normalize_volatile`): `ls` and `find` dates, ASLR
-  addresses, `go`/`deno`/pytest elapsed times, Go log clocks and the hostname,
-  with ANSI escapes stripped first. Coding's threshold is **0.10** in
+  addresses, `go`/`deno`/pytest elapsed times, Go log clocks, the hostname,
+  loopback ephemeral ports, Go heap pointers, Go `t.TempDir()` names,
+  `/proc`'s link count, sub-millisecond ISO timestamps and Deno's SQLite cache
+  side files, with ANSI escapes stripped first. A Python task that
+  prints anything in set order should set `env: {PYTHONHASHSEED: "0"}` in its
+  `environment:` block, as `coding_artemis_medium_01` does. Coding's threshold is **0.10** in
   `scoring.dimension_min_detectable_difference`, lowered from 0.15 once
   `scripts/check_determinism_gate.py` confirmed it. Two surfaces remain and no
   substitution reaches either: Go randomises map iteration, so a table-driven
-  test backed by a map permutes whole blocks of output, and a timestamp the
-  model's own generated code prints is outside the harness's control.
+  test backed by a map permutes whole blocks of output, and a duration the
+  model's own generated code prints (`latency_ms`) is outside the harness's
+  control. A task contract that asks for a logged duration buys that leak.
 
 ## Before committing
 

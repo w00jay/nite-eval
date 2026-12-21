@@ -12,6 +12,10 @@ judge:
   reward_anything_url: "http://127.0.0.1:9091/v1"
   temperature: 0.1
   max_tokens: 2048
+  # Scoring epoch 6: a request's seed is seed + sample * 3 + (attempt - 1), so
+  # the three averaged samples draw from seeds 1, 4 and 7 and a judged row
+  # repeats. Changing the value changes every judged row's draw.
+  seed: 1
 
   # Optional: route rubric dimensions to a frontier judge instead of the local
   # 8B pair. `dimensions: ["*"]` routes all of them. This is what the deferred

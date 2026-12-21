@@ -26,8 +26,9 @@ PROMPT_BOILERPLATE_CHARS = 1900
 
 # Match JSON blocks, including nested braces (greedy from first { to last })
 JSON_BLOCK_RE = re.compile(r"\{[^{}]*\}", re.DOTALL)
-# Fallback: extract score from patterns like "score": 4 or **Score: 4**
-SCORE_FALLBACK_RE = re.compile(r"(?:\"score\"|score)\s*[:=]\s*(\d(?:\.\d)?)", re.IGNORECASE)
+# Fallback: extract score from patterns like "score": 4, **Score: 4** or
+# "**Score:**\n4" (Flow-Judge, S27: the bold closer sat between colon and digit).
+SCORE_FALLBACK_RE = re.compile(r"(?:\"score\"|score)\s*[:=]\s*\**\s*(\d(?:\.\d)?)", re.IGNORECASE)
 
 DEFAULT_JUDGE_URL = "http://127.0.0.1:9091/v1"
 # Matches the model name run_nightly.sh serves on DEFAULT_JUDGE_URL. Was
@@ -506,7 +507,14 @@ in the same order as the requirements:
                 return raw
             last_error = "empty_response"
             if attempt < max_retries:
-                time.sleep(2 * attempt)
+                wait = 2 * attempt
+                logger.warning(
+                    "Checklist judge returned empty content (attempt %d/%d), retrying in %ds",
+                    attempt,
+                    max_retries,
+                    wait,
+                )
+                time.sleep(wait)
 
         return JudgeError(error=last_error, raw_response="")
 
