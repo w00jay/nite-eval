@@ -507,7 +507,14 @@ in the same order as the requirements:
                 return raw
             last_error = "empty_response"
             if attempt < max_retries:
-                time.sleep(2 * attempt)
+                wait = 2 * attempt
+                logger.warning(
+                    "Checklist judge returned empty content (attempt %d/%d), retrying in %ds",
+                    attempt,
+                    max_retries,
+                    wait,
+                )
+                time.sleep(wait)
 
         return JudgeError(error=last_error, raw_response="")
 

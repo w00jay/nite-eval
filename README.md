@@ -513,8 +513,8 @@ uv run python -m nite_eval.rescore compare results/runs/eval_results.db \
 (`--judge-samples 1|3`, `--judge-temperature`, `--judge-seed`, `--reward-url`, `--flow-url`).
 `--judge-seed N` sends a seed with every judge request: `N + sample × 3 +
 (attempt − 1)`, so each averaged sample and each retry gets its own. A run uses
-the same key as `judge.seed` in `eval_config.yaml`; with neither set, no seed is
-sent, which is the nightly's behaviour.
+the same key as `judge.seed` in `eval_config.yaml`, which is 1 from scoring
+epoch 6; with neither set, no seed is sent.
 The criteria not selected are carried from their stored rows through the same
 `score_task` aggregation a run uses. Coding's `automated` rows are always
 carried, because the hidden suites need the container. Tasks are read at the
@@ -737,6 +737,17 @@ The judges run on `JUDGE_LLAMA_SERVER_BIN` when it is set in `.env`, and on the
 target's `LLAMA_SERVER_BIN` otherwise. Set it: rebuilding llama.cpp for a new
 target model otherwise changes the judges' build too, and with it every score.
 
+**Seeded, with the prompt cache off (scoring epoch 6).** `judge.seed: 1` sends
+each judge request the seed `1 + sample × 3 + (attempt − 1)`, so the three
+averaged samples draw from seeds 1, 4 and 7, and a retry from the next seed in
+its block. `run_nightly.sh` starts both judges with `--no-cache-prompt`, so a
+reply does not depend on the request before it. Two re-score passes of one night
+under both settings matched on 353 of 353 judged rows. One gap: `run_nightly.sh`
+reuses a judge it finds already healthy on its port, and nothing checks the flags
+that judge was started with. Stop a hand-started judge before a nightly, or read
+its `/proc/<pid>/cmdline`. `/props` probably does not show the flag (from the
+server source; not checked at runtime).
+
 ## Output
 
 Results live in `results/runs/`:
@@ -776,8 +787,14 @@ answer depended on which tasks ran before it: a probe on 2026-12-14 found
 qwen3.8 made 14 tool calls on `planning_finance_hard_01` alone and none after
 two other planning tasks. Every entry in `config/llama_swap_config.example.yaml`
 carries `--no-cache-prompt`, and the orchestrator refuses to start when a target
-being run lacks it. The judges keep their cache. Before epoch 4, scores are
-comparable task by task only between runs with the same task order.
+being run lacks it. The judges kept their cache until epoch 6. Before epoch 4,
+scores are comparable task by task only between runs with the same task order.
+
+Epoch 6 seeded the judges and turned their prompt cache off (see Judges), read
+a judge score written as a bold `Score:` label with the digit on the next line,
+and closed six more container leaks in coding, plus `PYTHONHASHSEED=0` on the
+Python task (see Known limitations). Every
+judged row's draw changes, so no epoch-5 score is comparable.
 
 ### Failed measurements are visible, not scored
 

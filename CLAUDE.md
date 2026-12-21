@@ -83,6 +83,12 @@ mis-sized budgets without anything noticing):**
   before it (P1 probe, 2026-12-14). The live config gained the flag on all 8
   entries on 2026-12-15; its previous version is
   `config/llama_swap_config.pre-epoch4.yaml`. Any new entry needs the flag.
+- The judges are seeded and start with `--no-cache-prompt` (scoring epoch 6,
+  2026-12-21): `judge.seed: 1` in `eval_config.yaml`, the flag in
+  `run_nightly.sh`'s `start_judge`. **Nothing checks a judge's flags at run
+  time.** `start_judge` reuses any judge already healthy on its port, whatever it
+  was started with, so stop a hand-started judge before a nightly. Read
+  `/proc/<pid>/cmdline`, not `/props`, to check one.
 - Bypass with `--skip-gpu-check` only when you know why you are bypassing it —
   it skips the file check and the cache check too, since all hang off the same flag.
 

@@ -265,10 +265,12 @@ start_judge() {
 
     echo "Starting $name on :$port (GPU ${gpu_override:-$JUDGE_GPU_UUID})..."
     local gpu="${gpu_override:-${JUDGE_GPU_UUID:-${NITE_JUDGE_UUID:-$JUDGE_GPU}}}"
+    # --no-cache-prompt (scoring epoch 6): a judge's reply must not depend on the
+    # request before it. A judge found already running above keeps its own flags.
     CUDA_VISIBLE_DEVICES="$gpu" "$JUDGE_LLAMA_SERVER" \
         -m "$model_path" \
         --port "$port" \
-        -ngl 999 --ctx-size 4096 -np 1 --no-webui \
+        -ngl 999 --ctx-size 4096 -np 1 --no-webui --no-cache-prompt \
         > "results/${name}.log" 2>&1 &
 
     _STARTED_PID=$!

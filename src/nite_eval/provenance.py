@@ -72,7 +72,20 @@ import yaml
 #    conversation changes from that turn. In the 40-cell planning re-pilot
 #    run-20261219-161340 it changed 2 cells, both qwen4 builds; outside planning
 #    its effect is first measured on the first epoch-5 nightly.
-SCORING_EPOCH = 5
+# 6: 2026-12-21, the judges are seeded and their prompt cache is off. With
+#    `judge.seed: 1` each request's seed is 1 + sample * 3 + (attempt - 1), so
+#    the three averaged samples draw from seeds 1, 4 and 7 (retries 2-3, 5-6,
+#    8-9) and a judged row repeats: two re-score passes of run-20261218-060112
+#    matched on 353 of 353 judged rows, and seed 1 matched across a judge-server
+#    restart. Every judged row's draw changes: 1 of 306 rubric rows matched that
+#    night as stored, and model means moved by up to 0.017. The judges start with
+#    --no-cache-prompt, as in every judge pass measured. The score parser reads a
+#    bold "Score:" label with the digit after it, so a sample in that shape scores
+#    instead of being dropped. Coding containers normalise loopback ports, Go heap
+#    pointers, Go TempDir names, /proc's link count, slog JSON clocks and Deno's
+#    SQLite side files, and coding_artemis_medium_01 pins PYTHONHASHSEED=0; a
+#    coding cell that hit one of these takes a different, repeatable path.
+SCORING_EPOCH = 6
 
 _FINGERPRINT_CHUNK = 1 << 20
 _VERSION_TIMEOUT_S = 15
