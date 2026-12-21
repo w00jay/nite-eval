@@ -193,6 +193,10 @@ def rescore(args: argparse.Namespace) -> int:
         tasks: dict[str, TaskDefinition] = {t.id: t for t in load_tasks(tasks_dir)}
 
         judge: Any
+        # The seed the judge actually sends: --judge-seed, else the config's
+        # judge.seed (1 since scoring epoch 6), else none. Recording the flag
+        # alone wrote None for a re-score that sent the config's seed.
+        judge_seed: int | None = None
         if selected & JUDGED:
             cfg = yaml.safe_load(Path(args.config).read_text())
             judge_cfg = dict(cfg["judge"], temperature=args.judge_temperature)
@@ -202,6 +206,7 @@ def rescore(args: argparse.Namespace) -> int:
                 judge_cfg["reward_anything_url"] = args.reward_url
             if args.flow_url:
                 judge_cfg["flow_judge_url"] = args.flow_url
+            judge_seed = judge_cfg.get("seed")
             judge = build_judge(judge_cfg)
             if not conn.execute("SELECT 1 FROM turn_texts LIMIT 1").fetchone():
                 print(
@@ -248,7 +253,7 @@ def rescore(args: argparse.Namespace) -> int:
             "tasks_from": tasks_from,
             "judge_samples": args.judge_samples,
             "judge_temperature": args.judge_temperature,
-            "judge_seed": args.judge_seed,
+            "judge_seed": judge_seed,
             "reward_url": args.reward_url,
             "flow_url": args.flow_url,
         }
@@ -351,7 +356,11 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--tasks", nargs="*")
     p.add_argument("--judge-samples", type=int, choices=[1, 3], default=3)
     p.add_argument("--judge-temperature", type=float, default=0.1)
-    p.add_argument("--judge-seed", type=int, help="base seed for judge requests (default: none sent)")
+    p.add_argument(
+        "--judge-seed",
+        type=int,
+        help="base seed for judge requests (default: judge.seed from --config; none sent if it has none)",
+    )
     p.add_argument("--reward-url")
     p.add_argument("--flow-url")
     p.add_argument("--config", default="config/eval_config.yaml", help="judge settings (judged rows only)")

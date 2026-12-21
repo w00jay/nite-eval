@@ -514,7 +514,11 @@ uv run python -m nite_eval.rescore compare results/runs/eval_results.db \
 `--judge-seed N` sends a seed with every judge request: `N + sample × 3 +
 (attempt − 1)`, so each averaged sample and each retry gets its own. A run uses
 the same key as `judge.seed` in `eval_config.yaml`, which is 1 from scoring
-epoch 6; with neither set, no seed is sent.
+epoch 6; with neither set, no seed is sent. A re-score reads `judge.seed` from
+`--config` when `--judge-seed` is not given, and its provenance records the seed
+actually sent (`rescore.judge_seed`; None for `--only mechanical`). Before
+2026-12-21 it recorded only the flag, so a re-score that sent the config's seed
+said None.
 The criteria not selected are carried from their stored rows through the same
 `score_task` aggregation a run uses. Coding's `automated` rows are always
 carried, because the hidden suites need the container. Tasks are read at the
@@ -994,7 +998,9 @@ pointers, Go `t.TempDir()` names and `/proc`'s link count, plus
 `PYTHONHASHSEED=0` on the Python task, all found on the December caching-off
 nightlies; then sub-millisecond ISO timestamps (slog's JSON handler) and Deno's
 SQLite cache side files, found by the three-run proof of the previous batch.
-The last two are not yet confirmed by a gate run. `scripts/check_determinism_gate.py`
+The epoch-6 pre-merge pair confirmed the last two for the four models it ran
+(`run-20261221-004753` / `-054526`): 14 of 16 coding traces byte-identical, and
+both splits a `latency_ms` value the model's own code logged. `scripts/check_determinism_gate.py`
 measures whether that held. On the confirming run (`run-20260909-030053` and two
 repeats) 7 of 8 model/task pairs produced byte-identical call traces, no task
 flipped completed/failed, no deterministic criterion moved, and the worst
@@ -1008,7 +1014,10 @@ blocks of output; the gate labels that `[line-permutation only]` rather than
 calling it a leak, and its note names Python hash order as the other known
 cause. And a duration the model's own generated code prints (`latency_ms`) is
 outside the harness's control, as is a timestamp it formats coarser than
-four fractional digits. Coding stays above the composite's 0.05 for a
+four fractional digits. The gate traces a split back to the earliest tool
+result that differs, which can be turns before the split, and labels it
+`[latency_ms only]` when that first difference is inside a `latency_ms` value.
+Both labels annotate: the pair still counts as a G1 failure. Coding stays above the composite's 0.05 for a
 separate reason regardless: the judge floor alone is 0.0875.
 
 **One sample per task.** 15 tasks, each run once, judge scores averaged over

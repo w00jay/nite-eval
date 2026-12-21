@@ -436,8 +436,13 @@ raising judge `--ctx-size` above 4096, will not fit — move a judge to the P40
   side files, which the 12-18 nightly on main shows at the same turn. Those are
   the last two rows above. Replaying the proof's stored results through them
   makes qwen3.8's and ornith's preceding results identical; qwen4-iq3s and
-  qwen4 on mcp_hard still differ on `latency_ms`. Not yet confirmed by a gate
-  run.
+  qwen4 on mcp_hard still differ on `latency_ms`. The epoch-6 pre-merge pair
+  (`run-20261221-004753` / `-054526`, 4 models x 4 coding tasks, 2026-12-21)
+  confirms it for the models it ran: G1 14/16, G2-G4 all pass, worst spread
+  0.042. ornith's wine_medium is byte-identical (the Deno side-file fix held),
+  and qwen4-iq3s's mcp_hard now first differs on `latency_ms` with slog's
+  `time` already normalised (that fix held). Both G1 splits are qwen4-family
+  mcp_hard on model-logged `latency_ms`. qwen3.8 was not in that pair.
 
   ANSI CSI sequences are stripped first, because deno colourizes even with no
   TTY and the colour codes sat between `ok` and `(4ms)`, defeating that anchor.
@@ -483,7 +488,12 @@ raising judge `--ctx-size` above 4096, will not fit — move a judge to the P40
   where every criterion that moved was the judge's. G1 carries the power — G2
   alone is underpowered at n=3, because the flip rate given a diverged trace is
   only ~26% per pair. On a G1 failure it prints the first differing byte of the
-  *preceding* tool result, since that result is the leak.
+  *preceding* tool result, and, when that is not the same result, of the
+  *earliest* tool result before the split that differs. A model can read a
+  differing result, carry on identically and diverge turns later: in the
+  epoch-6 pair qwen4 / mcp_hard split at turn 28 with turn 27 byte-identical,
+  and the leak was turn 26. Before 2026-12-21 the gate stopped at "preceding
+  result identical — the leak is further upstream".
   **Run it against the baseline before trusting a fix**: doing so found the
   `find -ls` leak and the ANSI gap, neither of which code review caught.
 
@@ -496,6 +506,15 @@ raising judge `--ctx-size` above 4096, will not fit — move a judge to the P40
   at a 60-char window around the first differing byte and the reordered lines
   carry no volatile token. It annotates, it does not excuse: a permutation is
   still a G1 failure and the gate still exits non-zero.
+
+  **It tags a model-logged duration the same way.** When the first differing
+  byte of the earliest differing result lies inside a `latency_ms` value
+  (`in_latency_value`: a digit in both results, preceded by `latency_ms` and its
+  quoting or separator), the failure is tagged `[latency_ms only]`. Only the
+  first differing byte across all earlier results decides it, so a real leak
+  earlier in the trace is never hidden behind a later latency. Tagged, not
+  excused: still a G1 failure, still exit 1. A preregistered bar can excuse it
+  by name, as the epoch-6 pair's `pair_bar.py` did for qwen4 / mcp_hard.
 - **A failed task's tool calls are now recorded.** They used to be counted in
   `total_tool_calls` and never written, because the flattening sat after the
   failure branch's `return` — 32 failed coding rows had 168 calls and 0 stored.
