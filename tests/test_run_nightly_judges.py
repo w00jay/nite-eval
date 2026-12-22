@@ -1,4 +1,5 @@
-"""run_nightly.sh starts both judges with llama-server's prompt cache off (scoring epoch 6)."""
+"""run_nightly.sh starts both judges with llama-server's prompt cache off (scoring epoch 6)
+and with reasoning off (cut-over 1, change 1)."""
 
 import re
 from pathlib import Path
@@ -29,3 +30,11 @@ def test_start_judge_keeps_the_measured_judge_flags():
 
 def test_start_judge_is_the_only_place_a_judge_server_starts():
     assert SCRIPT.read_text().count(LAUNCH) == 1
+
+
+def test_start_judge_turns_reasoning_off():
+    # Change 1. --reasoning off sets the template's enable_thinking to false and
+    # --reasoning-budget 0 ends any thinking at once (llama.cpp common/arg.cpp).
+    joined = " ".join(_judge_args())
+    assert "--reasoning off" in joined
+    assert "--reasoning-budget 0" in joined

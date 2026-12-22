@@ -66,7 +66,7 @@ def generate_report(
 
     # Run health goes above the scores: a run that lost a dimension to a
     # missing sandbox image still prints a full table of plausible zeros.
-    lines.extend(render_health_section(assess_run_health(db, run_id, health_thresholds)))
+    lines.extend(render_health_section(assess_run_health(db, run_id, health_thresholds, judge_samples)))
 
     # Summary table
     lines.append("## Summary")

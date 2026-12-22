@@ -48,6 +48,8 @@ class HealthThresholds:
     max_failed_fraction: float = 0.25
     # Share of judge-scored criteria whose judge call failed.
     max_judge_error_rate: float = 0.05
+    # Share of judge calls that failed or read a regex label (cut-over 1, change 6).
+    max_failed_judgment_rate: float = 0.02
 
     @classmethod
     def from_config(cls, cfg: dict | None) -> HealthThresholds:
@@ -56,6 +58,7 @@ class HealthThresholds:
         return cls(
             max_failed_fraction=float(section.get("max_failed_fraction", defaults.max_failed_fraction)),
             max_judge_error_rate=float(section.get("max_judge_error_rate", defaults.max_judge_error_rate)),
+            max_failed_judgment_rate=float(section.get("max_failed_judgment_rate", defaults.max_failed_judgment_rate)),
         )
 
 
@@ -63,14 +66,22 @@ class HealthThresholds:
 class RunHealth:
     run_id: str
     problems: list[str] = field(default_factory=list)
+    # Change 6's count: judge calls in the run, and failed judgments by kind.
+    judge_calls: int = 0
+    failed_judgments: dict[str, int] = field(default_factory=dict)
 
     @property
     def healthy(self) -> bool:
         return not self.problems
 
 
-def assess_run_health(db: ResultsDB, run_id: str, thresholds: HealthThresholds | None = None) -> RunHealth:
-    """Check a run for the failure modes that leave plausible-looking zeros behind."""
+def assess_run_health(
+    db: ResultsDB, run_id: str, thresholds: HealthThresholds | None = None, judge_samples: int = 3
+) -> RunHealth:
+    """Check a run for the failure modes that leave plausible-looking zeros behind.
+
+    `judge_samples` is how many calls a judge_rubric row made (3 when averaged).
+    """
     t = thresholds or HealthThresholds()
     health = RunHealth(run_id=run_id)
     conn = db._conn
@@ -130,24 +141,58 @@ def assess_run_health(db: ResultsDB, run_id: str, thresholds: HealthThresholds |
     #    a high rate quietly turns the composite into a different measurement.
     placeholders = ",".join("?" for _ in JUDGE_METHODS)
     judge_rows = conn.execute(
-        f"SELECT details_json FROM score_details WHERE run_id = ? AND method IN ({placeholders})",
+        f"SELECT method, details_json FROM score_details WHERE run_id = ? AND method IN ({placeholders})",
         (run_id, *JUDGE_METHODS),
     ).fetchall()
     if judge_rows:
-        errors = sum(1 for (raw,) in judge_rows if _has_error(raw))
+        errors = sum(1 for (_m, raw) in judge_rows if _has_error(raw))
         rate = errors / len(judge_rows)
         if rate > t.max_judge_error_rate:
             health.problems.append(
                 f"{errors} of {len(judge_rows)} judge calls failed ({rate:.0%}, limit {t.max_judge_error_rate:.0%})"
             )
 
+    # 6. Failed judgments by kind, over judge calls (change 6). Unlike 5 this sees a
+    #    sample that failed among three, a truncated reply and a regex-label read.
+    for method, raw in judge_rows:
+        calls = judge_samples if method == "judge_rubric" else 1
+        health.judge_calls += calls
+        for kind, n in _row_failures(raw, calls).items():
+            health.failed_judgments[kind] = health.failed_judgments.get(kind, 0) + n
+    failed = sum(health.failed_judgments.values())
+    if health.judge_calls and failed / health.judge_calls > t.max_failed_judgment_rate:
+        health.problems.append(f"failed judgments: {_judgment_summary(health)}, limit {t.max_failed_judgment_rate:.0%}")
+
     return health
+
+
+def _row_failures(details_json: str | None, calls: int) -> dict[str, int]:
+    """A row's counted kinds. A failed row stored before change 6 has no record, so
+    all its calls count, as `unrecorded`."""
+    try:
+        details = json.loads(details_json) if details_json else {}
+    except (TypeError, ValueError):
+        return {}
+    if not isinstance(details, dict):
+        return {}
+    recorded = details.get("failed_judgments")
+    if isinstance(recorded, dict):
+        return {str(k): int(v) for k, v in recorded.items()}
+    return {"unrecorded": calls} if details.get("error") else {}
+
+
+def _judgment_summary(health: RunHealth) -> str:
+    failed = sum(health.failed_judgments.values())
+    kinds = ", ".join(f"{k} {n}" for k, n in sorted(health.failed_judgments.items()))
+    share = failed / health.judge_calls if health.judge_calls else 0.0
+    return f"{failed} of {health.judge_calls} judge calls ({share:.1%})" + (f": {kinds}" if kinds else "")
 
 
 def render_health_section(health: RunHealth) -> list[str]:
     """Markdown lines for the top of the report."""
+    counted = [f"Failed judgments: {_judgment_summary(health)}", ""] if health.judge_calls else []
     if health.healthy:
-        return ["**Run health:** OK", ""]
+        return ["**Run health:** OK", "", *counted]
     lines = [
         "## Run health: UNHEALTHY",
         "",
@@ -156,6 +201,7 @@ def render_health_section(health: RunHealth) -> list[str]:
     ]
     lines.extend(f"- {p}" for p in health.problems)
     lines.append("")
+    lines.extend(counted)
     return lines
 
 

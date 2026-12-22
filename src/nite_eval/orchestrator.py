@@ -1035,7 +1035,9 @@ def main() -> None:
 
         # A run that finished is not the same as a run worth reading. Exit
         # non-zero so an unattended runner's heartbeat reports a failure.
-        health = assess_run_health(db, run_id, health_thresholds)
+        health = assess_run_health(
+            db, run_id, health_thresholds, judge_samples=3 if eval_cfg.get("judge_averaging", True) else 1
+        )
         if not health.healthy:
             console.print("\n[red bold]Run is UNHEALTHY:[/red bold]")
             for problem in health.problems:

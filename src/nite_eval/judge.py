@@ -8,7 +8,7 @@ import json
 import logging
 import re
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 import httpx
 
@@ -39,18 +39,59 @@ DEFAULT_JUDGE_URL = "http://127.0.0.1:9091/v1"
 DEFAULT_JUDGE_MODEL = "reward-anything"
 
 
+# Failed judgments, counted by kind (cut-over 1, change 6). Each is one judge call
+# that produced no score: the prompt exceeded the judge's context (`overflow`), the
+# reply hit max_tokens (`truncated`, read from finish_reason), no score could be read
+# (`unparsable`), HTTP errors outlasted the retries (`transport`), the reply stayed
+# empty (`empty`), or a checklist reply answered the wrong number of criteria
+# (`checklist_length`). `label` is counted beside them although its score stands:
+# the regex fallback read an explicit "score: N" out of a reply with no JSON. It is
+# kept (dc57159), but counted, so every such read is visible and under the 2% line.
+LABEL_KIND = "label"
+
+# llama-server's error type for a prompt longer than the context (server-common.cpp).
+OVERFLOW_ERROR_TYPE = "exceed_context_size_error"
+
+
 @dataclass
 class JudgeResult:
     reasoning: str
     score: float
     raw_response: str
     confidence: float | None = None
+    # Counted kinds behind this result: `label` uses, and for an averaged result the
+    # samples that failed. Empty when there is nothing to count.
+    counts: dict[str, int] = field(default_factory=dict)
 
 
 @dataclass
 class JudgeError:
     error: str
     raw_response: str
+    kind: str = ""
+    counts: dict[str, int] = field(default_factory=dict)
+
+
+def _failure(kind: str, error: str, raw: str = "") -> JudgeError:
+    return JudgeError(error=error, raw_response=raw, kind=kind, counts={kind: 1})
+
+
+def _merge_counts(*counts: dict[str, int]) -> dict[str, int]:
+    out: dict[str, int] = {}
+    for c in counts:
+        for kind, n in c.items():
+            out[kind] = out.get(kind, 0) + n
+    return out
+
+
+def _is_overflow(resp: httpx.Response) -> bool:
+    if resp.status_code != 400:
+        return False
+    try:
+        err = (resp.json() or {}).get("error") or {}
+    except ValueError:
+        return False
+    return isinstance(err, dict) and err.get("type") == OVERFLOW_ERROR_TYPE
 
 
 def _extract_json_object(raw: str, required_key: str) -> dict:
@@ -142,10 +183,11 @@ def _parse_judge_response(raw: str) -> JudgeResult | JudgeError:
             reasoning=reasoning,
             score=score,
             raw_response=raw,
+            counts={LABEL_KIND: 1},
         )
 
     logger.error("Failed to parse judge response: %s", raw[:200])
-    return JudgeError(error="no_valid_score_json", raw_response=raw)
+    return _failure("unparsable", "no_valid_score_json", raw)
 
 
 class JudgeClient:
@@ -159,12 +201,16 @@ class JudgeClient:
         max_tokens: int = 1024,
         timeout: float = 60.0,
         seed: int | None = None,
+        chat_template_kwargs: dict | None = None,
     ):
         self.base_url = base_url
         self.model = model
         self.temperature = temperature
         self.max_tokens = max_tokens
         self.seed = seed
+        # Cut-over 1, change 1: {"enable_thinking": false} from judge config, sent
+        # with every request alongside the server's --reasoning off.
+        self.chat_template_kwargs = chat_template_kwargs
         self._client = httpx.Client(timeout=timeout)
 
     def evaluate(
@@ -205,10 +251,15 @@ class JudgeClient:
             else:
                 results.append(result)
 
+        # A failed sample used to be averaged away with nothing kept; its kind is
+        # now counted on the row even when the other samples score it.
+        counts = _merge_counts(*(r.counts for r in results), *(e.counts for e in errors))
         if not results:
             return JudgeError(
                 error=f"all_{n_runs}_runs_failed",
                 raw_response="; ".join(e.raw_response for e in errors),
+                kind=errors[0].kind if errors else "",
+                counts=counts,
             )
 
         avg_score = sum(r.score for r in results) / len(results)
@@ -219,6 +270,7 @@ class JudgeClient:
             score=avg_score,
             raw_response=results[0].raw_response,
             confidence=1.0 - min(score_variance / 2.0, 1.0),  # High variance = low confidence
+            counts=counts,
         )
 
     # Max characters for model response in judge prompt (~1500 tokens ≈ 6000 chars).
@@ -385,50 +437,59 @@ Output ONLY valid JSON: {{"reasoning": "your 2-3 sentence analysis", "score": N}
         }
         if self.seed is not None:
             body["seed"] = self.seed + sample * max_retries + (attempt - 1)
+        if self.chat_template_kwargs:
+            body["chat_template_kwargs"] = self.chat_template_kwargs
         return body
 
-    def _call(self, prompt: str, max_retries: int = 3, sample: int = 0) -> JudgeResult | JudgeError:
-        last_error = ""
+    def _post(self, prompt: str, sample: int, max_retries: int, what: str = "Judge") -> str | JudgeError:
+        """One judgment's reply text, or the kind of failure that stopped it.
+
+        HTTP errors and empty replies are retried, each retry on its own seed. An
+        overflow is not: the same prompt overflows again. Neither is a truncated
+        reply: it is a failure even when a score could be read from the part that
+        arrived, because the judge had not finished.
+        """
+        last: JudgeError = _failure("transport", "")
         for attempt in range(1, max_retries + 1):
             try:
                 resp = self._client.post(
                     f"{self.base_url}/chat/completions",
                     json=self._request_body(prompt, sample, attempt, max_retries),
                 )
+                if _is_overflow(resp):
+                    return _failure("overflow", f"overflow: {resp.json()['error'].get('message', '')}"[:300])
                 resp.raise_for_status()
             except httpx.HTTPError as e:
-                last_error = f"http_error: {e}"
+                last = _failure("transport", f"http_error: {e}")
                 if attempt < max_retries:
-                    import time
-
                     wait = 5 * attempt
                     logger.warning(
-                        "Judge call failed (attempt %d/%d), retrying in %ds: %s", attempt, max_retries, wait, e
+                        "%s call failed (attempt %d/%d), retrying in %ds: %s", what, attempt, max_retries, wait, e
                     )
                     time.sleep(wait)
                     continue
-                return JudgeError(error=last_error, raw_response="")
+                return last
+            choice = resp.json()["choices"][0]
+            raw = choice["message"]["content"] or ""
+            if choice.get("finish_reason") == "length":
+                logger.warning("%s reply truncated at max_tokens=%d", what, self.max_tokens)
+                return _failure("truncated", f"truncated: finish_reason=length at max_tokens={self.max_tokens}", raw)
+            if raw.strip():
+                return raw
+            last = _failure("empty", "empty_response")
+            if attempt < max_retries:
+                wait = 2 * attempt
+                logger.warning(
+                    "%s returned empty content (attempt %d/%d), retrying in %ds", what, attempt, max_retries, wait
+                )
+                time.sleep(wait)
+        return last
 
-            data = resp.json()
-            raw = data["choices"][0]["message"]["content"] or ""
-            if not raw.strip():
-                last_error = "empty_response"
-                if attempt < max_retries:
-                    import time
-
-                    wait = 2 * attempt
-                    logger.warning(
-                        "Judge returned empty content (attempt %d/%d), retrying in %ds",
-                        attempt,
-                        max_retries,
-                        wait,
-                    )
-                    time.sleep(wait)
-                    continue
-                return JudgeError(error=last_error, raw_response="")
-            return _parse_judge_response(raw)
-
-        return JudgeError(error=last_error, raw_response="")
+    def _call(self, prompt: str, max_retries: int = 3, sample: int = 0) -> JudgeResult | JudgeError:
+        raw = self._post(prompt, sample, max_retries)
+        if isinstance(raw, JudgeError):
+            return raw
+        return _parse_judge_response(raw)
 
     def evaluate_checklist(
         self,
@@ -478,45 +539,19 @@ in the same order as the requirements:
             if not isinstance(met, list):
                 raise ValueError("'met' is not a list")
         except (json.JSONDecodeError, KeyError, ValueError) as e:
-            return JudgeError(error=f"checklist_parse_error: {e}", raw_response=raw_result)
+            return _failure("unparsable", f"checklist_parse_error: {e}", raw_result)
 
-        # Pad or trim so a miscounted response cannot silently shift alignment.
-        met = [bool(x) for x in met][: len(criteria)]
-        met += [False] * (len(criteria) - len(met))
-        return met
+        # A miscounted reply is a failed judgment. It used to be padded with False
+        # (or trimmed), which scored criteria the judge never answered as unmet.
+        if len(met) != len(criteria):
+            return _failure(
+                "checklist_length", f"checklist_length: {len(met)} answers for {len(criteria)} criteria", raw_result
+            )
+        return [bool(x) for x in met]
 
     def _call_raw(self, prompt: str, max_retries: int = 3) -> str | JudgeError:
         """Send a prompt and return the raw text, for non-score judge calls."""
-        last_error = ""
-        for attempt in range(1, max_retries + 1):
-            try:
-                resp = self._client.post(
-                    f"{self.base_url}/chat/completions",
-                    json=self._request_body(prompt, 0, attempt, max_retries),
-                )
-                resp.raise_for_status()
-            except httpx.HTTPError as e:
-                last_error = f"http_error: {e}"
-                if attempt < max_retries:
-                    time.sleep(5 * attempt)
-                    continue
-                return JudgeError(error=last_error, raw_response="")
-
-            raw = resp.json()["choices"][0]["message"]["content"] or ""
-            if raw.strip():
-                return raw
-            last_error = "empty_response"
-            if attempt < max_retries:
-                wait = 2 * attempt
-                logger.warning(
-                    "Checklist judge returned empty content (attempt %d/%d), retrying in %ds",
-                    attempt,
-                    max_retries,
-                    wait,
-                )
-                time.sleep(wait)
-
-        return JudgeError(error=last_error, raw_response="")
+        return self._post(prompt, 0, max_retries, what="Checklist judge")
 
     def close(self) -> None:
         self._client.close()
@@ -559,6 +594,7 @@ class RoutedJudgeClient:
         timeout: float = 120.0,
         overrides: dict[str, JudgeClient] | None = None,
         seed: int | None = None,
+        chat_template_kwargs: dict | None = None,
     ):
         self._flow_dims = flow_judge_dimensions
         # Dimension → judge, taking priority over the local routing below.
@@ -571,6 +607,7 @@ class RoutedJudgeClient:
             max_tokens=max_tokens,
             timeout=timeout,
             seed=seed,
+            chat_template_kwargs=chat_template_kwargs,
         )
         self._reward = JudgeClient(
             base_url=reward_anything_url or base_url,
@@ -579,6 +616,7 @@ class RoutedJudgeClient:
             max_tokens=max_tokens,
             timeout=timeout,
             seed=seed,
+            chat_template_kwargs=chat_template_kwargs,
         )
 
     def _select(self, dimension: str) -> JudgeClient:
@@ -679,12 +717,14 @@ class ApiJudgeClient(JudgeClient):
         from nite_eval.conversation_runner import Message
 
         last_error = ""
+        last_kind = "transport"
         for attempt in range(1, max_retries + 1):
             try:
                 reply = self._backend.generate([Message(role="user", content=prompt)], self.max_tokens)
             except Exception as e:  # SDKs already retry transient errors internally
                 logger.warning("API judge %s failed (attempt %d/%d): %s", self.model, attempt, max_retries, e)
                 last_error = f"api_error: {e}"
+                last_kind = "transport"
                 continue
             if self._tracker is not None:
                 self._tracker.record(
@@ -693,9 +733,13 @@ class ApiJudgeClient(JudgeClient):
             if not reply.text.strip():
                 last_error = "empty_response"
                 logger.warning("API judge %s returned empty content (attempt %d/%d)", self.model, attempt, max_retries)
+                last_kind = "empty"
                 continue
+            if reply.truncated:
+                error = f"truncated: finish_reason=length at max_tokens={self.max_tokens}"
+                return _failure("truncated", error, reply.text)
             return reply.text
-        return JudgeError(error=last_error, raw_response="")
+        return _failure(last_kind, last_error)
 
     def _call(self, prompt: str, max_retries: int = 3, sample: int = 0) -> JudgeResult | JudgeError:
         raw = self._generate(prompt, max_retries)
@@ -749,4 +793,5 @@ def build_judge(judge_cfg: dict, tracker=None) -> RoutedJudgeClient:
         max_tokens=judge_cfg.get("max_tokens", 2048),
         overrides=overrides,
         seed=judge_cfg.get("seed"),
+        chat_template_kwargs=judge_cfg.get("chat_template_kwargs"),
     )

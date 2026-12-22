@@ -127,7 +127,10 @@ def score_checklist_with_judge(
 
     met = judge.evaluate_checklist(criteria, task_description, response_text)
     if isinstance(met, JudgeError):
-        return 0.0, {"error": met.error, "raw": met.raw_response}
+        details: dict = {"error": met.error, "raw": met.raw_response}
+        if met.counts:
+            details["failed_judgments"] = met.counts
+        return 0.0, details
 
     return sum(met) / len(criteria), {
         "criteria": criteria,
@@ -266,12 +269,15 @@ def score_with_judge(
 
     if isinstance(result, JudgeError):
         logger.error("Judge scoring failed for %s: %s", dimension, result.error)
+        details: dict = {"error": result.error, "raw": result.raw_response}
+        if result.counts:
+            details["failed_judgments"] = result.counts
         return ScoreResult(
             dimension=dimension,
             method="judge_rubric",
             score=0.0,
             weight=0.0,
-            details={"error": result.error, "raw": result.raw_response},
+            details=details,
         )
 
     assert isinstance(result, JudgeResult)
@@ -282,10 +288,13 @@ def score_with_judge(
         method="judge_rubric",
         score=normalized,
         weight=0.0,  # Set by caller from task config
+        # Change 6: a row with something to count records it. A clean row keeps its
+        # three keys exactly, so it compares equal to one stored before the change.
         details={
             "raw_score": result.score,
             "reasoning": result.reasoning,
             "confidence": result.confidence,
+            **({"failed_judgments": result.counts} if result.counts else {}),
         },
     )
 

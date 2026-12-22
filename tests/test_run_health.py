@@ -101,9 +101,12 @@ def test_judge_error_rate_over_limit():
     _judge(db, "c2")
     health = assess_run_health(db, "run-1")
     assert any("1 of 4 judge calls failed" in p for p in health.problems)
-    # A looser limit from config lets it pass.
-    loose = HealthThresholds.from_config({"health": {"max_judge_error_rate": 0.5}})
+    # Looser limits from config let it pass. Both: the failed row is also 3 of 12
+    # judge calls, over change 6's 2% line (test_run_health_judgments.py).
+    loose = HealthThresholds.from_config({"health": {"max_judge_error_rate": 0.5, "max_failed_judgment_rate": 0.5}})
     assert assess_run_health(db, "run-1", loose).healthy
+    only_rows = HealthThresholds.from_config({"health": {"max_judge_error_rate": 0.5}})
+    assert any("failed judgments: 3 of 12" in p for p in assess_run_health(db, "run-1", only_rows).problems)
 
 
 def test_single_model_failure_under_limit_is_not_flagged():

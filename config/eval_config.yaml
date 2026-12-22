@@ -11,7 +11,18 @@ judge:
   reward_anything_model: "reward-anything"
   reward_anything_url: "http://127.0.0.1:9091/v1"
   temperature: 0.1
-  max_tokens: 2048
+  # Cut-over 1, change 2: 2048 -> 256. A judge reply is 2-3 sentences and a JSON
+  # object; with reasoning off (below) it should fit with room. On the 12-19 night,
+  # with reasoning on, 1132 of 1137 RewardAnything replies ran past 256 tokens
+  # (median 507) and Flow-Judge's longest was 183. A reply cut at the limit is a
+  # failed judgment of kind `truncated` (judge.py), never a score.
+  max_tokens: 256
+  # Cut-over 1, change 1: sent with every local judge request, alongside
+  # run_nightly.sh starting the judges with --reasoning off --reasoning-budget 0.
+  # RewardAnything's qwen3 template reads enable_thinking; a template without it
+  # ignores the key.
+  chat_template_kwargs:
+    enable_thinking: false
   # Scoring epoch 6: a request's seed is seed + sample * 3 + (attempt - 1), so
   # the three averaged samples draw from seeds 1, 4 and 7 and a judged row
   # repeats. Changing the value changes every judged row's draw.
@@ -707,12 +718,16 @@ scoring:
 
 health:
   # A finished run is checked before it is called good (src/nite_eval/run_health.py).
-  # Over either limit, or with any never-finished task, all-failed dimension or
+  # Over any limit, or with any never-finished task, all-failed dimension or
   # harness error (sandbox_unavailable, pull access denied, unhandled
   # exception), the report opens with "Run health: UNHEALTHY" and the
   # orchestrator exits 3. No score changes.
   max_failed_fraction: 0.25   # failed / attempted tasks, all models
-  max_judge_error_rate: 0.05  # failed judge calls / judge-scored criteria
+  max_judge_error_rate: 0.05  # judge-scored criteria left unscored / all of them
+  # Cut-over 1, change 6: failed judgments by kind (overflow, truncated,
+  # unparsable, transport, empty, checklist_length) plus regex-label reads, over
+  # judge calls (a judge_rubric row is one call per sample, a checklist row one).
+  max_failed_judgment_rate: 0.02
 
 results:
   dir: "results/runs"
