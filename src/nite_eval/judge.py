@@ -563,19 +563,23 @@ in the same order as the requirements:
         self.close()
 
 
-# Dimensions where Flow-Judge outperforms (agentic: 5-bias matches true excellence)
-FLOW_JUDGE_DIMENSIONS = frozenset({"reasoning_quality", "practical_output"})
+# Dimensions routed to Flow-Judge: none since cut-over 1, change 7. It judged
+# agentic_wine_medium_01's reasoning_quality and practical_output (16 of 435
+# judged rows on the 12-19 night), and change 4 needs the 3060 memory it held.
+# Those two criteria now go to RewardAnything with every other rubric criterion.
+FLOW_JUDGE_DIMENSIONS: frozenset[str] = frozenset()
 
 DEFAULT_FLOW_JUDGE_MODEL = "flow-judge"
 DEFAULT_REWARD_ANYTHING_MODEL = "reward-anything"
 
 
 class RoutedJudgeClient:
-    """Routes evaluation dimensions to the best-performing judge model.
+    """Routes evaluation dimensions to a judge model.
 
-    Flow-Judge handles agentic dimensions (reasoning_quality, practical_output)
-    where its 5-bias correctly identifies excellence. RewardAnything handles
-    all other dimensions where its 3-bias aligns with typical scores.
+    RewardAnything judges every local rubric criterion. A second local judge is
+    built only for dimensions named in `flow_judge_dimensions`, empty by default
+    since Flow-Judge was retired (cut-over 1, change 7); `overrides` (the
+    frontier judge) still take priority.
 
     Supports both shared-port (llama-swap) and split-port (direct servers)
     configurations via separate base_url per judge.
@@ -600,14 +604,18 @@ class RoutedJudgeClient:
         # Dimension → judge, taking priority over the local routing below.
         # The key "*" routes every dimension.
         self._overrides = overrides or {}
-        self._flow = JudgeClient(
-            base_url=flow_judge_url or base_url,
-            model=flow_judge_model,
-            temperature=temperature,
-            max_tokens=max_tokens,
-            timeout=timeout,
-            seed=seed,
-            chat_template_kwargs=chat_template_kwargs,
+        self._flow = (
+            JudgeClient(
+                base_url=flow_judge_url or base_url,
+                model=flow_judge_model,
+                temperature=temperature,
+                max_tokens=max_tokens,
+                timeout=timeout,
+                seed=seed,
+                chat_template_kwargs=chat_template_kwargs,
+            )
+            if flow_judge_dimensions
+            else None
         )
         self._reward = JudgeClient(
             base_url=reward_anything_url or base_url,
@@ -624,7 +632,9 @@ class RoutedJudgeClient:
             return self._overrides[dimension]
         if "*" in self._overrides:
             return self._overrides["*"]
-        return self._flow if dimension in self._flow_dims else self._reward
+        if self._flow is not None and dimension in self._flow_dims:
+            return self._flow
+        return self._reward
 
     def evaluate(
         self,
@@ -679,7 +689,8 @@ class RoutedJudgeClient:
         )
 
     def close(self) -> None:
-        self._flow.close()
+        if self._flow is not None:
+            self._flow.close()
         self._reward.close()
         for judge in {id(j): j for j in self._overrides.values()}.values():
             judge.close()

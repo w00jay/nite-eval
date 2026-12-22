@@ -722,7 +722,18 @@ MUST pick exactly 1, 3, or 5"*, and 1579 of 2149 historical scores duly landed o
 3.0 with 4.0 appearing twice. Nothing in the code enforced that, so scores from
 before that date carry a quantization the current prompt does not.
 
-Calibration: neither judge alone reaches Cohen's kappa > 0.6, but dimension routing exploits their complementary error profiles.
+Calibration (2026-04-05, commit 61f3122, `judges/calibration/`): 10 hand-scored
+examples, judged under the prompt of the time, which said "Most responses
+deserve a 3" and "You MUST pick exactly 1, 3, or 5". No judge reached Cohen's
+kappa > 0.6. The routing above came from the agentic items: on their six
+`reasoning_quality` and `practical_output` scores (human 4, 5, 5, 5, 5, 5)
+Flow-Judge gave 3, 3, 5, 5, 5, 5 and RewardAnything gave 3 every time. **Flow-Judge
+is retired as of cut-over 1, change 7**, and RewardAnything now judges those two
+criteria too, so the table above describes runs before that change. Flow-Judge
+judged one task, `agentic_wine_medium_01` (16 of 435 judged rows on the 12-19
+night), and a single RewardAnything at a longer context needs the 3060 memory it
+held. Six scores under a prompt that forced 1, 3 or 5 are thin evidence for the
+routing or against it, and the calibration has not been rerun under today's prompt.
 
 **What a judge reads.** Coding judges read the files the model wrote, plus its
 closing text. Research, planning and agentic judges read the final answer, plus

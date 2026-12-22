@@ -164,7 +164,14 @@ raising judge `--ctx-size` above 4096, will not fit — move a judge to the P40
   `nvidia-smi --query-compute-apps=pid,gpu_uuid,used_memory --format=csv`
   before starting anything else.
 - **Resume after Ctrl-C:** `uv run python -m nite_eval.orchestrator --resume run-YYYYMMDD-HHMMSS`. The DB checkpoints per task.
-- **Two judges, one routing rule:** Flow-Judge handles reasoning_quality + practical_output (5-bias, recognizes excellence); RewardAnything handles everything else (3-bias, conservative). Don't merge them — kappa drops without dimension routing.
+- **One local judge since cut-over 1, change 7.** RewardAnything judges every
+  rubric criterion; Flow-Judge, which had `reasoning_quality` and
+  `practical_output` (one task, `agentic_wine_medium_01`), is retired so a single
+  judge can take the 3060's memory. The old line here said kappa drops without
+  dimension routing. What stands behind it is the 2026-04-05 calibration
+  (61f3122, `judges/calibration/`): six agentic scores, human 4, 5, 5, 5, 5, 5,
+  Flow-Judge 3, 3, 5, 5, 5, 5, RewardAnything 3 every time, under a prompt that
+  forced 1, 3 or 5. That is thin either way and has not been rerun.
 - **Current baseline: `run-20260901-043322`** — 7 models x 15 tasks, the first
   sweep where every number means what it says. Quote from this, not from
   anything earlier.

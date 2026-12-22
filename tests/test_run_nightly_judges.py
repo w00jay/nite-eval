@@ -38,3 +38,16 @@ def test_start_judge_turns_reasoning_off():
     joined = " ".join(_judge_args())
     assert "--reasoning off" in joined
     assert "--reasoning-budget 0" in joined
+
+
+def test_one_judge_starts_and_it_is_reward_anything():
+    # Change 7: Flow-Judge retired. start_judge is called once, for RewardAnything.
+    text = SCRIPT.read_text()
+    calls = re.findall(r"^start_judge (.*)$", text, re.M)
+    assert calls == ['"$REWARD_MODEL" "$REWARD_PORT" "reward-anything" "${REWARD_GPU_UUID:-}"']
+
+
+def test_nothing_in_the_script_starts_or_tracks_flow_judge():
+    text = SCRIPT.read_text()
+    for name in ("FLOW_MODEL", "FLOW_PORT", "STARTED_FLOW", "flow-judge"):
+        assert name not in text, name

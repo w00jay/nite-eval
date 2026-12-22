@@ -62,17 +62,17 @@ def test_checklist_call_is_seeded_as_sample_zero():
     assert [b["seed"] for b in bodies] == [7]
 
 
-def test_build_judge_passes_the_seed_to_both_local_judges():
+def test_build_judge_passes_the_seed_to_the_local_judge():
     routed = build_judge({"base_url": "http://judge/v1", "temperature": 0.1, "seed": 5})
-    assert routed._flow.seed == 5 and routed._reward.seed == 5
+    assert routed._reward.seed == 5 and routed._flow is None  # Flow-Judge retired (change 7)
     assert build_judge({"base_url": "http://judge/v1"})._reward.seed is None
 
 
-def test_the_shipped_config_seeds_both_local_judges_with_1():
+def test_the_shipped_config_seeds_the_local_judge_with_1():
     # The orchestrator hands cfg["judge"] to build_judge as loaded (scoring epoch 6).
     cfg = yaml.safe_load((Path(__file__).resolve().parents[1] / "config" / "eval_config.yaml").read_text())
     routed = build_judge(cfg["judge"])
-    assert routed._flow.seed == 1 and routed._reward.seed == 1
+    assert routed._reward.seed == 1
 
 
 def test_a_checklist_retry_after_an_empty_reply_is_logged(monkeypatch, caplog):

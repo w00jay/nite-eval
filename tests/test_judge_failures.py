@@ -84,9 +84,9 @@ def test_shipped_config_turns_reasoning_off_and_limits_output_to_256():
     assert judge_cfg["max_tokens"] == 256
     assert judge_cfg["chat_template_kwargs"] == {"enable_thinking": False}
     routed = build_judge(judge_cfg)
-    for local in (routed._reward, routed._flow):
-        assert local.max_tokens == 256
-        assert local.chat_template_kwargs == {"enable_thinking": False}
+    assert routed._flow is None  # Flow-Judge retired (change 7)
+    assert routed._reward.max_tokens == 256
+    assert routed._reward.chat_template_kwargs == {"enable_thinking": False}
 
 
 # --- change 6: one call, by kind ------------------------------------------------------

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Nightly evaluation runner for nite-eval
 #
-# Starts all servers (target + judges), runs the eval pipeline, generates
+# Starts all servers (target + judge), runs the eval pipeline, generates
 # report, and cleans up all servers on exit.
 #
 # Usage:
@@ -71,10 +71,8 @@ LLAMA_SWAP="${LLAMA_SWAP_BIN:?LLAMA_SWAP_BIN not set — copy .env.example to .e
 LLAMA_SWAP_CONFIG="config/llama_swap_config.yaml"
 JUDGE_MODEL_DIR="${JUDGE_MODEL_DIR:?JUDGE_MODEL_DIR not set — copy .env.example to .env}"
 REWARD_MODEL="${JUDGE_MODEL_DIR%/}/${REWARD_MODEL_FILE:-RewardAnything-8B-v1.Q6_K.gguf}"
-FLOW_MODEL="${JUDGE_MODEL_DIR%/}/${FLOW_MODEL_FILE:-Flow-Judge-v0.1.Q6_K.gguf}"
 TARGET_PORT="${TARGET_PORT:-9070}"
 REWARD_PORT="${REWARD_PORT:-9091}"
-FLOW_PORT="${FLOW_PORT:-9092}"
 
 if [ ! -f "$LLAMA_SWAP_CONFIG" ]; then
     echo "ERROR: $LLAMA_SWAP_CONFIG not found."
@@ -85,15 +83,13 @@ fi
 # Track what we started (only clean up what we own)
 STARTED_TARGET=""
 STARTED_REWARD=""
-STARTED_FLOW=""
 
 cleanup() {
     echo ""
     echo "=== Cleaning up ==="
     for desc_pid in \
         "llama-swap:$STARTED_TARGET" \
-        "reward-anything:$STARTED_REWARD" \
-        "flow-judge:$STARTED_FLOW"; do
+        "reward-anything:$STARTED_REWARD"; do
         local desc="${desc_pid%%:*}"
         local pid="${desc_pid##*:}"
         if [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null; then
@@ -296,17 +292,12 @@ start_judge() {
     exit 1
 }
 
-# Judges default to the same GPU. Both together take ~11.4GB of the 3060's 12GB,
-# so a larger judge model or a judge --ctx-size above 4096 will not fit. Set
-# REWARD_GPU_UUID / FLOW_GPU_UUID in .env to split them across cards; the P40
-# sits idle during evals and has 24GB. Splitting affects judge latency, not
-# score comparability — the P40 is excluded from evals because target timings
-# must stay comparable, which does not apply to judges.
+# One judge since cut-over 1, change 7: Flow-Judge is retired and RewardAnything
+# judges every rubric criterion (judge.FLOW_JUDGE_DIMENSIONS is empty), so
+# nothing would send it a request. It goes on JUDGE_GPU_UUID unless
+# REWARD_GPU_UUID names another card.
 start_judge "$REWARD_MODEL" "$REWARD_PORT" "reward-anything" "${REWARD_GPU_UUID:-}"
 STARTED_REWARD="$_STARTED_PID"
-
-start_judge "$FLOW_MODEL" "$FLOW_PORT" "flow-judge" "${FLOW_GPU_UUID:-}"
-STARTED_FLOW="$_STARTED_PID"
 
 echo ""
 echo "=== Starting evaluation ==="

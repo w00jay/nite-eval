@@ -64,7 +64,7 @@ def test_api_judge_keeps_more_evidence_than_the_local_judge():
 def test_build_judge_without_frontier_stays_local():
     judge = build_judge(JUDGE_CFG)
     assert judge._select("research").model == "reward-anything"
-    assert judge._select("reasoning_quality").model == "flow-judge"
+    assert judge._select("reasoning_quality").model == "reward-anything"  # Flow-Judge retired (change 7)
     judge.close()
 
 
