@@ -1,0 +1,3 @@
+{"Time":"2026-12-23T04:46:05.424873162Z","Action":"start","Package":"mcpconfig"}
+{"Time":"2026-12-23T04:46:05.425018839Z","Action":"output","Package":"mcpconfig","Output":"FAIL\tmcpconfig [build failed]\n"}
+{"Time":"2026-12-23T04:46:05.425031043Z","Action":"fail","Package":"mcpconfig","Elapsed":0}

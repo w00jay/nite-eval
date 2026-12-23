@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuites name="deno test" tests="12" failures="0" errors="0" time="0.012">
+    <testsuite name="./hidden_scan_test.ts" tests="12" disabled="0" errors="0" failures="0">
+        <testcase name="matches an existing wine above the threshold" classname="./hidden_scan_test.ts" time="0.004" line="54" col="6">
+        </testcase>
+        <testcase name="creates a new wine when nothing matches" classname="./hidden_scan_test.ts" time="0.000" line="65" col="6">
+        </testcase>
+        <testcase name="a score below the threshold creates rather than matches" classname="./hidden_scan_test.ts" time="0.000" line="81" col="6">
+        </testcase>
+        <testcase name="a score exactly at the threshold matches" classname="./hidden_scan_test.ts" time="0.000" line="89" col="6">
+        </testcase>
+        <testcase name="a failing Claude call returns 200 with manual_entry_required" classname="./hidden_scan_test.ts" time="0.000" line="97" col="6">
+        </testcase>
+        <testcase name="a missing image is a 400 with a message" classname="./hidden_scan_test.ts" time="0.000" line="107" col="6">
+        </testcase>
+        <testcase name="an empty image is a 400" classname="./hidden_scan_test.ts" time="0.000" line="115" col="6">
+        </testcase>
+        <testcase name="a non-string image is a 400" classname="./hidden_scan_test.ts" time="0.000" line="120" col="6">
+        </testcase>
+        <testcase name="malformed JSON is a 400, not a crash" classname="./hidden_scan_test.ts" time="0.000" line="125" col="6">
+        </testcase>
+        <testcase name="partial extraction is accepted" classname="./hidden_scan_test.ts" time="0.000" line="130" col="6">
+        </testcase>
+        <testcase name="a storage failure is not fatal" classname="./hidden_scan_test.ts" time="0.000" line="140" col="6">
+        </testcase>
+        <testcase name="the extracted metadata reaches createWine" classname="./hidden_scan_test.ts" time="0.000" line="156" col="6">
+        </testcase>
+    </testsuite>
+</testsuites>

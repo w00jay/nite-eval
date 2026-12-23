@@ -1,0 +1,33 @@
+{
+ "case": "stored_ornith_mcp_easy_20261219",
+ "exit_code": 1,
+ "model": "ornith-1.5-35b-a3b",
+ "output_tail": "# mcpconfig [mcpconfig.test]\n./config_hidden_test.go:42:14: undefined: Load\n./config_hidden_test.go:64:15: undefined: Load\n./config_hidden_test.go:76:15: undefined: Load\n./config_hidden_test.go:94:14: undefined: Load\n./config_hidden_test.go:108:15: undefined: Load\n./config_hidden_test.go:115:15: undefined: Load\n./config_hidden_test.go:127:15: undefined: Load\n./config_hidden_test.go:134:14: undefined: Load\n",
+ "report_problem": null,
+ "run": "run-20261219-194400",
+ "run_code_allowed": {
+  "mkdir -p /app/mcpconfig/config": "makes a directory, writes no file"
+ },
+ "scored": {
+  "not_passed": {
+   "TestHiddenEmptyServerListLoadsCleanly": "not run",
+   "TestHiddenEnabledServersFilters": "not run",
+   "TestHiddenInvalidURLRejected": "not run",
+   "TestHiddenLoadValidConfig": "not run",
+   "TestHiddenMalformedYAMLIsAnError": "not run",
+   "TestHiddenMissingFileIsAnError": "not run",
+   "TestHiddenUnknownAuthTypeRejected": "not run",
+   "TestHiddenUnknownTransportRejected": "not run"
+  },
+  "passed": 0,
+  "score": 0.0,
+  "total": 8
+ },
+ "scoring_command": "go test -json -run '^TestHidden' . > /tmp/nite-hidden/report.json 2> /tmp/nite-hidden/stderr.txt; rc=$?; cat /tmp/nite-hidden/stderr.txt; exit $rc",
+ "source": "stored",
+ "suite": "this commit",
+ "task": "coding_mcp_easy_01",
+ "why": "wrote config/config.go, not config.go: undefined: Load (D3's failing case)",
+ "write_file_only": true,
+ "write_files_replayed": 2
+}

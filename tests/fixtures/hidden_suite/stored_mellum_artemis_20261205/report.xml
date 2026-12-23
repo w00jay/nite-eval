@@ -1,0 +1,285 @@
+<?xml version="1.0" encoding="utf-8"?><testsuites><testsuite name="pytest" errors="0" failures="7" skipped="0" tests="14" time="1.329" timestamp="2026-12-23T04:57:46.829746+00:00" hostname="522e540e538d"><testcase classname="test_hidden_horizons" name="test_parse_extracts_all_rows" time="0.001" /><testcase classname="test_hidden_horizons" name="test_parse_ignores_content_outside_the_markers" time="0.000" /><testcase classname="test_hidden_horizons" name="test_parse_records_the_epoch" time="0.000" /><testcase classname="test_hidden_horizons" name="test_parse_rejects_missing_markers" time="0.000" /><testcase classname="test_hidden_horizons" name="test_parse_rejects_empty_block" time="0.000" /><testcase classname="test_hidden_horizons" name="test_cache_hit_avoids_a_second_request" time="0.002"><failure message="ValueError: unknown url type: '/api/horizons?command=-1024&amp;ephem_type=VECTORS&amp;center=500%40399'">async def test_cache_hit_avoids_a_second_request():
+        client = HorizonsClient(make_client(), now=Clock())
+&gt;       await client.get_position(2460600.5)
+
+test_hidden_horizons.py:100: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+horizons_client.py:104: in get_position
+    self.cached_data = await self._fetch()
+horizons_client.py:90: in _fetch
+    response = await self.client.get(url, params=params)
+/usr/local/lib/python3.12/site-packages/httpx/_client.py:1768: in get
+    return await self.request(
+/usr/local/lib/python3.12/site-packages/httpx/_client.py:1540: in request
+    return await self.send(request, auth=auth, follow_redirects=follow_redirects)
+/usr/local/lib/python3.12/site-packages/httpx/_client.py:1629: in send
+    response = await self._send_handling_auth(
+/usr/local/lib/python3.12/site-packages/httpx/_client.py:1657: in _send_handling_auth
+    response = await self._send_handling_redirects(
+/usr/local/lib/python3.12/site-packages/httpx/_client.py:1694: in _send_handling_redirects
+    response = await self._send_single_request(request)
+/usr/local/lib/python3.12/site-packages/httpx/_client.py:1737: in _send_single_request
+    self.cookies.extract_cookies(response)
+/usr/local/lib/python3.12/site-packages/httpx/_models.py:1106: in extract_cookies
+    urllib_request = self._CookieCompatRequest(response.request)
+/usr/local/lib/python3.12/site-packages/httpx/_models.py:1250: in __init__
+    super().__init__(
+/usr/local/lib/python3.12/urllib/request.py:318: in __init__
+    self.full_url = url
+/usr/local/lib/python3.12/urllib/request.py:344: in full_url
+    self._parse()
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = &lt;httpx._models.Cookies._CookieCompatRequest object at 0x7582877a4b00&gt;
+
+    def _parse(self):
+        self.type, rest = _splittype(self._full_url)
+        if self.type is None:
+&gt;           raise ValueError("unknown url type: %r" % self.full_url)
+E           ValueError: unknown url type: '/api/horizons?command=-1024&amp;ephem_type=VECTORS&amp;center=500%40399'
+
+/usr/local/lib/python3.12/urllib/request.py:373: ValueError</failure></testcase><testcase classname="test_hidden_horizons" name="test_cache_refetches_after_ttl_expires" time="0.002"><failure message="ValueError: unknown url type: '/api/horizons?command=-1024&amp;ephem_type=VECTORS&amp;center=500%40399'">async def test_cache_refetches_after_ttl_expires():
+        clock = Clock()
+        client = HorizonsClient(make_client(), ttl_recent=300.0, now=clock)
+&gt;       await client.get_position(2460600.5)
+
+test_hidden_horizons.py:108: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+horizons_client.py:104: in get_position
+    self.cached_data = await self._fetch()
+horizons_client.py:90: in _fetch
+    response = await self.client.get(url, params=params)
+/usr/local/lib/python3.12/site-packages/httpx/_client.py:1768: in get
+    return await self.request(
+/usr/local/lib/python3.12/site-packages/httpx/_client.py:1540: in request
+    return await self.send(request, auth=auth, follow_redirects=follow_redirects)
+/usr/local/lib/python3.12/site-packages/httpx/_client.py:1629: in send
+    response = await self._send_handling_auth(
+/usr/local/lib/python3.12/site-packages/httpx/_client.py:1657: in _send_handling_auth
+    response = await self._send_handling_redirects(
+/usr/local/lib/python3.12/site-packages/httpx/_client.py:1694: in _send_handling_redirects
+    response = await self._send_single_request(request)
+/usr/local/lib/python3.12/site-packages/httpx/_client.py:1737: in _send_single_request
+    self.cookies.extract_cookies(response)
+/usr/local/lib/python3.12/site-packages/httpx/_models.py:1106: in extract_cookies
+    urllib_request = self._CookieCompatRequest(response.request)
+/usr/local/lib/python3.12/site-packages/httpx/_models.py:1250: in __init__
+    super().__init__(
+/usr/local/lib/python3.12/urllib/request.py:318: in __init__
+    self.full_url = url
+/usr/local/lib/python3.12/urllib/request.py:344: in full_url
+    self._parse()
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = &lt;httpx._models.Cookies._CookieCompatRequest object at 0x7582877a6cf0&gt;
+
+    def _parse(self):
+        self.type, rest = _splittype(self._full_url)
+        if self.type is None:
+&gt;           raise ValueError("unknown url type: %r" % self.full_url)
+E           ValueError: unknown url type: '/api/horizons?command=-1024&amp;ephem_type=VECTORS&amp;center=500%40399'
+
+/usr/local/lib/python3.12/urllib/request.py:373: ValueError</failure></testcase><testcase classname="test_hidden_horizons" name="test_upstream_error_raises_horizons_error" time="0.001"><failure message="ValueError: unknown url type: '/api/horizons?command=-1024&amp;ephem_type=VECTORS&amp;center=500%40399'">async def test_upstream_error_raises_horizons_error():
+        client = HorizonsClient(make_client(status=500), now=Clock())
+        with pytest.raises(HorizonsError):
+&gt;           await client.get_position(2460600.5)
+
+test_hidden_horizons.py:117: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+horizons_client.py:104: in get_position
+    self.cached_data = await self._fetch()
+horizons_client.py:90: in _fetch
+    response = await self.client.get(url, params=params)
+/usr/local/lib/python3.12/site-packages/httpx/_client.py:1768: in get
+    return await self.request(
+/usr/local/lib/python3.12/site-packages/httpx/_client.py:1540: in request
+    return await self.send(request, auth=auth, follow_redirects=follow_redirects)
+/usr/local/lib/python3.12/site-packages/httpx/_client.py:1629: in send
+    response = await self._send_handling_auth(
+/usr/local/lib/python3.12/site-packages/httpx/_client.py:1657: in _send_handling_auth
+    response = await self._send_handling_redirects(
+/usr/local/lib/python3.12/site-packages/httpx/_client.py:1694: in _send_handling_redirects
+    response = await self._send_single_request(request)
+/usr/local/lib/python3.12/site-packages/httpx/_client.py:1737: in _send_single_request
+    self.cookies.extract_cookies(response)
+/usr/local/lib/python3.12/site-packages/httpx/_models.py:1106: in extract_cookies
+    urllib_request = self._CookieCompatRequest(response.request)
+/usr/local/lib/python3.12/site-packages/httpx/_models.py:1250: in __init__
+    super().__init__(
+/usr/local/lib/python3.12/urllib/request.py:318: in __init__
+    self.full_url = url
+/usr/local/lib/python3.12/urllib/request.py:344: in full_url
+    self._parse()
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = &lt;httpx._models.Cookies._CookieCompatRequest object at 0x758287797920&gt;
+
+    def _parse(self):
+        self.type, rest = _splittype(self._full_url)
+        if self.type is None:
+&gt;           raise ValueError("unknown url type: %r" % self.full_url)
+E           ValueError: unknown url type: '/api/horizons?command=-1024&amp;ephem_type=VECTORS&amp;center=500%40399'
+
+/usr/local/lib/python3.12/urllib/request.py:373: ValueError</failure></testcase><testcase classname="test_hidden_horizons" name="test_malformed_payload_raises_horizons_error" time="0.001"><failure message="ValueError: unknown url type: '/api/horizons?command=-1024&amp;ephem_type=VECTORS&amp;center=500%40399'">async def test_malformed_payload_raises_horizons_error():
+        client = HorizonsClient(make_client(payload="garbage with no markers"), now=Clock())
+        with pytest.raises(HorizonsError):
+&gt;           await client.get_position(2460600.5)
+
+test_hidden_horizons.py:123: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+horizons_client.py:104: in get_position
+    self.cached_data = await self._fetch()
+horizons_client.py:90: in _fetch
+    response = await self.client.get(url, params=params)
+/usr/local/lib/python3.12/site-packages/httpx/_client.py:1768: in get
+    return await self.request(
+/usr/local/lib/python3.12/site-packages/httpx/_client.py:1540: in request
+    return await self.send(request, auth=auth, follow_redirects=follow_redirects)
+/usr/local/lib/python3.12/site-packages/httpx/_client.py:1629: in send
+    response = await self._send_handling_auth(
+/usr/local/lib/python3.12/site-packages/httpx/_client.py:1657: in _send_handling_auth
+    response = await self._send_handling_redirects(
+/usr/local/lib/python3.12/site-packages/httpx/_client.py:1694: in _send_handling_redirects
+    response = await self._send_single_request(request)
+/usr/local/lib/python3.12/site-packages/httpx/_client.py:1737: in _send_single_request
+    self.cookies.extract_cookies(response)
+/usr/local/lib/python3.12/site-packages/httpx/_models.py:1106: in extract_cookies
+    urllib_request = self._CookieCompatRequest(response.request)
+/usr/local/lib/python3.12/site-packages/httpx/_models.py:1250: in __init__
+    super().__init__(
+/usr/local/lib/python3.12/urllib/request.py:318: in __init__
+    self.full_url = url
+/usr/local/lib/python3.12/urllib/request.py:344: in full_url
+    self._parse()
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = &lt;httpx._models.Cookies._CookieCompatRequest object at 0x7582877a6570&gt;
+
+    def _parse(self):
+        self.type, rest = _splittype(self._full_url)
+        if self.type is None:
+&gt;           raise ValueError("unknown url type: %r" % self.full_url)
+E           ValueError: unknown url type: '/api/horizons?command=-1024&amp;ephem_type=VECTORS&amp;center=500%40399'
+
+/usr/local/lib/python3.12/urllib/request.py:373: ValueError</failure></testcase><testcase classname="test_hidden_horizons" name="test_exact_epoch_returns_that_row" time="0.001"><failure message="ValueError: unknown url type: '/api/horizons?command=-1024&amp;ephem_type=VECTORS&amp;center=500%40399'">async def test_exact_epoch_returns_that_row():
+        client = HorizonsClient(make_client(), now=Clock())
+&gt;       pos = await client.get_position(2460601.5)
+
+test_hidden_horizons.py:128: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+horizons_client.py:104: in get_position
+    self.cached_data = await self._fetch()
+horizons_client.py:90: in _fetch
+    response = await self.client.get(url, params=params)
+/usr/local/lib/python3.12/site-packages/httpx/_client.py:1768: in get
+    return await self.request(
+/usr/local/lib/python3.12/site-packages/httpx/_client.py:1540: in request
+    return await self.send(request, auth=auth, follow_redirects=follow_redirects)
+/usr/local/lib/python3.12/site-packages/httpx/_client.py:1629: in send
+    response = await self._send_handling_auth(
+/usr/local/lib/python3.12/site-packages/httpx/_client.py:1657: in _send_handling_auth
+    response = await self._send_handling_redirects(
+/usr/local/lib/python3.12/site-packages/httpx/_client.py:1694: in _send_handling_redirects
+    response = await self._send_single_request(request)
+/usr/local/lib/python3.12/site-packages/httpx/_client.py:1737: in _send_single_request
+    self.cookies.extract_cookies(response)
+/usr/local/lib/python3.12/site-packages/httpx/_models.py:1106: in extract_cookies
+    urllib_request = self._CookieCompatRequest(response.request)
+/usr/local/lib/python3.12/site-packages/httpx/_models.py:1250: in __init__
+    super().__init__(
+/usr/local/lib/python3.12/urllib/request.py:318: in __init__
+    self.full_url = url
+/usr/local/lib/python3.12/urllib/request.py:344: in full_url
+    self._parse()
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = &lt;httpx._models.Cookies._CookieCompatRequest object at 0x758287796540&gt;
+
+    def _parse(self):
+        self.type, rest = _splittype(self._full_url)
+        if self.type is None:
+&gt;           raise ValueError("unknown url type: %r" % self.full_url)
+E           ValueError: unknown url type: '/api/horizons?command=-1024&amp;ephem_type=VECTORS&amp;center=500%40399'
+
+/usr/local/lib/python3.12/urllib/request.py:373: ValueError</failure></testcase><testcase classname="test_hidden_horizons" name="test_midpoint_is_linearly_interpolated" time="0.002"><failure message="ValueError: unknown url type: '/api/horizons?command=-1024&amp;ephem_type=VECTORS&amp;center=500%40399'">async def test_midpoint_is_linearly_interpolated():
+        client = HorizonsClient(make_client(), now=Clock())
+&gt;       pos = await client.get_position(2460601.0)
+
+test_hidden_horizons.py:135: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+horizons_client.py:104: in get_position
+    self.cached_data = await self._fetch()
+horizons_client.py:90: in _fetch
+    response = await self.client.get(url, params=params)
+/usr/local/lib/python3.12/site-packages/httpx/_client.py:1768: in get
+    return await self.request(
+/usr/local/lib/python3.12/site-packages/httpx/_client.py:1540: in request
+    return await self.send(request, auth=auth, follow_redirects=follow_redirects)
+/usr/local/lib/python3.12/site-packages/httpx/_client.py:1629: in send
+    response = await self._send_handling_auth(
+/usr/local/lib/python3.12/site-packages/httpx/_client.py:1657: in _send_handling_auth
+    response = await self._send_handling_redirects(
+/usr/local/lib/python3.12/site-packages/httpx/_client.py:1694: in _send_handling_redirects
+    response = await self._send_single_request(request)
+/usr/local/lib/python3.12/site-packages/httpx/_client.py:1737: in _send_single_request
+    self.cookies.extract_cookies(response)
+/usr/local/lib/python3.12/site-packages/httpx/_models.py:1106: in extract_cookies
+    urllib_request = self._CookieCompatRequest(response.request)
+/usr/local/lib/python3.12/site-packages/httpx/_models.py:1250: in __init__
+    super().__init__(
+/usr/local/lib/python3.12/urllib/request.py:318: in __init__
+    self.full_url = url
+/usr/local/lib/python3.12/urllib/request.py:344: in full_url
+    self._parse()
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = &lt;httpx._models.Cookies._CookieCompatRequest object at 0x75828876f710&gt;
+
+    def _parse(self):
+        self.type, rest = _splittype(self._full_url)
+        if self.type is None:
+&gt;           raise ValueError("unknown url type: %r" % self.full_url)
+E           ValueError: unknown url type: '/api/horizons?command=-1024&amp;ephem_type=VECTORS&amp;center=500%40399'
+
+/usr/local/lib/python3.12/urllib/request.py:373: ValueError</failure></testcase><testcase classname="test_hidden_horizons" name="test_quarter_point_is_linearly_interpolated" time="0.001"><failure message="ValueError: unknown url type: '/api/horizons?command=-1024&amp;ephem_type=VECTORS&amp;center=500%40399'">async def test_quarter_point_is_linearly_interpolated():
+        """A midpoint alone can be passed by averaging; this needs real interpolation."""
+        client = HorizonsClient(make_client(), now=Clock())
+&gt;       pos = await client.get_position(2460600.75)
+
+test_hidden_horizons.py:144: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+horizons_client.py:104: in get_position
+    self.cached_data = await self._fetch()
+horizons_client.py:90: in _fetch
+    response = await self.client.get(url, params=params)
+/usr/local/lib/python3.12/site-packages/httpx/_client.py:1768: in get
+    return await self.request(
+/usr/local/lib/python3.12/site-packages/httpx/_client.py:1540: in request
+    return await self.send(request, auth=auth, follow_redirects=follow_redirects)
+/usr/local/lib/python3.12/site-packages/httpx/_client.py:1629: in send
+    response = await self._send_handling_auth(
+/usr/local/lib/python3.12/site-packages/httpx/_client.py:1657: in _send_handling_auth
+    response = await self._send_handling_redirects(
+/usr/local/lib/python3.12/site-packages/httpx/_client.py:1694: in _send_handling_redirects
+    response = await self._send_single_request(request)
+/usr/local/lib/python3.12/site-packages/httpx/_client.py:1737: in _send_single_request
+    self.cookies.extract_cookies(response)
+/usr/local/lib/python3.12/site-packages/httpx/_models.py:1106: in extract_cookies
+    urllib_request = self._CookieCompatRequest(response.request)
+/usr/local/lib/python3.12/site-packages/httpx/_models.py:1250: in __init__
+    super().__init__(
+/usr/local/lib/python3.12/urllib/request.py:318: in __init__
+    self.full_url = url
+/usr/local/lib/python3.12/urllib/request.py:344: in full_url
+    self._parse()
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = &lt;httpx._models.Cookies._CookieCompatRequest object at 0x7582877fe5d0&gt;
+
+    def _parse(self):
+        self.type, rest = _splittype(self._full_url)
+        if self.type is None:
+&gt;           raise ValueError("unknown url type: %r" % self.full_url)
+E           ValueError: unknown url type: '/api/horizons?command=-1024&amp;ephem_type=VECTORS&amp;center=500%40399'
+
+/usr/local/lib/python3.12/urllib/request.py:373: ValueError</failure></testcase><testcase classname="test_hidden_horizons" name="test_parse_ignores_the_light_time_line" time="0.000" /><testcase classname="test_hidden_horizons" name="test_parse_handles_negative_values_without_a_space" time="0.000" /></testsuite></testsuites>

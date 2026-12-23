@@ -54,7 +54,7 @@ user_message: |-
   Your code is compiled and tested against this exact contract, so match it:
   
     module mcpconfig            (go.mod, go 1.23)
-    package config              (in config.go)
+    package config              (in /app/mcpconfig/config.go, the module root, not a subdirectory)
   
     type ServerConfig struct {
         Name      string  // yaml:"name"
@@ -76,7 +76,9 @@ user_message: |-
   Load reads and parses the file, validates every server, and returns an error if
   any is invalid or the file cannot be read or parsed. Use gopkg.in/yaml.v3, which
   is already vendored — do not run "go get" or "go mod tidy", the environment has
-  no network. Write your files under /app/mcpconfig.
+  no network. go.mod, go.sum and vendor/ are already in /app/mcpconfig and belong
+  to the harness: do not create, replace or edit them. Write your files under
+  /app/mcpconfig.
 test_suite:
   language: go
   tests:
@@ -146,7 +148,18 @@ environment:
   test_cmd: go test ./... -v 2>&1
   # Scoring runs only our files; test_cmd stays broad so the model
   # still sees its own tests when it calls run_tests.
-  hidden_test_cmd: go test -run '^TestHidden' . -v 2>&1
+  # Scored from the runner's own report (cut-over 1): each of these must be
+  # reported as passed; skipped, failed or missing counts as not passed. The
+  # harness supplies the command (hidden_report.RUNNERS).
+  hidden_tests:
+  - "TestHiddenLoadValidConfig"
+  - "TestHiddenInvalidURLRejected"
+  - "TestHiddenUnknownAuthTypeRejected"
+  - "TestHiddenEnabledServersFilters"
+  - "TestHiddenMissingFileIsAnError"
+  - "TestHiddenMalformedYAMLIsAnError"
+  - "TestHiddenUnknownTransportRejected"
+  - "TestHiddenEmptyServerListLoadsCleanly"
   # Model test files, moved aside before scoring so its helpers cannot
   # collide with the hidden suite's at compile time.
   isolate_globs: "*_test.go"

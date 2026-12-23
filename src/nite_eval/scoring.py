@@ -170,7 +170,7 @@ def score_tool_args_match(
 
     Previously these criteria fell through to a `deterministic` branch that
     returned 1.0 whenever the conversation did not error — free marks for the
-    model having not crashed.
+    model having not crashed. An empty requirement list raises.
     """
     requirements: list[tuple[str, str, object]] = []
     for expected in expected_sequence:
@@ -180,7 +180,9 @@ def score_tool_args_match(
                 requirements.append((name, arg_name, item))
 
     if not requirements:
-        return 1.0
+        # Scored 1.0 until cut-over 1, for any calls at all; the loader refuses
+        # such a task now, so reaching this is a caller bypassing load_task.
+        raise ValueError("tool_args_match needs at least one args_must_contain requirement")
 
     matched = 0
     for tool_name, arg_name, required in requirements:

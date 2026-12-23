@@ -1,0 +1,21 @@
+{
+ "case": "stored_muse_artemis_20261219",
+ "exit_code": 0,
+ "model": "muse-glimmer-30b",
+ "output_tail": "/usr/local/lib/python3.12/site-packages/pytest_asyncio/plugin.py:207: PytestDeprecationWarning: The configuration option \"asyncio_default_fixture_loop_scope\" is unset.\nThe event loop scope for asynchronous fixtures will default to the fixture caching scope. Future versions of pytest-asyncio will default the loop scope for asynchronous fixtures to function scope. Set the default fixture loop scope explicitly in order to avoid unexpected behavior in the future. Valid fixture loop scopes are: \"function\", \"class\", \"module\", \"package\", \"session\"\n\n  warnings.warn(PytestDeprecationWarning(_DEFAULT_FIXTURE_LOOP_SCOPE_UNSET))\n..............                                                           [100%]\n--------------- generated xml file: /tmp/nite-hidden/report.xml ----------------\n14 passed in 0.00s\n",
+ "report_problem": null,
+ "run": "run-20261219-194400",
+ "run_code_allowed": {},
+ "scored": {
+  "passed": 14,
+  "score": 1.0,
+  "total": 14
+ },
+ "scoring_command": "python -m pytest test_hidden_horizons.py -q -p no:cacheprovider --noconftest -c /dev/null --rootdir . -o asyncio_mode=auto --junitxml=/tmp/nite-hidden/report.xml 2>&1",
+ "source": "stored",
+ "suite": "this commit",
+ "task": "coding_artemis_medium_01",
+ "why": "a full pass under the harness's pytest command, async tests included",
+ "write_file_only": true,
+ "write_files_replayed": 2
+}

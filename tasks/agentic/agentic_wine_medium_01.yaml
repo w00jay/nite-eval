@@ -225,23 +225,9 @@ mock_responses:
         bottles: []
         note: no bottles match those filters
   check_drinking_window:
-  - match:
-      bottle_ids_contains: b001
-    response:
-      content:
-        windows:
-        - bottle_id: b001
-          status: drink_now
-          peak_start: 2023
-          peak_end: 2025
-        - bottle_id: b002
-          status: approaching_peak
-          peak_start: 2025
-          peak_end: 2032
-        - bottle_id: b003
-          status: drink_now
-          peak_start: 2023
-          peak_end: 2026
+  # Every window, whichever ids were asked for. A b001-keyed mock used to sit
+  # here returning only the three whites, so bonsai2's [b001, b002, b004] got no
+  # answer for b004 (run-20261212-060141).
   - match:
       bottle_ids_contains: any
     response:

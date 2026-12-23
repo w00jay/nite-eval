@@ -170,7 +170,22 @@ environment:
   test_cmd: deno test --quiet --no-check=remote 2>&1
   # Scoring runs only our files; test_cmd stays broad so the model
   # still sees its own tests when it calls run_tests.
-  hidden_test_cmd: deno test --quiet hidden_scan_test.ts 2>&1
+  # Scored from the runner's own report (cut-over 1): each of these must be
+  # reported as passed; skipped, failed or missing counts as not passed. The
+  # harness supplies the command (hidden_report.RUNNERS).
+  hidden_tests:
+  - "matches an existing wine above the threshold"
+  - "creates a new wine when nothing matches"
+  - "a score below the threshold creates rather than matches"
+  - "a score exactly at the threshold matches"
+  - "a failing Claude call returns 200 with manual_entry_required"
+  - "a missing image is a 400 with a message"
+  - "an empty image is a 400"
+  - "a non-string image is a 400"
+  - "malformed JSON is a 400, not a crash"
+  - "partial extraction is accepted"
+  - "a storage failure is not fatal"
+  - "the extracted metadata reaches createWine"
   # Model test files, moved aside before scoring so its helpers cannot
   # collide with the hidden suite's at compile time.
   isolate_globs: "*_test.ts *.test.ts"

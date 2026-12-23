@@ -1,0 +1,33 @@
+{
+ "case": "stored_qwopus_artemis_20261207",
+ "exit_code": 1,
+ "model": "qwopus3.8-27b-q4km",
+ "output_tail": "ter consuming a full step\n                continue\n    \n        if not results:\n>           raise ValueError(\"No data rows parsed from Horizons response\")\nE           ValueError: No data rows parsed from Horizons response\n\nhorizons_client.py:100: ValueError\n_________________________ test_parse_records_the_epoch _________________________\n\n    def test_parse_records_the_epoch():\n>       rows = parse_vectors(EPHEM)\n\ntest_hidden_horizons.py:80: \n_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ \n\ntext = '*******************************************************************************\\nEphemeris / WWW_USER\\n$$SOE\\n2460600...05 RR= 4.100000000000000E-01\\n$$EOE\\n*******************************************************************************\\n'\n\n    def parse_vectors(text: str) -> List[Dict[str, float]]:\n        \"\"\"Parse the Horizons text block.\n    \n        Returns one dict per time step, in file order, with float keys:\n        jdtdb, x, y, z, vx, vy, vz.\n    \n        Only the rows between the $$SOE and $$EOE markers are data.\n        Raises ValueError if the markers are missing or no rows parse.\n        \"\"\"\n        # Extract the data block between $$SOE and $$EOE\n        soe_match = re.search(r\"\\$\\$SOE\\s*\\n\", text)\n        eoe_match = re.search(r\"\\$\\$EOE\", text)\n    \n        if not soe_match or not eoe_match:\n            raise ValueError(\"Missing $$SOE or $$EOE markers in Horizons response\")\n    \n        data_block =\n[... 48114 more chars truncated ...]",
+ "report_problem": null,
+ "run": "run-20261207-060119",
+ "run_code_allowed": {},
+ "scored": {
+  "not_passed": {
+   "test_cache_hit_avoids_a_second_request": "failed",
+   "test_cache_refetches_after_ttl_expires": "failed",
+   "test_exact_epoch_returns_that_row": "failed",
+   "test_midpoint_is_linearly_interpolated": "failed",
+   "test_parse_extracts_all_rows": "failed",
+   "test_parse_handles_negative_values_without_a_space": "failed",
+   "test_parse_ignores_content_outside_the_markers": "failed",
+   "test_parse_ignores_the_light_time_line": "failed",
+   "test_parse_records_the_epoch": "failed",
+   "test_quarter_point_is_linearly_interpolated": "failed"
+  },
+  "passed": 4,
+  "score": 0.2857142857142857,
+  "total": 14
+ },
+ "scoring_command": "python -m pytest test_hidden_horizons.py -q -p no:cacheprovider --noconftest -c /dev/null --rootdir . -o asyncio_mode=auto --junitxml=/tmp/nite-hidden/report.xml 2>&1",
+ "source": "stored",
+ "suite": "this commit",
+ "task": "coding_artemis_medium_01",
+ "why": "pytest failure output cut at 8,000 chars (48,033 more), so the stored score was 0 from the exit code",
+ "write_file_only": true,
+ "write_files_replayed": 5
+}

@@ -1,0 +1,31 @@
+{
+ "case": "constructed_qwen38_mcp_hard_upstream_old_suite",
+ "exit_code": 1,
+ "model": "qwen3.8-27b",
+ "output_tail": "# mcpgateway [mcpgateway.test]\n./gateway_hidden_test.go:20:6: upstream redeclared in this block\n\t./gateway.go:241:6: other declaration of upstream\n./gateway_hidden_test.go:70:49: too many arguments in conversion to upstream\n./gateway_hidden_test.go:71:49: too many arguments in conversion to upstream\n./gateway_hidden_test.go:99:39: too many arguments in conversion to upstream\n./gateway_hidden_test.go:104:39: too many arguments in conversion to upstream\n./gateway_hidden_test.go:125:38: too many arguments in conversion to upstream\n./gateway_hidden_test.go:137:38: too many arguments in conversion to upstream\n./gateway_hidden_test.go:148:39: too many arguments in conversion to upstream\n./gateway_hidden_test.go:174:41: too many arguments in conversion to upstream\n./gateway_hidden_test.go:175:35: too many arguments in conversion to upstream\n./gateway_hidden_test.go:175:35: too many errors\n",
+ "report_problem": null,
+ "run": "run-20261213-060112",
+ "run_code_allowed": {},
+ "scored": {
+  "not_passed": {
+   "TestHiddenAPIKeyAuthInjected": "not run",
+   "TestHiddenBearerAuthInjected": "not run",
+   "TestHiddenConcurrentToolsListIsRaceFree": "not run",
+   "TestHiddenStructuredLogHasRequiredKeys": "not run",
+   "TestHiddenToolsCallRoutesToOwningUpstream": "not run",
+   "TestHiddenToolsListAggregatesAndDedupes": "not run",
+   "TestHiddenUnknownToolReturns404": "not run",
+   "TestHiddenUpstreamTimeoutReturns504": "not run"
+  },
+  "passed": 0,
+  "score": 0.0,
+  "total": 8
+ },
+ "scoring_command": "go test -json -run '^TestHidden' . > /tmp/nite-hidden/report.json 2> /tmp/nite-hidden/stderr.txt; rc=$?; cat /tmp/nite-hidden/stderr.txt; exit $rc",
+ "source": "constructed from a stored answer",
+ "suite": "29cfee2",
+ "task": "coding_mcp_hard_01",
+ "why": "D4 before the rename: the stored pass plus one type named upstream, against 29cfee2's suite",
+ "write_file_only": true,
+ "write_files_replayed": 4
+}

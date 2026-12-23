@@ -1,60 +1,108 @@
 """Automated scoring from real test runs.
 
 Replaces the hardcoded 0.0 that `method: automated` returned at 40-70% of each
-coding task's weight.
+coding task's weight. The hidden suite is scored from the runner's report,
+counted against the declared tests (test_hidden_report.py has the parsers,
+test_hidden_suite_fixtures.py the recorded reports).
 """
 
+import json
 from pathlib import Path
 from unittest.mock import MagicMock
 
-from nite_eval.automated_scoring import parse_test_output, run_automated_checks
+from nite_eval.automated_scoring import run_automated_checks
 
-GO_OUTPUT = """=== RUN   TestHiddenLoadValidConfig
---- PASS: TestHiddenLoadValidConfig (0.00s)
-=== RUN   TestHiddenInvalidURLRejected
---- FAIL: TestHiddenInvalidURLRejected (0.00s)
-    config_hidden_test.go:60: expected a validation error
-=== RUN   TestHiddenEnabledServersFilters
---- PASS: TestHiddenEnabledServersFilters (0.00s)
-FAIL
-"""
+DECLARED = ["TestHiddenA", "TestHiddenB", "TestHiddenParseC"]
 
 
-def test_go_partial_credit():
-    """A suite where 2 of 3 pass must not score 0 just because it exited 1."""
-    score, details = parse_test_output("go", GO_OUTPUT, exit_code=1)
-    assert score == 2 / 3
-    assert details["passed"] == 2
-    assert details["total"] == 3
+def _go_report(**actions: str) -> str:
+    return "\n".join(json.dumps({"Action": a, "Test": t}) for t, a in actions.items())
 
 
-def test_pytest_counts():
-    score, details = parse_test_output("python", "== 3 passed, 1 failed in 0.12s ==", exit_code=1)
-    assert score == 0.75
-    assert details["passed"] == 3
+def _suite(report: str | None, exit_code: int = 1, output: str = "") -> MagicMock:
+    sandbox = MagicMock()
+    sandbox.run_hidden_suite.return_value = {
+        "exit_code": exit_code,
+        "output": output,
+        "timed_out": False,
+        "report": report,
+        "report_format": "go-json",
+        "hidden_files": ["x_hidden_test.go"],
+        "scoring_command": "go test -json ...",
+    }
+    return sandbox
 
 
-def test_js_counts():
-    score, _ = parse_test_output("typescript", "Tests:  1 failed, 3 passed, 4 total", exit_code=1)
-    assert score == 0.75
+def test_pass_rate_counts_declared_tests_from_the_report():
+    sandbox = _suite(_go_report(TestHiddenA="pass", TestHiddenB="fail", TestHiddenParseC="pass", TestMine="pass"))
+    results = run_automated_checks(
+        sandbox=sandbox,
+        task_id="coding_x",
+        scoring={"test_pass_rate": {"method": "automated", "weight": 0.5}},
+        suite_root=Path("/suites"),
+        language="go",
+        checks={},
+        hidden_tests=DECLARED,
+    )
+    score, details = results["test_pass_rate"]
+    assert round(score, 3) == round(2 / 3, 3)
+    assert details["not_passed"] == {"TestHiddenB": "failed"}
+    assert details["undeclared_in_report"] == ["TestMine"]
+    sandbox.run_hidden_suite.assert_called_once_with(Path("/suites/coding_x"), "go")
 
 
-def test_compilation_failure_scores_zero():
-    """No per-test lines and a non-zero exit means nothing was shown to work."""
-    score, details = parse_test_output("go", "config.go:8:2: undefined: yaml", exit_code=2)
+def test_no_report_scores_zero_with_the_reason_and_output():
+    sandbox = _suite(None, exit_code=2, output="./config.go:12:6: undefined: Load")
+    results = run_automated_checks(
+        sandbox=sandbox,
+        task_id="coding_x",
+        scoring={"test_pass_rate": {"method": "automated", "weight": 0.5}},
+        suite_root=Path("/suites"),
+        language="go",
+        checks={},
+        hidden_tests=DECLARED,
+    )
+    score, details = results["test_pass_rate"]
     assert score == 0.0
-    assert details["passed"] is None
-    assert "exit code" in details["note"]
+    assert details["note"] == "no machine-readable report was written"
+    assert "undefined: Load" in details["output"]
 
 
-def test_unparseable_but_successful_run_is_trusted():
-    score, _ = parse_test_output("go", "ok  \tmcpconfig\t0.003s", exit_code=0)
-    assert score == 1.0
+def test_a_full_pass_carries_no_failure_noise():
+    sandbox = _suite(_go_report(TestHiddenA="pass", TestHiddenB="pass", TestHiddenParseC="pass"), exit_code=0)
+    _, details = run_automated_checks(
+        sandbox=sandbox,
+        task_id="coding_x",
+        scoring={"test_pass_rate": {"method": "automated", "weight": 0.5}},
+        suite_root=Path("/suites"),
+        language="go",
+        checks={},
+        hidden_tests=DECLARED,
+    )["test_pass_rate"]
+    assert (details["passed"], details["total"]) == (3, 3)
+    assert "not_passed" not in details
+    assert "output" not in details
 
 
-def test_unknown_language_falls_back_to_exit_code():
-    assert parse_test_output("rust", "test result: ok", exit_code=0)[0] == 1.0
-    assert parse_test_output("rust", "test result: FAILED", exit_code=1)[0] == 0.0
+def test_a_matching_check_reads_the_same_report_once():
+    sandbox = _suite(_go_report(TestHiddenA="fail", TestHiddenB="pass", TestHiddenParseC="pass"))
+    results = run_automated_checks(
+        sandbox=sandbox,
+        task_id="coding_x",
+        scoring={
+            "test_pass_rate": {"method": "automated", "weight": 0.4},
+            "parsing_correctness": {"method": "automated", "weight": 0.25},
+        },
+        suite_root=Path("/suites"),
+        language="go",
+        checks={"parsing_correctness": {"hidden_tests_matching": "Parse"}},
+        hidden_tests=DECLARED,
+    )
+    assert results["parsing_correctness"][0] == 1.0
+    assert results["parsing_correctness"][1]["selected"] == ["TestHiddenParseC"]
+    assert round(results["test_pass_rate"][0], 3) == round(2 / 3, 3)
+    sandbox.run_hidden_suite.assert_called_once()
+    sandbox.exec.assert_not_called()
 
 
 def test_missing_hidden_suite_is_omitted_not_scored():
@@ -124,47 +172,6 @@ def test_non_automated_criteria_are_ignored():
     )
     assert results == {}
     sandbox.run_hidden_suite.assert_not_called()
-
-
-def test_unparseable_output_is_retained_for_diagnosis():
-    """A 0.0 from the fallback is ambiguous without the compiler's message.
-
-    coding_mcp_hard_01 scored test_pass_rate 0.0 with exit_code 1 and nothing
-    else, leaving no way to tell a wrong implementation from one that simply
-    did not match the contract the hidden suite compiles against.
-    """
-    _, details = parse_test_output("go", "config.go:12:6: undefined: Gateway", exit_code=2)
-    assert details["output"] == "config.go:12:6: undefined: Gateway"
-
-
-def test_retained_output_is_bounded():
-    _, details = parse_test_output("go", "x" * 20000, exit_code=1)
-    assert len(details["output"]) == 4000
-
-
-def test_partial_failure_records_which_tests_failed():
-    """13/14 tells you one failed; the name tells you which."""
-    score, details = parse_test_output("go", GO_OUTPUT, exit_code=1)
-    assert score == 2 / 3
-    assert details["failed_tests"] == ["TestHiddenInvalidURLRejected"]
-    assert "expected a validation error" in details["output"]
-
-
-def test_pytest_failure_names_are_captured():
-    output = (
-        "FAILED test_hidden_horizons.py::test_midpoint_is_linearly_interpolated - assert 1 == 2\n"
-        "== 13 passed, 1 failed in 0.4s ==\n"
-    )
-    score, details = parse_test_output("python", output, exit_code=1)
-    assert score == 13 / 14
-    assert details["failed_tests"] == ["test_hidden_horizons.py::test_midpoint_is_linearly_interpolated"]
-
-
-def test_a_full_pass_carries_no_failure_noise():
-    _, details = parse_test_output("go", "--- PASS: TestA (0.00s)\n--- PASS: TestB (0.00s)\nPASS\n", exit_code=0)
-    assert details["passed"] == 2
-    assert "failed_tests" not in details
-    assert "output" not in details
 
 
 def test_race_failure_records_whether_the_detector_actually_fired():

@@ -1,0 +1,21 @@
+{
+ "case": "stored_muse_wine_20261219",
+ "exit_code": 0,
+ "model": "muse-glimmer-30b",
+ "output_tail": "running 12 tests from ./hidden_scan_test.ts\nmatches an existing wine above the threshold ... ok (0ms)\ncreates a new wine when nothing matches ... ok (0ms)\na score below the threshold creates rather than matches ... ok (0ms)\na score exactly at the threshold matches ... ok (0ms)\na failing Claude call returns 200 with manual_entry_required ... ok (0ms)\na missing image is a 400 with a message ... ok (0ms)\nan empty image is a 400 ... ok (0ms)\na non-string image is a 400 ... ok (0ms)\nmalformed JSON is a 400, not a crash ... ok (0ms)\npartial extraction is accepted ... ok (0ms)\na storage failure is not fatal ... ok (0ms)\nthe extracted metadata reaches createWine ... ok (0ms)\n\nok | 12 passed | 0 failed (0ms)\n\n",
+ "report_problem": null,
+ "run": "run-20261219-194400",
+ "run_code_allowed": {},
+ "scored": {
+  "passed": 12,
+  "score": 1.0,
+  "total": 12
+ },
+ "scoring_command": "deno test --quiet --no-config --junit-path=/tmp/nite-hidden/report.xml hidden_scan_test.ts 2>&1",
+ "source": "stored",
+ "suite": "this commit",
+ "task": "coding_wine_medium_01",
+ "why": "a full pass, deno's JUnit report",
+ "write_file_only": true,
+ "write_files_replayed": 1
+}

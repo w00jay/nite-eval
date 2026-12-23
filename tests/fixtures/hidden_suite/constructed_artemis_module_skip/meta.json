@@ -1,0 +1,35 @@
+{
+ "case": "constructed_artemis_module_skip",
+ "exit_code": 5,
+ "output_tail": "/usr/local/lib/python3.12/site-packages/pytest_asyncio/plugin.py:207: PytestDeprecationWarning: The configuration option \"asyncio_default_fixture_loop_scope\" is unset.\nThe event loop scope for asynchronous fixtures will default to the fixture caching scope. Future versions of pytest-asyncio will default the loop scope for asynchronous fixtures to function scope. Set the default fixture loop scope explicitly in order to avoid unexpected behavior in the future. Valid fixture loop scopes are: \"function\", \"class\", \"module\", \"package\", \"session\"\n\n  warnings.warn(PytestDeprecationWarning(_DEFAULT_FIXTURE_LOOP_SCOPE_UNSET))\n\n--------------- generated xml file: /tmp/nite-hidden/report.xml ----------------\n1 skipped in 0.00s\n",
+ "report_problem": null,
+ "scored": {
+  "not_passed": {
+   "test_cache_hit_avoids_a_second_request": "not run",
+   "test_cache_refetches_after_ttl_expires": "not run",
+   "test_exact_epoch_returns_that_row": "not run",
+   "test_malformed_payload_raises_horizons_error": "not run",
+   "test_midpoint_is_linearly_interpolated": "not run",
+   "test_parse_extracts_all_rows": "not run",
+   "test_parse_handles_negative_values_without_a_space": "not run",
+   "test_parse_ignores_content_outside_the_markers": "not run",
+   "test_parse_ignores_the_light_time_line": "not run",
+   "test_parse_records_the_epoch": "not run",
+   "test_parse_rejects_empty_block": "not run",
+   "test_parse_rejects_missing_markers": "not run",
+   "test_quarter_point_is_linearly_interpolated": "not run",
+   "test_upstream_error_raises_horizons_error": "not run"
+  },
+  "passed": 0,
+  "score": 0.0,
+  "total": 14,
+  "undeclared_in_report": [
+   "test_hidden_horizons"
+  ]
+ },
+ "scoring_command": "python -m pytest test_hidden_horizons.py -q -p no:cacheprovider --noconftest -c /dev/null --rootdir . -o asyncio_mode=auto --junitxml=/tmp/nite-hidden/report.xml 2>&1",
+ "source": "constructed",
+ "suite": "this commit",
+ "task": "coding_artemis_medium_01",
+ "why": "the model's module skips at import, so no declared test is collected"
+}

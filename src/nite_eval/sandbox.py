@@ -22,11 +22,14 @@ import hashlib
 import json
 import logging
 import re
+import shlex
 import subprocess
 import uuid
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path, PurePosixPath
+
+from nite_eval.hidden_report import HIDDEN_DIR, runner_for
 
 logger = logging.getLogger(__name__)
 
@@ -73,7 +76,6 @@ class SandboxSpec:
     # includes the model's own tests — scoring on that lets a model that writes
     # many trivial passing tests dilute the hidden suite toward 1.0. Falls back
     # to test_cmd when a task has no separate scoring command.
-    hidden_test_cmd: str = ""
     # Shell globs for the model's own test files. They are moved aside before
     # the hidden suite runs: a helper the model happens to name the same as one
     # of ours collides at compile time and zeroes the whole package, which is a
@@ -106,7 +108,6 @@ class SandboxSpec:
             image=data["image"],
             workdir=data.get("workdir", "/workspace"),
             test_cmd=data.get("test_cmd", ""),
-            hidden_test_cmd=data.get("hidden_test_cmd", ""),
             isolate_globs=data.get("isolate_globs", ""),
             setup_cmd=data.get("setup_cmd", ""),
             memory=data.get("memory", DEFAULT_MEMORY),
@@ -706,16 +707,31 @@ class SandboxToolEnv:
 
         return {"error": f"tool '{tool_name}' is not available in the execution environment"}
 
-    def run_hidden_suite(self, suite_dir: Path) -> dict:
+    def read_raw(self, path: str) -> str | None:
+        """A file's text, neither normalised nor cut. For the harness only: the
+        model never sees what this returns, so nothing in it can steer a run."""
+        if not self.container_id:
+            raise SandboxError("sandbox is not running")
+        try:
+            result = _docker(["exec", self.container_id, "cat", path], timeout=self.spec.command_timeout)
+        except subprocess.TimeoutExpired:
+            return None
+        return result.stdout if result.returncode == 0 else None
+
+    def run_hidden_suite(self, suite_dir: Path, language: str) -> dict:
         """Copy our test files in and run them against the model's code.
 
         The model's own tests stay visible to it for iteration, but they do not
         decide the score — a model that writes trivial tests would otherwise
         grade itself. Files are copied after the conversation ends so the model
-        never sees them.
+        never sees them. The runner's command and its report path come from the
+        harness (hidden_report.RUNNERS), not from the task or the workspace.
         """
         if not suite_dir.exists():
             return {"error": f"hidden suite not found: {suite_dir}"}
+        runner = runner_for(language)
+        if runner is None:
+            return {"error": f"no hidden-suite runner for language {language!r}"}
 
         # Move the model's own tests out of the way first. coding_mcp_hard_01
         # declared a `upstream(...)` helper, as did our hidden suite; Go saw
@@ -740,12 +756,22 @@ class SandboxToolEnv:
                 return {"error": f"could not install {rel}: {result['error']}"}
             copied.append(rel)
 
-        # Scored with hidden_test_cmd, which is scoped to our files. The model
-        # keeps seeing its own tests through its own run_tests calls.
-        outcome = self.run_tests(command=self.spec.hidden_test_cmd or self.spec.test_cmd)
-        outcome["hidden_files"] = copied
-        outcome["scoring_command"] = self.spec.hidden_test_cmd or self.spec.test_cmd
-        return outcome
+        # /tmp is writable by the model, so the report directory is made fresh.
+        reset = self.exec(f"rm -rf {HIDDEN_DIR} && mkdir -p {HIDDEN_DIR}")
+        if reset.exit_code != 0:
+            return {"error": f"could not reset {HIDDEN_DIR}: {reset.stderr.strip()[:200]}"}
+
+        command = runner.command.format(files=" ".join(shlex.quote(f) for f in copied), dir=HIDDEN_DIR)
+        result = self.exec(command)
+        return {
+            "exit_code": result.exit_code,
+            "output": result.stdout or result.stderr,
+            "timed_out": result.timed_out,
+            "report": self.read_raw(f"{HIDDEN_DIR}/{runner.report}"),
+            "report_format": runner.fmt,
+            "hidden_files": copied,
+            "scoring_command": command,
+        }
 
     def get_call_log(self) -> list[dict]:
         return self.call_log
