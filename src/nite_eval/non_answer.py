@@ -1,8 +1,7 @@
 """Classify a conversation that ended without an answer (cut-over 1, A.8).
 
-A non-answer used to be stored as completed and scored, usually to 0.0, and
-cost judge calls on the way. It is now a failure with a kind, recorded in
-`task_results.error` as `non_answer:<kind>`:
+A non-answer is a failure with a kind, recorded in `task_results.error` as
+`non_answer:<kind>`, and is not judged (scoring epoch 7):
 
 - `empty`: the final text is empty.
 - `tool_call_fragment`: the final text still holds a tool-call opening tag, so

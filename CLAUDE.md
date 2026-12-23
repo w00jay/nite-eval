@@ -1,10 +1,10 @@
 # CLAUDE.md — nite-eval
 
-Project-local context for Claude Code. Gitignored.
+Project-local context for Claude Code.
 
 ## What this project does
 
-Autonomous overnight LLM evaluation pipeline for local GGUF models served via llama.cpp + llama-swap. Multi-turn agentic tasks, dimension-routed judges (RewardAnything + Flow-Judge), SQLite persistence, markdown reports.
+Autonomous overnight LLM evaluation pipeline for local GGUF models served via llama.cpp + llama-swap. Multi-turn agentic tasks, one local judge (RewardAnything) for every rubric criterion, SQLite persistence, markdown reports.
 
 Read the README first — it covers usage, hardware, models, and the dimension/judge layout.
 
@@ -25,8 +25,8 @@ Read the README first — it covers usage, hardware, models, and the dimension/j
 
 | Script | Purpose |
 |---|---|
-| `scripts/run_nightly.sh` | Main runner. Starts target llama-swap + both judges, runs orchestrator, generates report, cleans up on exit. Honors `NITE_MODELS`, `NITE_DIMENSION`, `NITE_DIFFICULTY`, `NITE_CONFIG`. |
-| `python -m nite_eval.rescore` | Re-score a stored run under the current code into a new DB (`--only mechanical` needs no judge); `rescore compare A B RUN` diffs two scorings. Source opened read-only. See README "Re-scoring a stored run". |
+| `scripts/run_nightly.sh` | Main runner. Takes a lock on each card it uses, starts target llama-swap and the judge, runs orchestrator, generates report, cleans up on exit. Honors `NITE_MODELS`, `NITE_DIMENSION`, `NITE_DIFFICULTY`, `NITE_CONFIG`, `NITE_LOCK_WAIT`, `NITE_LOCK_DIR`. |
+| `python -m nite_eval.rescore` | Re-score a stored run under the current code into a new DB (`--only mechanical` needs no judge); `rescore compare A B RUN` diffs two scorings. Source opened read-only. A run recorded before scoring epoch 7 needs `--tasks-dir tasks`: its own tasks fail to load (`agentic_mcp_hard_01`'s `tool_args_match` has no `args_must_contain` there). It does not apply the non-answer rule, so it does not predict which cells a live run fails. See README "Re-scoring a stored run". |
 | `scripts/smoke_test.py` | Quick end-to-end pipeline check on a single inline task. Use to verify the loop works after changing scoring/runner code. |
 | `scripts/validate_judge_pipeline.py` | Sends synthetic responses (good/bad/refusal) through the judge to sanity-check rubric routing. |
 | `scripts/run_calibration.py` + `score_calibration.py` + `generate_calibration_set.py` | Judge calibration against human scores. |
@@ -36,8 +36,8 @@ Read the README first — it covers usage, hardware, models, and the dimension/j
 ## GPU placement — check this every time
 
 **Target model and judges must be on separate GPUs.** This is not a performance
-preference; a shared GPU silently corrupts a run. The judges hold ~11GB, the
-target needs 18-21GB, and when they contend the target's layers spill to host
+preference; a shared GPU silently corrupts a run. The judge holds 6,724 MiB
+(RewardAnything at `--ctx-size 4096`, by the driver), the target needs 18-21GB, and when they contend the target's layers spill to host
 memory. The eval still completes and still writes scores — only the latency
 numbers are quietly garbage, and a large model may fail to load outright.
 
@@ -45,14 +45,14 @@ Assignment on this host:
 
 | GPU | Device | Role | UUID prefix |
 |---|---|---|---|
-| 0 | RTX 3060 12GB | both judges (reward-anything + flow-judge) | `GPU-144ccc5f` |
+| 0 | RTX 3060 12GB | the judge (reward-anything) | `GPU-144ccc5f` |
 | 1 | RTX 3090 24GB | model under evaluation | `GPU-d5346770` |
 | 2 | Tesla P40 24GB | intentionally unused | `GPU-219f27f6` |
 
 Where placement is actually decided (three places, all must agree):
 
 1. `.env` — `TARGET_GPU_UUID` / `JUDGE_GPU_UUID`. Consumed by `run_nightly.sh`
-   for the judge servers. **Source of truth.**
+   for the judge server. **Source of truth.**
 2. `config/llama_swap_config.yaml` — per-model `CUDA_VISIBLE_DEVICES=<uuid>`.
    Pins the target. Gitignored, so also update `*.example.yaml`.
 3. `config/eval_config.yaml` `hardware:` block — **documentation only**, no code
@@ -83,14 +83,23 @@ mis-sized budgets without anything noticing):**
   before it (P1 probe, 2026-12-14). The live config gained the flag on all 8
   entries on 2026-12-15; its previous version is
   `config/llama_swap_config.pre-epoch4.yaml`. Any new entry needs the flag.
-- The judges are seeded and start with `--no-cache-prompt` (scoring epoch 6,
-  2026-12-21): `judge.seed: 1` in `eval_config.yaml`, the flag in
+- The judge is seeded and starts with `--no-cache-prompt` (scoring epoch 6)
+  and `--reasoning off --reasoning-budget 0` (epoch 7): `judge.seed: 1` and
+  `judge.chat_template_kwargs` in `eval_config.yaml`, the flags in
   `run_nightly.sh`'s `start_judge`. **Nothing checks a judge's flags at run
   time.** `start_judge` reuses any judge already healthy on its port, whatever it
   was started with, so stop a hand-started judge before a nightly. Read
   `/proc/<pid>/cmdline`, not `/props`, to check one.
 - Bypass with `--skip-gpu-check` only when you know why you are bypassing it —
   it skips the file check and the cache check too, since all hang off the same flag.
+- **`run_nightly.sh` takes a lock on each card before it starts anything**
+  (`scripts/lib/card_lock.sh`): `~/.local/state/nite-eval/locks/GPU-<first 8>.lock`
+  for `TARGET_GPU_UUID` and for the judge's card (`REWARD_GPU_UUID` if set, else
+  `JUDGE_GPU_UUID`), the same files day jobs on those cards hold with `flock`.
+  It waits up to `NITE_LOCK_WAIT` seconds (7200), then exits 1 with "card lock
+  held" naming the card. The lock is inherited by llama-swap and the judge, so a
+  card is free only once they have stopped. The systemd unit allows 11 h
+  (`TimeoutStartSec`, in the ops repo), so a full 2 h wait leaves 9 h for the run.
 
 **When changing anything GPU-related, verify with the driver, not the config:**
 
@@ -116,10 +125,14 @@ run-20260901-043322. qwen3.6-35b-a3b is not measured. gemma looks like the risk 
 attention for it, and doubling context cost it only 500 MiB. Re-measure before
 going past 64k; do not extrapolate.
 
-**Current known risk:** the two judges occupy ~11.4GB of the 3060's 12GB,
-leaving under 1GB headroom. `gpu_check` warns on this. A larger judge model, or
-raising judge `--ctx-size` above 4096, will not fit — move a judge to the P40
-(index 2) rather than co-locating it with the target.
+**The judge's context is a choice, not a memory limit.** RewardAnything alone
+at `--ctx-size 4096` takes 6,724 MiB of the 3060, and at 16384 it measured
+8,464 MiB (pass 3, 2026-12-22, by the driver), so a longer context fits. It
+stays at 4096 because 16384 with start-up checks and a 30,240-character code
+cap, measured as pass 3, did not meet one of its seven preregistered checks:
+K4b, the correlation of score with code size, was +0.421 against the base's
+-0.227. What 4096 costs is in the judge-budget note below. A larger judge
+model is a new measurement, not an edit; do not co-locate one with the target.
 
 ## Workflow notes
 
@@ -159,22 +172,47 @@ raising judge `--ctx-size` above 4096, will not fit — move a judge to the P40
   sits in `Ss` waiting while the orchestrator carries on running tasks — and
   anything that then kills llama-swap writes garbage failures into the live
   run. Kill the python process; `run_nightly.sh`'s `trap cleanup EXIT INT TERM`
-  fires once it returns and tears down llama-swap and both judges:
+  fires once it returns and tears down llama-swap and the judge:
   `pkill -f 'nite_eval\.orchestrator'`. Verify the GPU is clear with
   `nvidia-smi --query-compute-apps=pid,gpu_uuid,used_memory --format=csv`
   before starting anything else.
 - **Resume after Ctrl-C:** `uv run python -m nite_eval.orchestrator --resume run-YYYYMMDD-HHMMSS`. The DB checkpoints per task.
 - **One local judge since cut-over 1, change 7.** RewardAnything judges every
   rubric criterion; Flow-Judge, which had `reasoning_quality` and
-  `practical_output` (one task, `agentic_wine_medium_01`), is retired so a single
-  judge can take the 3060's memory. The old line here said kappa drops without
+  `practical_output` (one task, `agentic_wine_medium_01`), is retired (scoring
+  epoch 7). That also leaves the 3060 room for a longer judge context, which was
+  measured and held out (see "The judge's context" above). The old line here said kappa drops without
   dimension routing. What stands behind it is the 2026-04-05 calibration
   (61f3122, `judges/calibration/`): six agentic scores, human 4, 5, 5, 5, 5, 5,
   Flow-Judge 3, 3, 5, 5, 5, 5, RewardAnything 3 every time, under a prompt that
   forced 1, 3 or 5. That is thin either way and has not been rerun.
-- **Current baseline: `run-20260901-043322`** — 7 models x 15 tasks, the first
-  sweep where every number means what it says. Quote from this, not from
-  anything earlier.
+- **Compare only runs of one scoring epoch; the current epoch is 7**, and the
+  report header names a run's epoch. No epoch-7 nightly exists yet.
+  `run-20260901-043322` (7 models x 15 tasks) was the first sweep where every
+  number meant what it said; it predates every epoch, so it is history, not a
+  baseline for epoch-7 numbers.
+- **What epoch 7 changed outside the judge.**
+  - A conversation that ends without an answer fails as `non_answer:<kind>`
+    in `task_results.error` and is not judged: `empty`, `tool_call_fragment`
+    (the final text still holds `<tool_call>` or `<function=`), or `no_work` (a
+    sandbox task with zero tool calls). The report lists every failure with its
+    kind under "Failed Tasks".
+  - Hidden suites score from the test runner's own report (pytest and deno JUnit
+    XML, `go test -json`; `hidden_report.RUNNERS`), not from its console output
+    or exit code. Each test named in the task's `environment.hidden_tests`
+    counts as passed only if the report says it passed. `hidden_test_cmd` no
+    longer exists.
+  - `agentic_mcp_hard_01` is `in_composite: false`: shown in the report, left
+    out of the agentic mean (4 tasks) and the composite (16 of 17).
+  - A task fails to load on an unknown scoring method, or on a
+    `tool_args_match` with no `args_must_contain`.
+  - **Open, not fixed:** the model's code runs inside pytest and deno, so code
+    written to forge the report is not defended against (`hidden_report.py`
+    says so). Why qwen4-35b-a3b-iq3s's stored pytest output on
+    `coding_artemis_medium_01` has no count line on any night 12-13 to 12-19 is
+    unknown. `coding_mcp_easy_01`'s suite has an unprefixed helper,
+    `writeTemp`, that a model's own helper of that name would collide with.
+    `rescore` does not apply the non-answer rule.
 - **Scores changed meaning again on 2026-08-31/09-01. A second boundary.** A
   failed task now scores 0 in its dimension instead of being dropped from the
   average, which had let failing a task raise the average of what remained;
@@ -291,11 +329,22 @@ raising judge `--ctx-size` above 4096, will not fit — move a judge to the P40
   judge fills a missing section from the task spec. With the absence stated
   explicitly all three go to 1.00, and qwen3.8's real code still scores
   4.00/4.00/3.67. Applies to any prompt block you are tempted to omit when empty.
-- **The judge prompt has a hard 9600-char budget and the judges cannot be given
-  more context.** Both share the 3060 with under 1GB headroom, so `--ctx-size
-  4096` is fixed. The per-block caps were independent at 6000 chars each and
-  could assemble past the window; `coding_mcp_hard_01` wrote 67181 chars in one
-  run. `judge._fit_budget` trims the prose summary first and the artifacts last.
+- **The judge prompt has a 9600-char budget, from the judge's `--ctx-size
+  4096`** (`judge.MAX_PROMPT_CHARS`), and each block is capped at 6000 chars.
+  `coding_mcp_hard_01` wrote 67181 chars in one run. `judge._fit_budget` trims
+  the prose summary first and the artifacts last. **At 4096 the judge sees cut
+  answers**, measured by replaying the prompt assembly over the 2026-12-19
+  night's 372 rubric rows (a block counts as cut if it lost over 100 chars):
+  written code is cut on 37 of 48 coding rows and shown whole on 4, with a
+  median of 0.32 of it reaching the judge; the response is cut on 83 of 156
+  planning, 42 of 64 research and 6 of 104 agentic rows. The judge says so: 59
+  of the 372 rows mention truncation in pass 1, the nearest measurement of this
+  judge. And `_fit_budget` appends a 42-char "[... truncated to fit judge
+  context ...]" marker it does not count, so once a block is trimmed the next
+  non-empty one goes over by 42 chars and is trimmed too; at 4096 that cuts up
+  to 100 chars off the task description's tail on 44 coding, 66 planning, 33
+  research and 3 agentic rows. Fixing it moves judged rows, so it waits for an
+  epoch of its own.
 - **Research/planning/agentic judges read every turn, not just the last
   (2026-12-12, scoring epoch 3).** `judge_text.build_judge_text` adds earlier
   prose of `SUBSTANTIVE_PROSE_CHARS` (300) or more that was written alongside a

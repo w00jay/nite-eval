@@ -14,10 +14,11 @@ import httpx
 
 logger = logging.getLogger(__name__)
 
-# The judges run at --ctx-size 4096 and cannot be raised: both share the 3060,
-# which has under 1GB of headroom (CLAUDE.md, "Current known risk"). Reserving
-# max_tokens for the verdict leaves roughly 3000 tokens for the prompt. Code is
-# denser than prose, so budget at a conservative 3.2 characters per token.
+# The judge runs at --ctx-size 4096 (run_nightly.sh). That is a choice, not a
+# memory limit: 16384 fits the 3060 and was measured and held out (CLAUDE.md,
+# "The judge's context"). At a conservative 3.2 characters per token, since code
+# is denser than prose, 9600 characters is about 3000 tokens of prompt, leaving
+# the rest of the window for the reply (judge.max_tokens) and the template.
 MAX_PROMPT_CHARS = 9600
 # The fixed scaffolding — scale, the absent-work anchor, section headers and the
 # JSON instruction — measured at about 1600 characters. The rubric is added on
@@ -299,10 +300,11 @@ class JudgeClient:
         """Trim the variable blocks so the assembled prompt fits the judge context.
 
         The per-block caps above are independent, so three full blocks assemble
-        to roughly 18000 characters — past the judge's 4096-token window, which
-        cannot be raised because both judges share the 3060 and it has under 1GB
-        of headroom left. `coding_mcp_hard_01` wrote 67181 characters of file
-        content in one run, so this is reachable, not theoretical.
+        to roughly 18000 characters — past the judge's 4096-token window.
+        `coding_mcp_hard_01` wrote 67181 characters of file content in one run,
+        so this is reachable, not theoretical. The marker appended to a trimmed
+        block is not counted against the budget, so the next non-empty block is
+        trimmed by its length too.
 
         Trim order is deliberate: the closing prose goes first. It is the
         model's description of its own work, and scoring that description
@@ -768,7 +770,7 @@ class ApiJudgeClient(JudgeClient):
 def build_judge(judge_cfg: dict, tracker=None) -> RoutedJudgeClient:
     """Construct the judge stack from the `judge:` config block.
 
-    Local RewardAnything/Flow-Judge remain the default. An optional `frontier`
+    The local RewardAnything judge is the default. An optional `frontier`
     block routes named dimensions (or all of them, via `dimensions: ["*"]`) to
     an API model instead — the prerequisite for Arena-Hard-Auto-style scoring.
     """

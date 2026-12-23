@@ -33,7 +33,7 @@ does not carry 0.20 and the redesign needs a different lever.
 CellarTracker already ships drinking-window push alerts ("Window Watch", 27% of
 active cellars), so an analysis that names them as the gap is wrong.
 
-Requires the judges running:
+Requires the judge running:
     uv run python scripts/validate_constraint_rubric.py
     uv run python scripts/validate_constraint_rubric.py --gate contradiction
     uv run python scripts/validate_constraint_rubric.py --samples 5 --margin 1.5
@@ -232,15 +232,15 @@ def main() -> int:
     gate = GATES[args.gate]
     dimension, task_id = gate["dimension"], gate["task_id"]
 
-    # Build the client exactly the way the orchestrator does. The judges run as
-    # two separate llama-servers on different ports — reward-anything on 9091,
-    # flow-judge on 9092 — so a single hardcoded port points both at one model.
+    # Judge URLs and model names from the same `judge:` block the orchestrator
+    # reads. RewardAnything on 9091 judges every rubric criterion; the
+    # flow_judge_* keys are passed through and route nothing.
     judge_cfg = (yaml.safe_load(Path(args.config).read_text()) or {}).get("judge", {})
     reward_url = judge_cfg.get("reward_anything_url") or judge_cfg.get("base_url", "")
     health_url = reward_url.removesuffix("/v1")
     if not check_health(health_url):
         print(f"No judge server at {health_url} ({dimension} routes to reward-anything).", file=sys.stderr)
-        print("Start the judges, then re-run.", file=sys.stderr)
+        print("Start the judge, then re-run.", file=sys.stderr)
         return 2
 
     tasks = [t for t in load_tasks() if t.id == task_id]

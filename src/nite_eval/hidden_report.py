@@ -1,15 +1,13 @@
-"""Hidden-suite results from the runner's machine-readable report (cut-over 1, A.8).
+"""Hidden-suite results from the runner's machine-readable report (scoring epoch 7).
 
-The score used to come from the terminal output: a count line parsed by regex,
-and with nothing parsed the exit code decided. Both failed in ways a run could
-not see. The sandbox keeps the first 8,000 characters of a command's output, so
-a long pytest failure lost its count line and scored 0 from the exit code
-(qwopus3.8 on coding_artemis_medium_01, 48,033 characters cut, run-20261207-060119).
-And a run that skipped every test exits 0, so a model-written conftest.py that
-skips them all scored 1.0.
+Neither the terminal output nor the exit code is read. The sandbox keeps only
+the first 8,000 characters of a command's output, so a long pytest failure can
+lose its count line (qwopus3.8 on coding_artemis_medium_01 lost 48,033
+characters, run-20261207-060119). And a run that skips every test exits 0, so a
+model-written conftest.py that skips them all would pass.
 
-Now the harness supplies the runner's configuration and a report path the
-model never saw: pytest's JUnit XML, `go test -json`, deno's JUnit XML. Each
+The harness supplies the runner's configuration and a report path the model
+never saw: pytest's JUnit XML, `go test -json`, deno's JUnit XML. Each
 test the task declares (`environment.hidden_tests`) counts as passed only if
 the report says it passed; skipped, failed, errored or absent from the report
 all count as not passed. pytest runs with `--noconftest` and `-c /dev/null`, and

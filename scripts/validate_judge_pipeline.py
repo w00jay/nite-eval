@@ -3,12 +3,13 @@
 
 Loads tasks, uses synthetic model responses, and runs judge-rubric dimensions
 through RoutedJudgeClient to verify:
-  1. Routing works (Flow-Judge gets agentic dims, RewardAnything gets the rest)
+  1. Routing works (RewardAnything gets every rubric dimension while
+     judge.FLOW_JUDGE_DIMENSIONS is empty, as it is since Flow-Judge was retired)
   2. Score parsing succeeds
   3. Scores are in valid range (1, 3, or 5)
   4. The full task→judge→score pipeline connects
 
-Requires judge llama-swap running on :9091 with both models configured.
+Requires judge llama-swap running on :9091.
 
 Usage:
     # Start judge llama-swap first:
@@ -389,7 +390,7 @@ def print_summary(results: list[dict]) -> None:
 
     # Overall verdict
     parse_rate = ok / total if total else 0
-    if parse_rate >= 0.9 and flow_count > 0 and reward_count > 0:
+    if parse_rate >= 0.9 and reward_count > 0 and (flow_count > 0 or not FLOW_JUDGE_DIMENSIONS):
         console.print("\n  [bold green]✓ PASS[/bold green] — routing works, parsing reliable")
     elif parse_rate >= 0.7:
         console.print("\n  [bold yellow]⚠ PARTIAL[/bold yellow] — some parse failures, investigate")

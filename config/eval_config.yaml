@@ -18,7 +18,7 @@ judge:
   # failed judgment of kind `truncated` (judge.py), never a score.
   max_tokens: 256
   # Cut-over 1, change 1: sent with every local judge request, alongside
-  # run_nightly.sh starting the judges with --reasoning off --reasoning-budget 0.
+  # run_nightly.sh starting the judge with --reasoning off --reasoning-budget 0.
   # RewardAnything's qwen3 template reads enable_thinking; a template without it
   # ignores the key.
   chat_template_kwargs:
@@ -29,7 +29,7 @@ judge:
   seed: 1
 
   # Optional: route rubric dimensions to a frontier judge instead of the local
-  # 8B pair. `dimensions: ["*"]` routes all of them. This is what the deferred
+  # RewardAnything judge. `dimensions: ["*"]` routes all of them. This is what the deferred
   # Arena-Hard-Auto layer was waiting on, and it bills per scored dimension per
   # task per model, which multiplies fast — judge spend counts against the same
   # cost.max_usd cap as the models under test.
@@ -740,5 +740,5 @@ hardware:
   # in config/llama_swap_config.yaml. Override at runtime with
   # NITE_TARGET_GPU / NITE_JUDGE_GPU.
   target_gpu: 1  # RTX 3090 24GB — model under evaluation
-  judge_gpu: 0   # RTX 3060 12GB — both judge servers
+  judge_gpu: 0   # RTX 3060 12GB — the judge server (RewardAnything)
   # Tesla P40 (index 2) is intentionally unused during evals.

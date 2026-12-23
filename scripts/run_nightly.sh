@@ -29,7 +29,7 @@
 #   NITE_RESUME       Resume a run by ID, e.g. run-20260830-231628
 #   NITE_CONFIG       Config path (default: config/eval_config.yaml)
 #   NITE_TARGET_GPU   GPU ID for target llama-swap (default: 1)
-#   NITE_JUDGE_GPU    GPU ID for judge servers (default: 2)
+#   NITE_JUDGE_GPU    GPU ID for the judge server (default: 2)
 #   NITE_SANDBOX_REBUILD  0 = only warn about a sandbox image not built from
 #                     the current Dockerfile, instead of rebuilding it
 #   NITE_HEARTBEAT_URL  Healthchecks.io / Better Stack heartbeat URL (optional).
@@ -65,8 +65,8 @@ TARGET_GPU="${NITE_TARGET_GPU:-${TARGET_GPU:-1}}"
 JUDGE_GPU="${NITE_JUDGE_GPU:-${JUDGE_GPU:-2}}"
 CONFIG="${NITE_CONFIG:-config/eval_config.yaml}"
 LLAMA_SERVER="${LLAMA_SERVER_BIN:?LLAMA_SERVER_BIN not set — copy .env.example to .env}"
-# The judges get their own binary so rebuilding llama.cpp for a new target
-# model does not silently change the judges' numerics too. Unset = same binary
+# The judge gets its own binary so rebuilding llama.cpp for a new target
+# model does not silently change the judge's numerics too. Unset = same binary
 # as before this setting existed.
 JUDGE_LLAMA_SERVER="${JUDGE_LLAMA_SERVER_BIN:-$LLAMA_SERVER}"
 LLAMA_SWAP="${LLAMA_SWAP_BIN:?LLAMA_SWAP_BIN not set — copy .env.example to .env}"
@@ -251,7 +251,7 @@ else
     fi
 fi
 
-# --- Start judge servers if not running ---
+# --- Start the judge server if not running ---
 if [ "$JUDGE_LLAMA_SERVER" = "$LLAMA_SERVER" ]; then
     echo "Judges use the target's llama-server; set JUDGE_LLAMA_SERVER_BIN in .env to pin them to their own build."
 fi

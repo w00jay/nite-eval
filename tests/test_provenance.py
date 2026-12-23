@@ -152,3 +152,20 @@ def test_determinism_gate_refuses_mixed_epochs():
     errors, warnings = gate.mixed_provenance(conn, ["r1", "r3"])
     assert errors == []
     assert "runs come from 2 harness commits" in warnings
+
+
+def test_the_current_epoch_has_its_note():
+    # Every epoch is explained beside the constant, so a run's epoch can be read
+    # back to what changed. A bump without its note fails here.
+    source = (Path(__file__).resolve().parents[1] / "src" / "nite_eval" / "provenance.py").read_text()
+    notes = source[: source.index("\nSCORING_EPOCH = ")]
+    assert f"\n# {SCORING_EPOCH}: " in notes
+    assert f"\n# {SCORING_EPOCH + 1}: " not in notes
+
+
+def test_epoch_7_says_what_it_is_and_what_it_is_not():
+    source = (Path(__file__).resolve().parents[1] / "src" / "nite_eval" / "provenance.py").read_text()
+    note = source[source.index("\n# 7: ") : source.index("\nSCORING_EPOCH = ")]
+    for part in ("reasoning off", "256", "RewardAnything", "Flow-Judge", "non_answer", "hidden_tests", "in_composite"):
+        assert part in note, part
+    assert "4,096" in note and "16,384" in note and "K4b" in note
