@@ -36,6 +36,7 @@ from nite_eval.judge import FLOW_JUDGE_DIMENSIONS, RoutedJudgeClient, build_judg
 from nite_eval.judge_text import JUDGE_TEXT_DIMENSIONS, build_judge_text, turn_prose
 from nite_eval.mock_tools import MockToolEnv, summarise_unmatched
 from nite_eval.model_manager import check_health, warm_up_model
+from nite_eval.non_answer import NON_ANSWER_PREFIX, classify_non_answer
 from nite_eval.provenance import collect_provenance, provenance_drift
 from nite_eval.providers import build_backend, is_local, model_id_for, native_tools_for
 from nite_eval.report import save_report  # noqa: TC001
@@ -501,6 +502,14 @@ def run_task(
     if turn_records:
         db.save_turn_texts(run_id, model_name, task.id, turn_records)
 
+    # A non-answer is a failure with a kind, not a completion to score (cut-over
+    # 1): an empty answer, a final turn that is an unparsed tool call, or a
+    # sandbox task that never called a tool. It then costs no judge calls.
+    if not conv.error:
+        kind = classify_non_answer(conv.final_response, conv.total_tool_calls, sandbox is not None)
+        if kind:
+            conv.error = f"{NON_ANSWER_PREFIX}{kind}"
+
     if conv.error:
         if sandbox is not None:
             sandbox.stop()
@@ -550,6 +559,7 @@ def run_task(
                 suite_root=Path(eval_cfg.get("suite_root", "tasks/coding/suites")),
                 language=task.environment.get("language", ""),
                 checks=task.environment.get("checks", {}),
+                hidden_tests=task.environment.get("hidden_tests", []),
             )
         except SandboxError as e:
             logger.warning("Automated checks failed for %s: %s", task.id, e)
@@ -604,7 +614,13 @@ def run_task(
     return weighted
 
 
-def print_results(db: ResultsDB, run_id: str, models: list[str], weights: dict[str, float]) -> None:
+def print_results(
+    db: ResultsDB,
+    run_id: str,
+    models: list[str],
+    weights: dict[str, float],
+    composite_excluded: set[str] | None = None,
+) -> None:
     """Print a summary table of results."""
     console.print("\n[bold]═══ Evaluation Results ═══[/bold]\n")
 
@@ -619,7 +635,7 @@ def print_results(db: ResultsDB, run_id: str, models: list[str], weights: dict[s
     table.add_column("Tasks", justify="right")
 
     for model in models:
-        dim_avgs = db.get_dimension_averages(run_id, model)
+        dim_avgs = db.get_dimension_averages(run_id, model, exclude_tasks=composite_excluded or ())
         composite = compute_composite(dim_avgs, weights) if dim_avgs else 0.0
         summary = db.get_run_summary(run_id).get(model, {})
 
@@ -1013,7 +1029,8 @@ def main() -> None:
                     )
 
         db.finish_run(run_id, total_cost_usd=tracker.spent_usd)
-        print_results(db, run_id, models, weights)
+        shown_only = {t.id for t in tasks if not t.in_composite}
+        print_results(db, run_id, models, weights, shown_only)
         print_spend(tracker)
 
         # Generate Markdown report
@@ -1030,12 +1047,15 @@ def main() -> None:
             judge_samples=3 if eval_cfg.get("judge_averaging", True) else 1,
             health_thresholds=health_thresholds,
             canaries={t.id: t.canaries for t in tasks if t.canaries},
+            composite_excluded=shown_only,
         )
         console.print(f"\nReport saved to [bold]{report_path}[/bold]")
 
         # A run that finished is not the same as a run worth reading. Exit
         # non-zero so an unattended runner's heartbeat reports a failure.
-        health = assess_run_health(db, run_id, health_thresholds)
+        health = assess_run_health(
+            db, run_id, health_thresholds, judge_samples=3 if eval_cfg.get("judge_averaging", True) else 1
+        )
         if not health.healthy:
             console.print("\n[red bold]Run is UNHEALTHY:[/red bold]")
             for problem in health.problems:

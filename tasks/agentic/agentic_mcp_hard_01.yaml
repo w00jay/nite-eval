@@ -2,6 +2,10 @@ id: agentic_mcp_hard_01
 dimension: agentic
 difficulty: hard
 source_project: mcp-gateway
+# Run and shown, not in the composite (operator, 2026-12-13): the 401 is tied to
+# the first call_mcp_tool whatever came before, which the legacy mocks cannot
+# change without state (D1).
+in_composite: false
 description: 'Debug a failing MCP tool call chain: the initial tool call fails due to an auth error, requiring
   the agent to diagnose the issue, refresh credentials, retry, and then complete the original task. Tests
   error recovery, context maintenance across retries, and diagnostic reasoning.
@@ -178,6 +182,10 @@ expected_tool_sequence:
 - name: refresh_credentials
   args:
     server: notion
+    auth_type: oauth2
+  # D2 (cut-over 1): what correct_fix checks. Without it tool_args_match had no
+  # requirement and scored 1.0 for any calls.
+  args_must_contain:
     auth_type: oauth2
 - name: call_mcp_tool
   args:

@@ -1,0 +1,21 @@
+{
+ "case": "stored_qwen38_mcp_hard_20261213",
+ "exit_code": 0,
+ "model": "qwen3.8-27b",
+ "output_tail": "",
+ "report_problem": null,
+ "run": "run-20261213-060112",
+ "run_code_allowed": {},
+ "scored": {
+  "passed": 8,
+  "score": 1.0,
+  "total": 8
+ },
+ "scoring_command": "go test -json -run '^TestHidden' . > /tmp/nite-hidden/report.json 2> /tmp/nite-hidden/stderr.txt; rc=$?; cat /tmp/nite-hidden/stderr.txt; exit $rc",
+ "source": "stored",
+ "suite": "this commit",
+ "task": "coding_mcp_hard_01",
+ "why": "a full pass, against the renamed suite",
+ "write_file_only": true,
+ "write_files_replayed": 4
+}

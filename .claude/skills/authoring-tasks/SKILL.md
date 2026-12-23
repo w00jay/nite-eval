@@ -83,10 +83,11 @@ So: **if a criterion is about the artifact, weight it `automated`, not
 This is a known open defect (`TODO.md`); until it is fixed, a coding task whose
 judge weight exceeds ~30% will rank models by verbosity.
 
-**Judge routing is by criterion name.** `reasoning_quality` and
-`practical_output` go to Flow-Judge; everything else to RewardAnything
-(`judge.py:414`). Naming a criterion one of those two changes which model grades
-it — do not rename for style.
+**One local judge grades every rubric criterion.** RewardAnything scores every
+`judge_rubric` and `checklist` criterion since scoring epoch 7, when Flow-Judge
+was retired (`judge.FLOW_JUDGE_DIMENSIONS` is empty). Routing is still by
+criterion name for `judge.frontier`, which can send named criteria to an API
+model.
 
 **`contains_check` is the cheap way to test grounding.** It is deterministic,
 costs no judge call, and scores the fraction of required strings present in
@@ -98,8 +99,13 @@ looked up (`rank 8-16` and `Postgres 15` were cited without retrieval 13 and 7
 times), and **quote every criterion** — `score_contains_check` calls `.lower()`,
 so an unquoted `0.847` is a YAML float that raises AttributeError mid-run.
 
-**`automated` criteria need a hidden suite that compiles.** They score from the
-exit code of `environment.hidden_test_cmd`, so the task prompt must state the
+**`automated` criteria need a hidden suite that compiles.** `test_pass_rate`
+scores from the test runner's own report (`hidden_report.RUNNERS`): each test
+named in `environment.hidden_tests` counts as passed only if the report says it
+passed, and a test skipped, failed or missing counts as not passed. List every
+test the suite holds there; the loader refuses a coding task with an image and
+`test_pass_rate` but no list. The other checks (`go vet`, the race detector)
+score from their command's exit code and output. The task prompt must state the
 exact API contract — module, package, types, signatures. A criterion with no
 implementation is excluded from the weighted average and shows in
 `unscored_weight`; the target is 0%.
@@ -130,10 +136,12 @@ window is the practical ceiling.
 Coding tasks add an `environment:` block and get no `mock_responses` — their
 tools run against a real container.
 
-- `hidden_test_cmd` scores; `test_cmd` is what the model sees when it calls
-  `run_tests`. Keep them different, and `isolate_globs` moves the model's own
-  test files aside so its helpers cannot collide with the hidden suite at
-  compile time.
+- The harness runs the hidden suite with its own command and report path;
+  `test_cmd` is what the model sees when it calls `run_tests`. `isolate_globs`
+  moves the model's own test files aside so its helpers cannot collide with the
+  hidden suite at compile time. Prefix every hidden-suite helper (`hidden…`)
+  for the same reason: a model helper with the same name stops the suite
+  compiling.
 - **Container output is mostly reproducible now.** Fourteen volatile surfaces are
   normalised out (`sandbox._normalize_volatile`): `ls` and `find` dates, ASLR
   addresses, `go`/`deno`/pytest elapsed times, Go log clocks, the hostname,

@@ -127,7 +127,10 @@ def score_checklist_with_judge(
 
     met = judge.evaluate_checklist(criteria, task_description, response_text)
     if isinstance(met, JudgeError):
-        return 0.0, {"error": met.error, "raw": met.raw_response}
+        details: dict = {"error": met.error, "raw": met.raw_response}
+        if met.counts:
+            details["failed_judgments"] = met.counts
+        return 0.0, details
 
     return sum(met) / len(criteria), {
         "criteria": criteria,
@@ -167,7 +170,7 @@ def score_tool_args_match(
 
     Previously these criteria fell through to a `deterministic` branch that
     returned 1.0 whenever the conversation did not error — free marks for the
-    model having not crashed.
+    model having not crashed. An empty requirement list raises.
     """
     requirements: list[tuple[str, str, object]] = []
     for expected in expected_sequence:
@@ -177,7 +180,9 @@ def score_tool_args_match(
                 requirements.append((name, arg_name, item))
 
     if not requirements:
-        return 1.0
+        # Scored 1.0 until cut-over 1, for any calls at all; the loader refuses
+        # such a task now, so reaching this is a caller bypassing load_task.
+        raise ValueError("tool_args_match needs at least one args_must_contain requirement")
 
     matched = 0
     for tool_name, arg_name, required in requirements:
@@ -266,12 +271,15 @@ def score_with_judge(
 
     if isinstance(result, JudgeError):
         logger.error("Judge scoring failed for %s: %s", dimension, result.error)
+        details: dict = {"error": result.error, "raw": result.raw_response}
+        if result.counts:
+            details["failed_judgments"] = result.counts
         return ScoreResult(
             dimension=dimension,
             method="judge_rubric",
             score=0.0,
             weight=0.0,
-            details={"error": result.error, "raw": result.raw_response},
+            details=details,
         )
 
     assert isinstance(result, JudgeResult)
@@ -282,10 +290,13 @@ def score_with_judge(
         method="judge_rubric",
         score=normalized,
         weight=0.0,  # Set by caller from task config
+        # Change 6: a row with something to count records it. A clean row keeps its
+        # three keys exactly, so it compares equal to one stored before the change.
         details={
             "raw_score": result.score,
             "reasoning": result.reasoning,
             "confidence": result.confidence,
+            **({"failed_judgments": result.counts} if result.counts else {}),
         },
     )
 

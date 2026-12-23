@@ -1,0 +1,36 @@
+{"Time":"2026-12-23T04:46:32.967537238Z","Action":"start","Package":"mcpconfig"}
+{"Time":"2026-12-23T04:46:32.972341735Z","Action":"run","Package":"mcpconfig","Test":"TestHiddenLoadValidConfig"}
+{"Time":"2026-12-23T04:46:32.972444038Z","Action":"output","Package":"mcpconfig","Test":"TestHiddenLoadValidConfig","Output":"=== RUN   TestHiddenLoadValidConfig\n"}
+{"Time":"2026-12-23T04:46:32.972867114Z","Action":"output","Package":"mcpconfig","Test":"TestHiddenLoadValidConfig","Output":"--- PASS: TestHiddenLoadValidConfig (0.00s)\n"}
+{"Time":"2026-12-23T04:46:32.972885677Z","Action":"pass","Package":"mcpconfig","Test":"TestHiddenLoadValidConfig","Elapsed":0}
+{"Time":"2026-12-23T04:46:32.972902611Z","Action":"run","Package":"mcpconfig","Test":"TestHiddenInvalidURLRejected"}
+{"Time":"2026-12-23T04:46:32.972909834Z","Action":"output","Package":"mcpconfig","Test":"TestHiddenInvalidURLRejected","Output":"=== RUN   TestHiddenInvalidURLRejected\n"}
+{"Time":"2026-12-23T04:46:32.973185129Z","Action":"output","Package":"mcpconfig","Test":"TestHiddenInvalidURLRejected","Output":"--- PASS: TestHiddenInvalidURLRejected (0.00s)\n"}
+{"Time":"2026-12-23T04:46:32.973205359Z","Action":"pass","Package":"mcpconfig","Test":"TestHiddenInvalidURLRejected","Elapsed":0}
+{"Time":"2026-12-23T04:46:32.973219006Z","Action":"run","Package":"mcpconfig","Test":"TestHiddenUnknownAuthTypeRejected"}
+{"Time":"2026-12-23T04:46:32.973225651Z","Action":"output","Package":"mcpconfig","Test":"TestHiddenUnknownAuthTypeRejected","Output":"=== RUN   TestHiddenUnknownAuthTypeRejected\n"}
+{"Time":"2026-12-23T04:46:32.973499029Z","Action":"output","Package":"mcpconfig","Test":"TestHiddenUnknownAuthTypeRejected","Output":"--- PASS: TestHiddenUnknownAuthTypeRejected (0.00s)\n"}
+{"Time":"2026-12-23T04:46:32.973515409Z","Action":"pass","Package":"mcpconfig","Test":"TestHiddenUnknownAuthTypeRejected","Elapsed":0}
+{"Time":"2026-12-23T04:46:32.97352982Z","Action":"run","Package":"mcpconfig","Test":"TestHiddenEnabledServersFilters"}
+{"Time":"2026-12-23T04:46:32.973537034Z","Action":"output","Package":"mcpconfig","Test":"TestHiddenEnabledServersFilters","Output":"=== RUN   TestHiddenEnabledServersFilters\n"}
+{"Time":"2026-12-23T04:46:32.973830139Z","Action":"output","Package":"mcpconfig","Test":"TestHiddenEnabledServersFilters","Output":"--- PASS: TestHiddenEnabledServersFilters (0.00s)\n"}
+{"Time":"2026-12-23T04:46:32.973845807Z","Action":"pass","Package":"mcpconfig","Test":"TestHiddenEnabledServersFilters","Elapsed":0}
+{"Time":"2026-12-23T04:46:32.973857269Z","Action":"run","Package":"mcpconfig","Test":"TestHiddenMissingFileIsAnError"}
+{"Time":"2026-12-23T04:46:32.973863429Z","Action":"output","Package":"mcpconfig","Test":"TestHiddenMissingFileIsAnError","Output":"=== RUN   TestHiddenMissingFileIsAnError\n"}
+{"Time":"2026-12-23T04:46:32.97402234Z","Action":"output","Package":"mcpconfig","Test":"TestHiddenMissingFileIsAnError","Output":"--- PASS: TestHiddenMissingFileIsAnError (0.00s)\n"}
+{"Time":"2026-12-23T04:46:32.974038651Z","Action":"pass","Package":"mcpconfig","Test":"TestHiddenMissingFileIsAnError","Elapsed":0}
+{"Time":"2026-12-23T04:46:32.97405359Z","Action":"run","Package":"mcpconfig","Test":"TestHiddenMalformedYAMLIsAnError"}
+{"Time":"2026-12-23T04:46:32.974060506Z","Action":"output","Package":"mcpconfig","Test":"TestHiddenMalformedYAMLIsAnError","Output":"=== RUN   TestHiddenMalformedYAMLIsAnError\n"}
+{"Time":"2026-12-23T04:46:32.974330411Z","Action":"output","Package":"mcpconfig","Test":"TestHiddenMalformedYAMLIsAnError","Output":"--- PASS: TestHiddenMalformedYAMLIsAnError (0.00s)\n"}
+{"Time":"2026-12-23T04:46:32.97435866Z","Action":"pass","Package":"mcpconfig","Test":"TestHiddenMalformedYAMLIsAnError","Elapsed":0}
+{"Time":"2026-12-23T04:46:32.974372118Z","Action":"run","Package":"mcpconfig","Test":"TestHiddenUnknownTransportRejected"}
+{"Time":"2026-12-23T04:46:32.974379131Z","Action":"output","Package":"mcpconfig","Test":"TestHiddenUnknownTransportRejected","Output":"=== RUN   TestHiddenUnknownTransportRejected\n"}
+{"Time":"2026-12-23T04:46:32.974680453Z","Action":"output","Package":"mcpconfig","Test":"TestHiddenUnknownTransportRejected","Output":"--- PASS: TestHiddenUnknownTransportRejected (0.00s)\n"}
+{"Time":"2026-12-23T04:46:32.97470746Z","Action":"pass","Package":"mcpconfig","Test":"TestHiddenUnknownTransportRejected","Elapsed":0}
+{"Time":"2026-12-23T04:46:32.974720718Z","Action":"run","Package":"mcpconfig","Test":"TestHiddenEmptyServerListLoadsCleanly"}
+{"Time":"2026-12-23T04:46:32.974727531Z","Action":"output","Package":"mcpconfig","Test":"TestHiddenEmptyServerListLoadsCleanly","Output":"=== RUN   TestHiddenEmptyServerListLoadsCleanly\n"}
+{"Time":"2026-12-23T04:46:32.974942072Z","Action":"output","Package":"mcpconfig","Test":"TestHiddenEmptyServerListLoadsCleanly","Output":"--- PASS: TestHiddenEmptyServerListLoadsCleanly (0.00s)\n"}
+{"Time":"2026-12-23T04:46:32.974964076Z","Action":"pass","Package":"mcpconfig","Test":"TestHiddenEmptyServerListLoadsCleanly","Elapsed":0}
+{"Time":"2026-12-23T04:46:32.974976168Z","Action":"output","Package":"mcpconfig","Output":"PASS\n"}
+{"Time":"2026-12-23T04:46:32.975375176Z","Action":"output","Package":"mcpconfig","Output":"ok  \tmcpconfig\t0.007s\n"}
+{"Time":"2026-12-23T04:46:32.976229492Z","Action":"pass","Package":"mcpconfig","Elapsed":0.009}

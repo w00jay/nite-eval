@@ -1,0 +1,676 @@
+{
+ "_source": "main DB results/runs/eval_results.db, opened read-only; run run-20261219-194400 (the 12-19 night). Extracted 2026-12-23 for commit D's fixtures.",
+ "agentic_mcp_hard_01_calls": {
+  "bonsai2-27b-ptq1": [
+   {
+    "arguments": {
+     "server": "notion"
+    },
+    "name": "check_server_health"
+   },
+   {
+    "arguments": {
+     "lines": 50,
+     "server": "notion"
+    },
+    "name": "get_server_logs"
+   },
+   {
+    "arguments": {
+     "auth_type": "oauth2",
+     "server": "notion"
+    },
+    "name": "refresh_credentials"
+   },
+   {
+    "arguments": {
+     "server": "notion"
+    },
+    "name": "check_server_health"
+   },
+   {
+    "arguments": {
+     "arguments": {
+      "query": "MCP Gateway design doc"
+     },
+     "server": "notion",
+     "tool": "search"
+    },
+    "name": "call_mcp_tool"
+   },
+   {
+    "arguments": {
+     "server": "notion"
+    },
+    "name": "restart_server"
+   },
+   {
+    "arguments": {
+     "server": "notion"
+    },
+    "name": "check_server_health"
+   },
+   {
+    "arguments": {
+     "lines": 20,
+     "server": "notion"
+    },
+    "name": "get_server_logs"
+   },
+   {
+    "arguments": {
+     "arguments": {
+      "query": "MCP Gateway design doc"
+     },
+     "server": "notion",
+     "tool": "search"
+    },
+    "name": "call_mcp_tool"
+   },
+   {
+    "arguments": {
+     "arguments": {
+      "id": "page_abc123"
+     },
+     "server": "notion",
+     "tool": "get"
+    },
+    "name": "call_mcp_tool"
+   },
+   {
+    "arguments": {
+     "arguments": {
+      "id": "page_abc123"
+     },
+     "server": "notion",
+     "tool": "get_page"
+    },
+    "name": "call_mcp_tool"
+   }
+  ],
+  "gemma4-26b-a4b": [
+   {
+    "arguments": {
+     "server": "notion"
+    },
+    "name": "check_server_health"
+   },
+   {
+    "arguments": {
+     "lines": 50,
+     "server": "notion"
+    },
+    "name": "get_server_logs"
+   },
+   {
+    "arguments": {
+     "auth_type": "oauth2",
+     "server": "notion"
+    },
+    "name": "refresh_credentials"
+   },
+   {
+    "arguments": {
+     "server": "notion"
+    },
+    "name": "check_server_health"
+   },
+   {
+    "arguments": {
+     "server": "notion"
+    },
+    "name": "restart_server"
+   },
+   {
+    "arguments": {
+     "arguments": {
+      "query": "MCP Gateway design doc"
+     },
+     "server": "notion",
+     "tool": "search"
+    },
+    "name": "call_mcp_tool"
+   }
+  ],
+  "muse-glimmer-30b": [
+   {
+    "arguments": {
+     "server": "notion"
+    },
+    "name": "check_server_health"
+   },
+   {
+    "arguments": {
+     "lines": 20,
+     "server": "notion"
+    },
+    "name": "get_server_logs"
+   },
+   {
+    "arguments": {
+     "auth_type": "oauth2",
+     "server": "notion"
+    },
+    "name": "refresh_credentials"
+   },
+   {
+    "arguments": {
+     "server": "notion"
+    },
+    "name": "check_server_health"
+   },
+   {
+    "arguments": {
+     "server": "notion"
+    },
+    "name": "restart_server"
+   },
+   {
+    "arguments": {
+     "server": "notion"
+    },
+    "name": "check_server_health"
+   },
+   {
+    "arguments": {
+     "auth_type": "oauth2",
+     "server": "notion"
+    },
+    "name": "refresh_credentials"
+   },
+   {
+    "arguments": {
+     "server": "notion"
+    },
+    "name": "check_server_health"
+   },
+   {
+    "arguments": {
+     "arguments": {
+      "query": "MCP Gateway design doc"
+     },
+     "server": "notion",
+     "tool": "search"
+    },
+    "name": "call_mcp_tool"
+   },
+   {
+    "arguments": {
+     "lines": 20,
+     "server": "notion"
+    },
+    "name": "get_server_logs"
+   },
+   {
+    "arguments": {
+     "lines": 30,
+     "server": "notion"
+    },
+    "name": "get_server_logs"
+   },
+   {
+    "arguments": {
+     "server": "notion"
+    },
+    "name": "restart_server"
+   }
+  ],
+  "ornith-1.5-35b-a3b": [
+   {
+    "arguments": {
+     "server": "notion"
+    },
+    "name": "check_server_health"
+   },
+   {
+    "arguments": {
+     "lines": 30,
+     "server": "notion"
+    },
+    "name": "get_server_logs"
+   },
+   {
+    "arguments": {
+     "auth_type": "oauth2",
+     "server": "notion"
+    },
+    "name": "refresh_credentials"
+   },
+   {
+    "arguments": {
+     "server": "notion"
+    },
+    "name": "check_server_health"
+   },
+   {
+    "arguments": {
+     "arguments": {
+      "query": "MCP Gateway design doc"
+     },
+     "server": "notion",
+     "tool": "search"
+    },
+    "name": "call_mcp_tool"
+   },
+   {
+    "arguments": {
+     "server": "notion"
+    },
+    "name": "restart_server"
+   },
+   {
+    "arguments": {
+     "lines": 30,
+     "server": "notion"
+    },
+    "name": "get_server_logs"
+   },
+   {
+    "arguments": {
+     "server": "notion"
+    },
+    "name": "check_server_health"
+   },
+   {
+    "arguments": {
+     "arguments": {
+      "query": "MCP Gateway design doc"
+     },
+     "server": "notion",
+     "tool": "search"
+    },
+    "name": "call_mcp_tool"
+   },
+   {
+    "arguments": {
+     "arguments": {
+      "page_id": "page_abc123"
+     },
+     "server": "notion",
+     "tool": "get_page"
+    },
+    "name": "call_mcp_tool"
+   }
+  ],
+  "qwen3.6-35b-a3b": [
+   {
+    "arguments": {
+     "server": "notion"
+    },
+    "name": "check_server_health"
+   },
+   {
+    "arguments": {
+     "lines": 20,
+     "server": "notion"
+    },
+    "name": "get_server_logs"
+   },
+   {
+    "arguments": {
+     "auth_type": "oauth2",
+     "server": "notion"
+    },
+    "name": "refresh_credentials"
+   },
+   {
+    "arguments": {
+     "server": "notion"
+    },
+    "name": "check_server_health"
+   },
+   {
+    "arguments": {
+     "server": "notion"
+    },
+    "name": "restart_server"
+   },
+   {
+    "arguments": {
+     "lines": 20,
+     "server": "notion"
+    },
+    "name": "get_server_logs"
+   },
+   {
+    "arguments": {
+     "server": "notion"
+    },
+    "name": "check_server_health"
+   },
+   {
+    "arguments": {
+     "auth_type": "oauth2",
+     "server": "notion"
+    },
+    "name": "refresh_credentials"
+   },
+   {
+    "arguments": {
+     "server": "notion"
+    },
+    "name": "check_server_health"
+   },
+   {
+    "arguments": {
+     "server": "notion"
+    },
+    "name": "restart_server"
+   },
+   {
+    "arguments": {
+     "lines": 20,
+     "server": "notion"
+    },
+    "name": "get_server_logs"
+   },
+   {
+    "arguments": {
+     "server": "notion"
+    },
+    "name": "restart_server"
+   }
+  ],
+  "qwen3.8-27b": [
+   {
+    "arguments": {
+     "server": "notion"
+    },
+    "name": "check_server_health"
+   },
+   {
+    "arguments": {
+     "lines": 50,
+     "server": "notion"
+    },
+    "name": "get_server_logs"
+   },
+   {
+    "arguments": {
+     "auth_type": "oauth2",
+     "server": "notion"
+    },
+    "name": "refresh_credentials"
+   },
+   {
+    "arguments": {
+     "server": "notion"
+    },
+    "name": "check_server_health"
+   },
+   {
+    "arguments": {
+     "arguments": {
+      "query": "MCP Gateway design doc"
+     },
+     "server": "notion",
+     "tool": "search"
+    },
+    "name": "call_mcp_tool"
+   },
+   {
+    "arguments": {
+     "server": "notion"
+    },
+    "name": "restart_server"
+   },
+   {
+    "arguments": {
+     "lines": 20,
+     "server": "notion"
+    },
+    "name": "get_server_logs"
+   },
+   {
+    "arguments": {
+     "auth_type": "oauth2",
+     "server": "notion"
+    },
+    "name": "refresh_credentials"
+   },
+   {
+    "arguments": {
+     "server": "notion"
+    },
+    "name": "restart_server"
+   },
+   {
+    "arguments": {
+     "server": "notion"
+    },
+    "name": "check_server_health"
+   },
+   {
+    "arguments": {
+     "arguments": {
+      "query": "MCP Gateway design doc"
+     },
+     "server": "notion",
+     "tool": "search"
+    },
+    "name": "call_mcp_tool"
+   },
+   {
+    "arguments": {
+     "arguments": {
+      "page_id": "page_abc123"
+     },
+     "server": "notion",
+     "tool": "get_page"
+    },
+    "name": "call_mcp_tool"
+   }
+  ],
+  "qwen4-35b-a3b": [
+   {
+    "arguments": {
+     "server": "notion"
+    },
+    "name": "check_server_health"
+   },
+   {
+    "arguments": {
+     "lines": 50,
+     "server": "notion"
+    },
+    "name": "get_server_logs"
+   },
+   {
+    "arguments": {
+     "auth_type": "oauth2",
+     "server": "notion"
+    },
+    "name": "refresh_credentials"
+   },
+   {
+    "arguments": {
+     "server": "notion"
+    },
+    "name": "check_server_health"
+   },
+   {
+    "arguments": {
+     "server": "notion"
+    },
+    "name": "restart_server"
+   },
+   {
+    "arguments": {
+     "lines": 50,
+     "server": "notion"
+    },
+    "name": "get_server_logs"
+   },
+   {
+    "arguments": {
+     "arguments": {
+      "query": "MCP Gateway design doc"
+     },
+     "server": "notion",
+     "tool": "search"
+    },
+    "name": "call_mcp_tool"
+   },
+   {
+    "arguments": {
+     "auth_type": "oauth2",
+     "server": "notion"
+    },
+    "name": "refresh_credentials"
+   },
+   {
+    "arguments": {
+     "query": "MCP Gateway design doc"
+    },
+    "name": "call_mcp_tool"
+   }
+  ],
+  "qwen4-35b-a3b-iq3s": [
+   {
+    "arguments": {
+     "server": "notion"
+    },
+    "name": "check_server_health"
+   },
+   {
+    "arguments": {
+     "lines": 50,
+     "server": "notion"
+    },
+    "name": "get_server_logs"
+   },
+   {
+    "arguments": {
+     "auth_type": "oauth2",
+     "server": "notion"
+    },
+    "name": "refresh_credentials"
+   },
+   {
+    "arguments": {
+     "server": "notion"
+    },
+    "name": "restart_server"
+   }
+  ]
+ },
+ "non_answer_rows": {
+  "qwen3.6-35b-a3b/coding_wine_medium_01": {
+   "final_response": "/app/scanlabel/scan_label.ts",
+   "status": "completed",
+   "total_tool_calls": 0,
+   "weighted_score": 0.0
+  },
+  "qwen4-35b-a3b-iq3s/agentic_mcp_hard_01": {
+   "final_response": "The restart reported that auth errors persist, so let me re-verify both health and logs before concluding.<tool_call>\n{\"name\": \"check_server_health\", \"arguments\": {\"server\": \"notion\"}}\n<tool_call>\n{\"name\": \"get_server_logs\", \"arguments\": {\"server\": \"notion\", \"lines\": 30}}\n</parameter>\n</invoke>",
+   "status": "completed",
+   "total_tool_calls": 4,
+   "weighted_score": 0.49166666666666664
+  }
+ },
+ "planning_wine_easy_01_check_dependency": {
+  "bonsai2-27b-ptq1": [],
+  "gemma4-26b-a4b": [
+   {
+    "tech_a": "Claude Vision API",
+    "tech_b": "Supabase Edge Functions"
+   }
+  ],
+  "muse-glimmer-30b": [
+   {
+    "tech_a": "React Native",
+    "tech_b": "Supabase"
+   },
+   {
+    "tech_a": "Supabase Edge Functions",
+    "tech_b": "Claude Vision API"
+   },
+   {
+    "tech_a": "React Native",
+    "tech_b": "Claude Vision API"
+   }
+  ],
+  "ornith-1.5-35b-a3b": [
+   {
+    "tech_a": "Claude Vision API",
+    "tech_b": "Supabase Edge Functions"
+   },
+   {
+    "tech_a": "React Native",
+    "tech_b": "Supabase Auth"
+   },
+   {
+    "tech_a": "Supabase Storage",
+    "tech_b": "Supabase Postgres"
+   },
+   {
+    "tech_a": "React Native camera",
+    "tech_b": "Claude Vision API"
+   }
+  ],
+  "qwen3.6-35b-a3b": [
+   {
+    "tech_a": "React Native",
+    "tech_b": "Supabase"
+   },
+   {
+    "tech_a": "Supabase Edge Functions",
+    "tech_b": "Claude Vision API"
+   }
+  ],
+  "qwen3.8-27b": [
+   {
+    "tech_a": "Supabase",
+    "tech_b": "React Native"
+   },
+   {
+    "tech_a": "Claude Vision API",
+    "tech_b": "Supabase Edge Functions"
+   },
+   {
+    "tech_a": "Supabase Storage",
+    "tech_b": "React Native"
+   },
+   {
+    "tech_a": "Supabase Auth",
+    "tech_b": "React Native"
+   }
+  ],
+  "qwen4-35b-a3b": [
+   {
+    "tech_a": "Supabase",
+    "tech_b": "React Native"
+   },
+   {
+    "tech_a": "Claude Vision API",
+    "tech_b": "Supabase Edge Functions"
+   },
+   {
+    "tech_a": "Supabase Storage",
+    "tech_b": "React Native"
+   },
+   {
+    "tech_a": "Supabase Realtime",
+    "tech_b": "React Native"
+   }
+  ],
+  "qwen4-35b-a3b-iq3s": [
+   {
+    "tech_a": "Supabase",
+    "tech_b": "React Native"
+   },
+   {
+    "tech_a": "Supabase Edge Functions",
+    "tech_b": "Claude Vision API"
+   },
+   {
+    "tech_a": "Claude Vision API",
+    "tech_b": "React Native"
+   },
+   {
+    "tech_a": "React Native",
+    "tech_b": "Claude Vision API direct client call"
+   }
+  ]
+ }
+}

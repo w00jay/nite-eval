@@ -16,6 +16,7 @@ from pathlib import Path  # noqa: TC003
 
 from nite_eval.conversation_runner import NO_ANSWER_PREFIX
 from nite_eval.grounding import render_grounding_section
+from nite_eval.report_failures import render_failed_tasks
 from nite_eval.results_db import ResultsDB  # noqa: TC001
 from nite_eval.run_health import HealthThresholds, assess_run_health, render_health_section
 from nite_eval.scoring import compute_composite
@@ -38,13 +39,18 @@ def generate_report(
     judge_samples: int = 3,
     health_thresholds: HealthThresholds | None = None,
     canaries: dict[str, list[str]] | None = None,
+    composite_excluded: set[str] | None = None,
 ) -> str:
     """Generate a Markdown report for a run.
 
     `canaries` maps task_id to its canaries (TaskDefinition.canaries). They live
     in the task YAML, not the DB, so the caller supplies them; without them the
     report-only Grounding section is omitted and nothing else changes.
+
+    `composite_excluded` are task ids with `in_composite: false`: shown in the
+    per-task table, left out of the dimension means and so of the composite.
     """
+    excluded = composite_excluded or set()
     lines: list[str] = []
 
     # Header
@@ -66,7 +72,7 @@ def generate_report(
 
     # Run health goes above the scores: a run that lost a dimension to a
     # missing sandbox image still prints a full table of plausible zeros.
-    lines.extend(render_health_section(assess_run_health(db, run_id, health_thresholds)))
+    lines.extend(render_health_section(assess_run_health(db, run_id, health_thresholds, judge_samples)))
 
     # Summary table
     lines.append("## Summary")
@@ -80,7 +86,7 @@ def generate_report(
     model_composites: dict[str, float] = {}
     covered: dict[str, set[str]] = {}
     for model in models:
-        dim_avgs = db.get_dimension_averages(run_id, model)
+        dim_avgs = db.get_dimension_averages(run_id, model, exclude_tasks=excluded)
         composite = compute_composite(dim_avgs, weights) if dim_avgs else 0.0
         model_composites[model] = composite
         covered[model] = set(dim_avgs)
@@ -97,6 +103,18 @@ def generate_report(
             + f" | **{composite:.2f}** | {s.get('completed', 0)}/{s.get('total', 0)} |"
         )
     lines.append("")
+
+    in_run = {
+        row[0] for row in db._conn.execute("SELECT DISTINCT task_id FROM task_results WHERE run_id = ?", (run_id,))
+    }
+    shown_only = sorted(excluded & in_run)
+    if shown_only:
+        lines.append(
+            f"**Composite over {total_tasks - len(shown_only)} of {total_tasks} tasks.** "
+            + "; ".join(f"{t} is shown, not in the composite" for t in shown_only)
+            + ", so its dimension's mean is over the rest."
+        )
+        lines.append("")
 
     formats = {_tool_format(v) for v in summary.values()} - {"?"}
     if len(formats) > 1:
@@ -220,6 +238,8 @@ def generate_report(
                 turns_str = "- | - | - | -"
 
             short_id = tid.replace(f"{dim}_", "")
+            if tid in excluded:
+                short_id += " (shown, not in the composite)"
             lines.append(f"| {short_id} | {diff} | " + " | ".join(cells) + f" | {turns_str} |")
         lines.append("")
 
@@ -409,6 +429,9 @@ def generate_report(
             lines.append("report and must be dug out of the run log.")
             lines.append("")
 
+    # Every failed task, with its kind (cut-over 1): the summary shows only the 0.
+    lines.extend(render_failed_tasks(db._conn, run_id))
+
     # Tasks where the model never answered at all. These score near zero for a
     # termination failure rather than a wrong answer, and a dimension mean
     # cannot tell those apart: Qwopus3.8-27B-Flash lost most of a research
@@ -592,6 +615,7 @@ def save_report(
     judge_samples: int = 3,
     health_thresholds: HealthThresholds | None = None,
     canaries: dict[str, list[str]] | None = None,
+    composite_excluded: set[str] | None = None,
 ) -> Path:
     """Generate and save a report to disk."""
     report = generate_report(
@@ -603,6 +627,7 @@ def save_report(
         judge_samples=judge_samples,
         health_thresholds=health_thresholds,
         canaries=canaries,
+        composite_excluded=composite_excluded,
     )
     output_dir.mkdir(parents=True, exist_ok=True)
     path = output_dir / f"{run_id}.md"

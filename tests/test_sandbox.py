@@ -247,22 +247,6 @@ def test_every_coding_image_has_a_dockerfile():
         assert (root / cmd.split()[3]).exists(), cmd
 
 
-def test_hidden_test_cmd_defaults_to_test_cmd():
-    spec = SandboxSpec.from_task_yaml({"image": "x", "test_cmd": "go test ./..."})
-    assert spec is not None
-    assert spec.hidden_test_cmd == ""  # falls back at call time
-
-
-def test_hidden_test_cmd_is_separate_from_test_cmd():
-    """Scoring must not run the model's own tests; the model still may."""
-    spec = SandboxSpec.from_task_yaml(
-        {"image": "x", "test_cmd": "go test ./...", "hidden_test_cmd": "go test -run '^TestHidden' ./..."}
-    )
-    assert spec is not None
-    assert spec.test_cmd == "go test ./..."
-    assert spec.hidden_test_cmd == "go test -run '^TestHidden' ./..."
-
-
 @pytestmark_docker
 def test_scoring_ignores_the_models_own_tests():
     """Regression: `go test ./...` counted 20 tests where the hidden suite has 8.
@@ -273,7 +257,6 @@ def test_scoring_ignores_the_models_own_tests():
     spec = SandboxSpec(
         image="python:3.12-alpine",
         test_cmd="python -m unittest discover -p '*_test.py' 2>&1",
-        hidden_test_cmd="python -m unittest hidden_check 2>&1",
         command_timeout=60,
     )
     hidden = (
@@ -287,7 +270,7 @@ def test_scoring_ignores_the_models_own_tests():
         sb.call("write_file", {"path": "hidden_check.py", "content": hidden})
         sb.call("write_file", {"path": "model_own_test.py", "content": model_own})
 
-        scored = sb.run_tests(command=spec.hidden_test_cmd)
+        scored = sb.run_tests(command="python -m unittest hidden_check 2>&1")
         assert scored["passed"] is False, "the failing hidden test must decide the score"
 
         # The model's own view still includes its tests.

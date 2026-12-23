@@ -179,7 +179,18 @@ environment:
   test_cmd: go test ./... -v 2>&1
   # Scoring runs only our files; test_cmd stays broad so the model
   # still sees its own tests when it calls run_tests.
-  hidden_test_cmd: go test -run '^TestHidden' . -v 2>&1
+  # Scored from the runner's own report (cut-over 1): each of these must be
+  # reported as passed; skipped, failed or missing counts as not passed. The
+  # harness supplies the command (hidden_report.RUNNERS).
+  hidden_tests:
+  - "TestHiddenToolsListAggregatesAndDedupes"
+  - "TestHiddenToolsCallRoutesToOwningUpstream"
+  - "TestHiddenBearerAuthInjected"
+  - "TestHiddenAPIKeyAuthInjected"
+  - "TestHiddenUnknownToolReturns404"
+  - "TestHiddenUpstreamTimeoutReturns504"
+  - "TestHiddenConcurrentToolsListIsRaceFree"
+  - "TestHiddenStructuredLogHasRequiredKeys"
   # Model test files, moved aside before scoring so its helpers cannot
   # collide with the hidden suite's at compile time.
   isolate_globs: "*_test.go"

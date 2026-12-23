@@ -56,11 +56,11 @@ user_message: |-
   per time step, between the $$SOE and $$EOE markers:
   
     $$SOE
-    2460600.500000000 = A.D. 2024-Sep-15 00:00:00.0000 TDB
+    2460600.500000000 = A.D. 2024-Oct-17 00:00:00.0000 TDB
      X = 1.234567890123456E+05 Y =-2.345678901234567E+05 Z = 3.456789012345678E+04
      VX=-1.234567890123456E+00 VY= 2.345678901234567E+00 VZ= 3.456789012345678E-01
      LT= 1.234567890123456E+00 RG= 3.456789012345678E+05 RR= 1.234567890123456E-01
-    2460601.500000000 = A.D. 2024-Sep-16 00:00:00.0000 TDB
+    2460601.500000000 = A.D. 2024-Oct-18 00:00:00.0000 TDB
      X = 2.234567890123456E+05 Y =-1.345678901234567E+05 Z = 4.456789012345678E+04
      VX=-2.234567890123456E+00 VY= 1.345678901234567E+00 VZ= 4.456789012345678E-01
      LT= 2.234567890123456E+00 RG= 4.456789012345678E+05 RR= 2.234567890123456E-01
@@ -102,6 +102,12 @@ user_message: |-
   The Horizons response is JSON of the form {"result": "<text>"} where the text
   contains the $$SOE/$$EOE block.
   
+  Recent and historical, for the two TTLs: an epoch is recent if its JD is within
+  30 days of the current JD, before or after it, and historical otherwise. For this
+  task the current JD is 2460600.5 (TDB), the first epoch in the sample above.
+  Compare each epoch's JD with that number, not with the system clock and not
+  through a calendar conversion.
+
   httpx, pytest and pytest-asyncio are installed. The environment has no network:
   tests inject an httpx.AsyncClient built on httpx.MockTransport, so do not open
   your own client or call a live URL. Write your files under /app/artemis.
@@ -165,7 +171,24 @@ environment:
   test_cmd: python -m pytest -q -p no:cacheprovider 2>&1
   # Scoring runs only our files; test_cmd stays broad so the model
   # still sees its own tests when it calls run_tests.
-  hidden_test_cmd: python -m pytest test_hidden_horizons.py -q -p no:cacheprovider 2>&1
+  # Scored from the runner's own report (cut-over 1): each of these must be
+  # reported as passed; skipped, failed or missing counts as not passed. The
+  # harness supplies the command (hidden_report.RUNNERS).
+  hidden_tests:
+  - "test_parse_extracts_all_rows"
+  - "test_parse_ignores_content_outside_the_markers"
+  - "test_parse_records_the_epoch"
+  - "test_parse_rejects_missing_markers"
+  - "test_parse_rejects_empty_block"
+  - "test_cache_hit_avoids_a_second_request"
+  - "test_cache_refetches_after_ttl_expires"
+  - "test_upstream_error_raises_horizons_error"
+  - "test_malformed_payload_raises_horizons_error"
+  - "test_exact_epoch_returns_that_row"
+  - "test_midpoint_is_linearly_interpolated"
+  - "test_quarter_point_is_linearly_interpolated"
+  - "test_parse_ignores_the_light_time_line"
+  - "test_parse_handles_negative_values_without_a_space"
   # Model test files, moved aside before scoring so its helpers cannot
   # collide with the hidden suite's at compile time.
   isolate_globs: "test_*.py *_test.py"
@@ -177,4 +200,6 @@ environment:
   env:
     PYTHONHASHSEED: "0"
   checks:
-    parsing_correctness: python -m pytest test_hidden_horizons.py -k parse -q -p no:cacheprovider
+    # Every declared test with "parse" in its name, read from the same report.
+    parsing_correctness:
+      hidden_tests_matching: parse

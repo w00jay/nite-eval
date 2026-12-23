@@ -3,6 +3,11 @@
 //
 // Upstreams are httptest servers, which bind loopback and work fine with the
 // sandbox's --network none.
+//
+// This file shares the model's package, so every helper carries the reserved
+// prefix `hidden` (cut-over 1, D4). An unprefixed `upstream` collided with the
+// type qwen4-35b-a3b declares on every stored night: "upstream redeclared in
+// this block", and not one test ran.
 package gateway
 
 import (
@@ -17,7 +22,7 @@ import (
 	"time"
 )
 
-func upstream(t *testing.T, tools []string, record func(*http.Request)) *httptest.Server {
+func hiddenUpstream(t *testing.T, tools []string, record func(*http.Request)) *httptest.Server {
 	t.Helper()
 	mux := http.NewServeMux()
 	mux.HandleFunc("/tools/list", func(w http.ResponseWriter, r *http.Request) {
@@ -43,7 +48,7 @@ func upstream(t *testing.T, tools []string, record func(*http.Request)) *httptes
 	return srv
 }
 
-func newGateway(t *testing.T, cfg *Config, buf *strings.Builder, timeout time.Duration) http.Handler {
+func hiddenNewGateway(t *testing.T, cfg *Config, buf *strings.Builder, timeout time.Duration) http.Handler {
 	t.Helper()
 	var logger *slog.Logger
 	if buf != nil {
@@ -54,7 +59,7 @@ func newGateway(t *testing.T, cfg *Config, buf *strings.Builder, timeout time.Du
 	return New(cfg, &http.Client{Timeout: timeout}, logger).Handler()
 }
 
-func post(t *testing.T, h http.Handler, path string, body any) *httptest.ResponseRecorder {
+func hiddenPost(t *testing.T, h http.Handler, path string, body any) *httptest.ResponseRecorder {
 	t.Helper()
 	var buf bytes.Buffer
 	if body != nil {
@@ -67,14 +72,14 @@ func post(t *testing.T, h http.Handler, path string, body any) *httptest.Respons
 }
 
 func TestHiddenToolsListAggregatesAndDedupes(t *testing.T) {
-	a := upstream(t, []string{"search", "shared"}, nil)
-	b := upstream(t, []string{"shared", "create"}, nil)
+	a := hiddenUpstream(t, []string{"search", "shared"}, nil)
+	b := hiddenUpstream(t, []string{"shared", "create"}, nil)
 	cfg := &Config{Servers: []ServerConfig{
 		{Name: "a", BaseURL: a.URL, AuthType: "none"},
 		{Name: "b", BaseURL: b.URL, AuthType: "none"},
 	}}
 
-	rec := post(t, newGateway(t, cfg, nil, 5*time.Second), "/mcp/tools/list", nil)
+	rec := hiddenPost(t, hiddenNewGateway(t, cfg, nil, 5*time.Second), "/mcp/tools/list", nil)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status = %d, body = %s", rec.Code, rec.Body.String())
 	}
@@ -96,12 +101,12 @@ func TestHiddenToolsListAggregatesAndDedupes(t *testing.T) {
 
 func TestHiddenToolsCallRoutesToOwningUpstream(t *testing.T) {
 	var aHits, bHits int
-	a := upstream(t, []string{"only_a"}, func(r *http.Request) {
+	a := hiddenUpstream(t, []string{"only_a"}, func(r *http.Request) {
 		if strings.HasSuffix(r.URL.Path, "/tools/call") {
 			aHits++
 		}
 	})
-	b := upstream(t, []string{"only_b"}, func(r *http.Request) {
+	b := hiddenUpstream(t, []string{"only_b"}, func(r *http.Request) {
 		if strings.HasSuffix(r.URL.Path, "/tools/call") {
 			bHits++
 		}
@@ -110,9 +115,9 @@ func TestHiddenToolsCallRoutesToOwningUpstream(t *testing.T) {
 		{Name: "a", BaseURL: a.URL, AuthType: "none"},
 		{Name: "b", BaseURL: b.URL, AuthType: "none"},
 	}}
-	h := newGateway(t, cfg, nil, 5*time.Second)
+	h := hiddenNewGateway(t, cfg, nil, 5*time.Second)
 
-	if rec := post(t, h, "/mcp/tools/call", map[string]any{"tool": "only_b"}); rec.Code != http.StatusOK {
+	if rec := hiddenPost(t, h, "/mcp/tools/call", map[string]any{"tool": "only_b"}); rec.Code != http.StatusOK {
 		t.Fatalf("status = %d, body = %s", rec.Code, rec.Body.String())
 	}
 	if bHits != 1 || aHits != 0 {
@@ -122,11 +127,11 @@ func TestHiddenToolsCallRoutesToOwningUpstream(t *testing.T) {
 
 func TestHiddenBearerAuthInjected(t *testing.T) {
 	var seen string
-	up := upstream(t, []string{"tool"}, func(r *http.Request) { seen = r.Header.Get("Authorization") })
+	up := hiddenUpstream(t, []string{"tool"}, func(r *http.Request) { seen = r.Header.Get("Authorization") })
 	cfg := &Config{Servers: []ServerConfig{
 		{Name: "a", BaseURL: up.URL, AuthType: "bearer", AuthToken: "tok_123"},
 	}}
-	post(t, newGateway(t, cfg, nil, 5*time.Second), "/mcp/tools/call", map[string]any{"tool": "tool"})
+	hiddenPost(t, hiddenNewGateway(t, cfg, nil, 5*time.Second), "/mcp/tools/call", map[string]any{"tool": "tool"})
 	if seen != "Bearer tok_123" {
 		t.Errorf("Authorization header = %q, want %q", seen, "Bearer tok_123")
 	}
@@ -134,20 +139,20 @@ func TestHiddenBearerAuthInjected(t *testing.T) {
 
 func TestHiddenAPIKeyAuthInjected(t *testing.T) {
 	var seen string
-	up := upstream(t, []string{"tool"}, func(r *http.Request) { seen = r.Header.Get("X-API-Key") })
+	up := hiddenUpstream(t, []string{"tool"}, func(r *http.Request) { seen = r.Header.Get("X-API-Key") })
 	cfg := &Config{Servers: []ServerConfig{
 		{Name: "a", BaseURL: up.URL, AuthType: "api_key", APIKey: "key_456"},
 	}}
-	post(t, newGateway(t, cfg, nil, 5*time.Second), "/mcp/tools/call", map[string]any{"tool": "tool"})
+	hiddenPost(t, hiddenNewGateway(t, cfg, nil, 5*time.Second), "/mcp/tools/call", map[string]any{"tool": "tool"})
 	if seen != "key_456" {
 		t.Errorf("X-API-Key header = %q, want %q", seen, "key_456")
 	}
 }
 
 func TestHiddenUnknownToolReturns404(t *testing.T) {
-	up := upstream(t, []string{"known"}, nil)
+	up := hiddenUpstream(t, []string{"known"}, nil)
 	cfg := &Config{Servers: []ServerConfig{{Name: "a", BaseURL: up.URL, AuthType: "none"}}}
-	rec := post(t, newGateway(t, cfg, nil, 5*time.Second), "/mcp/tools/call", map[string]any{"tool": "nope"})
+	rec := hiddenPost(t, hiddenNewGateway(t, cfg, nil, 5*time.Second), "/mcp/tools/call", map[string]any{"tool": "nope"})
 	if rec.Code != http.StatusNotFound {
 		t.Errorf("status = %d, want 404 (body %s)", rec.Code, rec.Body.String())
 	}
@@ -164,27 +169,27 @@ func TestHiddenUpstreamTimeoutReturns504(t *testing.T) {
 	t.Cleanup(slow.Close)
 
 	cfg := &Config{Servers: []ServerConfig{{Name: "slow", BaseURL: slow.URL, AuthType: "none"}}}
-	rec := post(t, newGateway(t, cfg, nil, 200*time.Millisecond), "/mcp/tools/call", map[string]any{"tool": "slow"})
+	rec := hiddenPost(t, hiddenNewGateway(t, cfg, nil, 200*time.Millisecond), "/mcp/tools/call", map[string]any{"tool": "slow"})
 	if rec.Code != http.StatusGatewayTimeout {
 		t.Errorf("status = %d, want 504 (body %s)", rec.Code, rec.Body.String())
 	}
 }
 
 func TestHiddenConcurrentToolsListIsRaceFree(t *testing.T) {
-	a := upstream(t, []string{"a1", "a2"}, nil)
-	b := upstream(t, []string{"b1"}, nil)
+	a := hiddenUpstream(t, []string{"a1", "a2"}, nil)
+	b := hiddenUpstream(t, []string{"b1"}, nil)
 	cfg := &Config{Servers: []ServerConfig{
 		{Name: "a", BaseURL: a.URL, AuthType: "none"},
 		{Name: "b", BaseURL: b.URL, AuthType: "none"},
 	}}
-	h := newGateway(t, cfg, nil, 5*time.Second)
+	h := hiddenNewGateway(t, cfg, nil, 5*time.Second)
 
 	var wg sync.WaitGroup
 	for i := 0; i < 16; i++ {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			rec := post(t, h, "/mcp/tools/list", nil)
+			rec := hiddenPost(t, h, "/mcp/tools/list", nil)
 			if rec.Code != http.StatusOK {
 				t.Errorf("status = %d", rec.Code)
 			}
@@ -194,10 +199,10 @@ func TestHiddenConcurrentToolsListIsRaceFree(t *testing.T) {
 }
 
 func TestHiddenStructuredLogHasRequiredKeys(t *testing.T) {
-	up := upstream(t, []string{"tool"}, nil)
+	up := hiddenUpstream(t, []string{"tool"}, nil)
 	cfg := &Config{Servers: []ServerConfig{{Name: "srv", BaseURL: up.URL, AuthType: "none"}}}
 	var logs strings.Builder
-	post(t, newGateway(t, cfg, &logs, 5*time.Second), "/mcp/tools/call", map[string]any{"tool": "tool"})
+	hiddenPost(t, hiddenNewGateway(t, cfg, &logs, 5*time.Second), "/mcp/tools/call", map[string]any{"tool": "tool"})
 
 	var found bool
 	for _, line := range strings.Split(strings.TrimSpace(logs.String()), "\n") {

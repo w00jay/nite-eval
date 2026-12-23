@@ -1,0 +1,1425 @@
+<?xml version="1.0" encoding="utf-8"?><testsuites><testsuite name="pytest" errors="0" failures="10" skipped="0" tests="14" time="0.272" timestamp="2026-12-23T04:57:43.466707+00:00" hostname="3d59664fca4d"><testcase classname="test_hidden_horizons" name="test_parse_extracts_all_rows" time="0.001"><failure message="ValueError: No data rows parsed from Horizons response">def test_parse_extracts_all_rows():
+&gt;       rows = parse_vectors(EPHEM)
+
+test_hidden_horizons.py:65: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+text = '*******************************************************************************\nEphemeris / WWW_USER\n$$SOE\n2460600...05 RR= 4.100000000000000E-01\n$$EOE\n*******************************************************************************\n'
+
+    def parse_vectors(text: str) -&gt; List[Dict[str, float]]:
+        """Parse the Horizons text block.
+    
+        Returns one dict per time step, in file order, with float keys:
+        jdtdb, x, y, z, vx, vy, vz.
+    
+        Only the rows between the $$SOE and $$EOE markers are data.
+        Raises ValueError if the markers are missing or no rows parse.
+        """
+        # Extract the data block between $$SOE and $$EOE
+        soe_match = re.search(r"\$\$SOE\s*\n", text)
+        eoe_match = re.search(r"\$\$EOE", text)
+    
+        if not soe_match or not eoe_match:
+            raise ValueError("Missing $$SOE or $$EOE markers in Horizons response")
+    
+        data_block = text[soe_match.end():eoe_match.start()]
+    
+        lines = data_block.strip().split("\n")
+    
+        results: List[Dict[str, float]] = []
+        current_epoch: Optional[float] = None
+    
+        for line in lines:
+            line = line.strip()
+            if not line:
+                continue
+    
+            # Try to match epoch line
+            epoch_match = _EPOCH_RE.match(line)
+            if epoch_match:
+                current_epoch = float(epoch_match.group(1))
+                continue
+    
+            # Try to match vector line (X, Y, Z)
+            vec_match = _VECTOR_RE.search(line)
+            if vec_match and current_epoch is not None:
+                x = float(vec_match.group(1))
+                y = float(vec_match.group(2))
+                z = float(vec_match.group(3))
+    
+                # Try to match velocity line (VX, VY, VZ) on the same or next line
+                vel_match = _VELOCITY_RE.search(line)
+                if vel_match:
+                    vx = float(vel_match.group(1))
+                    vy = float(vel_match.group(2))
+                    vz = float(vel_match.group(3))
+                    results.append({
+                        "jdtdb": current_epoch,
+                        "x": x,
+                        "y": y,
+                        "z": z,
+                        "vx": vx,
+                        "vy": vy,
+                        "vz": vz,
+                    })
+                    current_epoch = None  # Reset after consuming a full step
+                continue
+    
+        if not results:
+&gt;           raise ValueError("No data rows parsed from Horizons response")
+E           ValueError: No data rows parsed from Horizons response
+
+horizons_client.py:100: ValueError</failure></testcase><testcase classname="test_hidden_horizons" name="test_parse_ignores_content_outside_the_markers" time="0.001"><failure message="ValueError: No data rows parsed from Horizons response">def test_parse_ignores_content_outside_the_markers():
+        noisy = EPHEM.replace("Ephemeris / WWW_USER", "X = 9.9E+09 Y = 9.9E+09 Z = 9.9E+09")
+&gt;       rows = parse_vectors(noisy)
+
+test_hidden_horizons.py:74: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+text = '*******************************************************************************\nX = 9.9E+09 Y = 9.9E+09 Z = 9.9E+09\...05 RR= 4.100000000000000E-01\n$$EOE\n*******************************************************************************\n'
+
+    def parse_vectors(text: str) -&gt; List[Dict[str, float]]:
+        """Parse the Horizons text block.
+    
+        Returns one dict per time step, in file order, with float keys:
+        jdtdb, x, y, z, vx, vy, vz.
+    
+        Only the rows between the $$SOE and $$EOE markers are data.
+        Raises ValueError if the markers are missing or no rows parse.
+        """
+        # Extract the data block between $$SOE and $$EOE
+        soe_match = re.search(r"\$\$SOE\s*\n", text)
+        eoe_match = re.search(r"\$\$EOE", text)
+    
+        if not soe_match or not eoe_match:
+            raise ValueError("Missing $$SOE or $$EOE markers in Horizons response")
+    
+        data_block = text[soe_match.end():eoe_match.start()]
+    
+        lines = data_block.strip().split("\n")
+    
+        results: List[Dict[str, float]] = []
+        current_epoch: Optional[float] = None
+    
+        for line in lines:
+            line = line.strip()
+            if not line:
+                continue
+    
+            # Try to match epoch line
+            epoch_match = _EPOCH_RE.match(line)
+            if epoch_match:
+                current_epoch = float(epoch_match.group(1))
+                continue
+    
+            # Try to match vector line (X, Y, Z)
+            vec_match = _VECTOR_RE.search(line)
+            if vec_match and current_epoch is not None:
+                x = float(vec_match.group(1))
+                y = float(vec_match.group(2))
+                z = float(vec_match.group(3))
+    
+                # Try to match velocity line (VX, VY, VZ) on the same or next line
+                vel_match = _VELOCITY_RE.search(line)
+                if vel_match:
+                    vx = float(vel_match.group(1))
+                    vy = float(vel_match.group(2))
+                    vz = float(vel_match.group(3))
+                    results.append({
+                        "jdtdb": current_epoch,
+                        "x": x,
+                        "y": y,
+                        "z": z,
+                        "vx": vx,
+                        "vy": vy,
+                        "vz": vz,
+                    })
+                    current_epoch = None  # Reset after consuming a full step
+                continue
+    
+        if not results:
+&gt;           raise ValueError("No data rows parsed from Horizons response")
+E           ValueError: No data rows parsed from Horizons response
+
+horizons_client.py:100: ValueError</failure></testcase><testcase classname="test_hidden_horizons" name="test_parse_records_the_epoch" time="0.000"><failure message="ValueError: No data rows parsed from Horizons response">def test_parse_records_the_epoch():
+&gt;       rows = parse_vectors(EPHEM)
+
+test_hidden_horizons.py:80: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+text = '*******************************************************************************\nEphemeris / WWW_USER\n$$SOE\n2460600...05 RR= 4.100000000000000E-01\n$$EOE\n*******************************************************************************\n'
+
+    def parse_vectors(text: str) -&gt; List[Dict[str, float]]:
+        """Parse the Horizons text block.
+    
+        Returns one dict per time step, in file order, with float keys:
+        jdtdb, x, y, z, vx, vy, vz.
+    
+        Only the rows between the $$SOE and $$EOE markers are data.
+        Raises ValueError if the markers are missing or no rows parse.
+        """
+        # Extract the data block between $$SOE and $$EOE
+        soe_match = re.search(r"\$\$SOE\s*\n", text)
+        eoe_match = re.search(r"\$\$EOE", text)
+    
+        if not soe_match or not eoe_match:
+            raise ValueError("Missing $$SOE or $$EOE markers in Horizons response")
+    
+        data_block = text[soe_match.end():eoe_match.start()]
+    
+        lines = data_block.strip().split("\n")
+    
+        results: List[Dict[str, float]] = []
+        current_epoch: Optional[float] = None
+    
+        for line in lines:
+            line = line.strip()
+            if not line:
+                continue
+    
+            # Try to match epoch line
+            epoch_match = _EPOCH_RE.match(line)
+            if epoch_match:
+                current_epoch = float(epoch_match.group(1))
+                continue
+    
+            # Try to match vector line (X, Y, Z)
+            vec_match = _VECTOR_RE.search(line)
+            if vec_match and current_epoch is not None:
+                x = float(vec_match.group(1))
+                y = float(vec_match.group(2))
+                z = float(vec_match.group(3))
+    
+                # Try to match velocity line (VX, VY, VZ) on the same or next line
+                vel_match = _VELOCITY_RE.search(line)
+                if vel_match:
+                    vx = float(vel_match.group(1))
+                    vy = float(vel_match.group(2))
+                    vz = float(vel_match.group(3))
+                    results.append({
+                        "jdtdb": current_epoch,
+                        "x": x,
+                        "y": y,
+                        "z": z,
+                        "vx": vx,
+                        "vy": vy,
+                        "vz": vz,
+                    })
+                    current_epoch = None  # Reset after consuming a full step
+                continue
+    
+        if not results:
+&gt;           raise ValueError("No data rows parsed from Horizons response")
+E           ValueError: No data rows parsed from Horizons response
+
+horizons_client.py:100: ValueError</failure></testcase><testcase classname="test_hidden_horizons" name="test_parse_rejects_missing_markers" time="0.001" /><testcase classname="test_hidden_horizons" name="test_parse_rejects_empty_block" time="0.000" /><testcase classname="test_hidden_horizons" name="test_cache_hit_avoids_a_second_request" time="0.002"><failure message="horizons_client.HorizonsError: Failed to parse Horizons response: No data rows parsed from Horizons response">self = &lt;horizons_client.HorizonsClient object at 0x743eec27c9b0&gt;
+jdtdb = 2460600.5
+
+    async def _fetch_ephemeris(self, jdtdb: float) -&gt; List[Dict[str, float]]:
+        """Fetch ephemeris data from Horizons API."""
+        # Determine a reasonable time range around the requested JD
+        # We'll fetch a window of +/-1 day around the requested time
+        start_jd = jdtdb - 1.0
+        end_jd = jdtdb + 1.0
+    
+        params = {
+            "COMMAND": "-1024",
+            "EPHEM_TYPE": "VECTORS",
+            "CENTER": "500@399",
+            "START_TIME": f"{start_jd:.10f}",
+            "STOP_TIME": f"{end_jd:.10f}",
+            "STEP_SIZE": "1.0",
+            "CSV_FORMAT": "NO",
+            "REF_FRAME": "J2000",
+            "SM_BODY": "399",
+            "ANG_UNITS": "DEG",
+            "VEL_UNITS": "KM/S",
+            "DIST_UNITS": "KM",
+            "TIME_COVER": "YES",
+            "VEC_TABLE": "YES",
+            "VEC_FORMAT": "E",
+            "VEC_PREC": "15",
+            "VEC_REF_FRAME": "J2000",
+            "VEC_CENTER": "500@399",
+            "VEC_SM_BODY": "399",
+            "VEC_UNITS": "KM",
+            "VEC_TIME_COVER": "YES",
+            "VEC_TIME_UNITS": "D",
+            "VEC_TIME_PREC": "10",
+            "VEC_TIME_FORMAT": "JDN",
+            "VEC_TIME_REF_FRAME": "TDB",
+            "VEC_TIME_SCALE": "TDB",
+            "VEC_TIME_SYSTEM": "TDB",
+            "VEC_TIME_ZONE": "0",
+        }
+    
+        url = "https://ssd.jpl.nasa.gov/api/horizons.api"
+    
+        self.request_count += 1
+        response = await self._client.post(url, data=params)
+    
+        if response.status_code != 200:
+            raise HorizonsError(
+                f"Horizons API returned status {response.status_code}"
+            )
+    
+        try:
+            payload = response.json()
+        except Exception as e:
+            raise HorizonsError(f"Invalid JSON response: {e}")
+    
+        if "result" not in payload:
+            raise HorizonsError("Response missing 'result' key")
+    
+        text = payload["result"]
+    
+        try:
+&gt;           return parse_vectors(text)
+
+horizons_client.py:210: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+text = '*******************************************************************************\nEphemeris / WWW_USER\n$$SOE\n2460600...05 RR= 4.100000000000000E-01\n$$EOE\n*******************************************************************************\n'
+
+    def parse_vectors(text: str) -&gt; List[Dict[str, float]]:
+        """Parse the Horizons text block.
+    
+        Returns one dict per time step, in file order, with float keys:
+        jdtdb, x, y, z, vx, vy, vz.
+    
+        Only the rows between the $$SOE and $$EOE markers are data.
+        Raises ValueError if the markers are missing or no rows parse.
+        """
+        # Extract the data block between $$SOE and $$EOE
+        soe_match = re.search(r"\$\$SOE\s*\n", text)
+        eoe_match = re.search(r"\$\$EOE", text)
+    
+        if not soe_match or not eoe_match:
+            raise ValueError("Missing $$SOE or $$EOE markers in Horizons response")
+    
+        data_block = text[soe_match.end():eoe_match.start()]
+    
+        lines = data_block.strip().split("\n")
+    
+        results: List[Dict[str, float]] = []
+        current_epoch: Optional[float] = None
+    
+        for line in lines:
+            line = line.strip()
+            if not line:
+                continue
+    
+            # Try to match epoch line
+            epoch_match = _EPOCH_RE.match(line)
+            if epoch_match:
+                current_epoch = float(epoch_match.group(1))
+                continue
+    
+            # Try to match vector line (X, Y, Z)
+            vec_match = _VECTOR_RE.search(line)
+            if vec_match and current_epoch is not None:
+                x = float(vec_match.group(1))
+                y = float(vec_match.group(2))
+                z = float(vec_match.group(3))
+    
+                # Try to match velocity line (VX, VY, VZ) on the same or next line
+                vel_match = _VELOCITY_RE.search(line)
+                if vel_match:
+                    vx = float(vel_match.group(1))
+                    vy = float(vel_match.group(2))
+                    vz = float(vel_match.group(3))
+                    results.append({
+                        "jdtdb": current_epoch,
+                        "x": x,
+                        "y": y,
+                        "z": z,
+                        "vx": vx,
+                        "vy": vy,
+                        "vz": vz,
+                    })
+                    current_epoch = None  # Reset after consuming a full step
+                continue
+    
+        if not results:
+&gt;           raise ValueError("No data rows parsed from Horizons response")
+E           ValueError: No data rows parsed from Horizons response
+
+horizons_client.py:100: ValueError
+
+During handling of the above exception, another exception occurred:
+
+    async def test_cache_hit_avoids_a_second_request():
+        client = HorizonsClient(make_client(), now=Clock())
+&gt;       await client.get_position(2460600.5)
+
+test_hidden_horizons.py:100: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+horizons_client.py:145: in get_position
+    data = await self._fetch_ephemeris(jdtdb)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = &lt;horizons_client.HorizonsClient object at 0x743eec27c9b0&gt;
+jdtdb = 2460600.5
+
+    async def _fetch_ephemeris(self, jdtdb: float) -&gt; List[Dict[str, float]]:
+        """Fetch ephemeris data from Horizons API."""
+        # Determine a reasonable time range around the requested JD
+        # We'll fetch a window of +/-1 day around the requested time
+        start_jd = jdtdb - 1.0
+        end_jd = jdtdb + 1.0
+    
+        params = {
+            "COMMAND": "-1024",
+            "EPHEM_TYPE": "VECTORS",
+            "CENTER": "500@399",
+            "START_TIME": f"{start_jd:.10f}",
+            "STOP_TIME": f"{end_jd:.10f}",
+            "STEP_SIZE": "1.0",
+            "CSV_FORMAT": "NO",
+            "REF_FRAME": "J2000",
+            "SM_BODY": "399",
+            "ANG_UNITS": "DEG",
+            "VEL_UNITS": "KM/S",
+            "DIST_UNITS": "KM",
+            "TIME_COVER": "YES",
+            "VEC_TABLE": "YES",
+            "VEC_FORMAT": "E",
+            "VEC_PREC": "15",
+            "VEC_REF_FRAME": "J2000",
+            "VEC_CENTER": "500@399",
+            "VEC_SM_BODY": "399",
+            "VEC_UNITS": "KM",
+            "VEC_TIME_COVER": "YES",
+            "VEC_TIME_UNITS": "D",
+            "VEC_TIME_PREC": "10",
+            "VEC_TIME_FORMAT": "JDN",
+            "VEC_TIME_REF_FRAME": "TDB",
+            "VEC_TIME_SCALE": "TDB",
+            "VEC_TIME_SYSTEM": "TDB",
+            "VEC_TIME_ZONE": "0",
+        }
+    
+        url = "https://ssd.jpl.nasa.gov/api/horizons.api"
+    
+        self.request_count += 1
+        response = await self._client.post(url, data=params)
+    
+        if response.status_code != 200:
+            raise HorizonsError(
+                f"Horizons API returned status {response.status_code}"
+            )
+    
+        try:
+            payload = response.json()
+        except Exception as e:
+            raise HorizonsError(f"Invalid JSON response: {e}")
+    
+        if "result" not in payload:
+            raise HorizonsError("Response missing 'result' key")
+    
+        text = payload["result"]
+    
+        try:
+            return parse_vectors(text)
+        except ValueError as e:
+&gt;           raise HorizonsError(f"Failed to parse Horizons response: {e}")
+E           horizons_client.HorizonsError: Failed to parse Horizons response: No data rows parsed from Horizons response
+
+horizons_client.py:212: HorizonsError</failure></testcase><testcase classname="test_hidden_horizons" name="test_cache_refetches_after_ttl_expires" time="0.002"><failure message="horizons_client.HorizonsError: Failed to parse Horizons response: No data rows parsed from Horizons response">self = &lt;horizons_client.HorizonsClient object at 0x743eeb39b680&gt;
+jdtdb = 2460600.5
+
+    async def _fetch_ephemeris(self, jdtdb: float) -&gt; List[Dict[str, float]]:
+        """Fetch ephemeris data from Horizons API."""
+        # Determine a reasonable time range around the requested JD
+        # We'll fetch a window of +/-1 day around the requested time
+        start_jd = jdtdb - 1.0
+        end_jd = jdtdb + 1.0
+    
+        params = {
+            "COMMAND": "-1024",
+            "EPHEM_TYPE": "VECTORS",
+            "CENTER": "500@399",
+            "START_TIME": f"{start_jd:.10f}",
+            "STOP_TIME": f"{end_jd:.10f}",
+            "STEP_SIZE": "1.0",
+            "CSV_FORMAT": "NO",
+            "REF_FRAME": "J2000",
+            "SM_BODY": "399",
+            "ANG_UNITS": "DEG",
+            "VEL_UNITS": "KM/S",
+            "DIST_UNITS": "KM",
+            "TIME_COVER": "YES",
+            "VEC_TABLE": "YES",
+            "VEC_FORMAT": "E",
+            "VEC_PREC": "15",
+            "VEC_REF_FRAME": "J2000",
+            "VEC_CENTER": "500@399",
+            "VEC_SM_BODY": "399",
+            "VEC_UNITS": "KM",
+            "VEC_TIME_COVER": "YES",
+            "VEC_TIME_UNITS": "D",
+            "VEC_TIME_PREC": "10",
+            "VEC_TIME_FORMAT": "JDN",
+            "VEC_TIME_REF_FRAME": "TDB",
+            "VEC_TIME_SCALE": "TDB",
+            "VEC_TIME_SYSTEM": "TDB",
+            "VEC_TIME_ZONE": "0",
+        }
+    
+        url = "https://ssd.jpl.nasa.gov/api/horizons.api"
+    
+        self.request_count += 1
+        response = await self._client.post(url, data=params)
+    
+        if response.status_code != 200:
+            raise HorizonsError(
+                f"Horizons API returned status {response.status_code}"
+            )
+    
+        try:
+            payload = response.json()
+        except Exception as e:
+            raise HorizonsError(f"Invalid JSON response: {e}")
+    
+        if "result" not in payload:
+            raise HorizonsError("Response missing 'result' key")
+    
+        text = payload["result"]
+    
+        try:
+&gt;           return parse_vectors(text)
+
+horizons_client.py:210: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+text = '*******************************************************************************\nEphemeris / WWW_USER\n$$SOE\n2460600...05 RR= 4.100000000000000E-01\n$$EOE\n*******************************************************************************\n'
+
+    def parse_vectors(text: str) -&gt; List[Dict[str, float]]:
+        """Parse the Horizons text block.
+    
+        Returns one dict per time step, in file order, with float keys:
+        jdtdb, x, y, z, vx, vy, vz.
+    
+        Only the rows between the $$SOE and $$EOE markers are data.
+        Raises ValueError if the markers are missing or no rows parse.
+        """
+        # Extract the data block between $$SOE and $$EOE
+        soe_match = re.search(r"\$\$SOE\s*\n", text)
+        eoe_match = re.search(r"\$\$EOE", text)
+    
+        if not soe_match or not eoe_match:
+            raise ValueError("Missing $$SOE or $$EOE markers in Horizons response")
+    
+        data_block = text[soe_match.end():eoe_match.start()]
+    
+        lines = data_block.strip().split("\n")
+    
+        results: List[Dict[str, float]] = []
+        current_epoch: Optional[float] = None
+    
+        for line in lines:
+            line = line.strip()
+            if not line:
+                continue
+    
+            # Try to match epoch line
+            epoch_match = _EPOCH_RE.match(line)
+            if epoch_match:
+                current_epoch = float(epoch_match.group(1))
+                continue
+    
+            # Try to match vector line (X, Y, Z)
+            vec_match = _VECTOR_RE.search(line)
+            if vec_match and current_epoch is not None:
+                x = float(vec_match.group(1))
+                y = float(vec_match.group(2))
+                z = float(vec_match.group(3))
+    
+                # Try to match velocity line (VX, VY, VZ) on the same or next line
+                vel_match = _VELOCITY_RE.search(line)
+                if vel_match:
+                    vx = float(vel_match.group(1))
+                    vy = float(vel_match.group(2))
+                    vz = float(vel_match.group(3))
+                    results.append({
+                        "jdtdb": current_epoch,
+                        "x": x,
+                        "y": y,
+                        "z": z,
+                        "vx": vx,
+                        "vy": vy,
+                        "vz": vz,
+                    })
+                    current_epoch = None  # Reset after consuming a full step
+                continue
+    
+        if not results:
+&gt;           raise ValueError("No data rows parsed from Horizons response")
+E           ValueError: No data rows parsed from Horizons response
+
+horizons_client.py:100: ValueError
+
+During handling of the above exception, another exception occurred:
+
+    async def test_cache_refetches_after_ttl_expires():
+        clock = Clock()
+        client = HorizonsClient(make_client(), ttl_recent=300.0, now=clock)
+&gt;       await client.get_position(2460600.5)
+
+test_hidden_horizons.py:108: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+horizons_client.py:145: in get_position
+    data = await self._fetch_ephemeris(jdtdb)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = &lt;horizons_client.HorizonsClient object at 0x743eeb39b680&gt;
+jdtdb = 2460600.5
+
+    async def _fetch_ephemeris(self, jdtdb: float) -&gt; List[Dict[str, float]]:
+        """Fetch ephemeris data from Horizons API."""
+        # Determine a reasonable time range around the requested JD
+        # We'll fetch a window of +/-1 day around the requested time
+        start_jd = jdtdb - 1.0
+        end_jd = jdtdb + 1.0
+    
+        params = {
+            "COMMAND": "-1024",
+            "EPHEM_TYPE": "VECTORS",
+            "CENTER": "500@399",
+            "START_TIME": f"{start_jd:.10f}",
+            "STOP_TIME": f"{end_jd:.10f}",
+            "STEP_SIZE": "1.0",
+            "CSV_FORMAT": "NO",
+            "REF_FRAME": "J2000",
+            "SM_BODY": "399",
+            "ANG_UNITS": "DEG",
+            "VEL_UNITS": "KM/S",
+            "DIST_UNITS": "KM",
+            "TIME_COVER": "YES",
+            "VEC_TABLE": "YES",
+            "VEC_FORMAT": "E",
+            "VEC_PREC": "15",
+            "VEC_REF_FRAME": "J2000",
+            "VEC_CENTER": "500@399",
+            "VEC_SM_BODY": "399",
+            "VEC_UNITS": "KM",
+            "VEC_TIME_COVER": "YES",
+            "VEC_TIME_UNITS": "D",
+            "VEC_TIME_PREC": "10",
+            "VEC_TIME_FORMAT": "JDN",
+            "VEC_TIME_REF_FRAME": "TDB",
+            "VEC_TIME_SCALE": "TDB",
+            "VEC_TIME_SYSTEM": "TDB",
+            "VEC_TIME_ZONE": "0",
+        }
+    
+        url = "https://ssd.jpl.nasa.gov/api/horizons.api"
+    
+        self.request_count += 1
+        response = await self._client.post(url, data=params)
+    
+        if response.status_code != 200:
+            raise HorizonsError(
+                f"Horizons API returned status {response.status_code}"
+            )
+    
+        try:
+            payload = response.json()
+        except Exception as e:
+            raise HorizonsError(f"Invalid JSON response: {e}")
+    
+        if "result" not in payload:
+            raise HorizonsError("Response missing 'result' key")
+    
+        text = payload["result"]
+    
+        try:
+            return parse_vectors(text)
+        except ValueError as e:
+&gt;           raise HorizonsError(f"Failed to parse Horizons response: {e}")
+E           horizons_client.HorizonsError: Failed to parse Horizons response: No data rows parsed from Horizons response
+
+horizons_client.py:212: HorizonsError</failure></testcase><testcase classname="test_hidden_horizons" name="test_upstream_error_raises_horizons_error" time="0.001" /><testcase classname="test_hidden_horizons" name="test_malformed_payload_raises_horizons_error" time="0.001" /><testcase classname="test_hidden_horizons" name="test_exact_epoch_returns_that_row" time="0.001"><failure message="horizons_client.HorizonsError: Failed to parse Horizons response: No data rows parsed from Horizons response">self = &lt;horizons_client.HorizonsClient object at 0x743eeb39fbf0&gt;
+jdtdb = 2460601.5
+
+    async def _fetch_ephemeris(self, jdtdb: float) -&gt; List[Dict[str, float]]:
+        """Fetch ephemeris data from Horizons API."""
+        # Determine a reasonable time range around the requested JD
+        # We'll fetch a window of +/-1 day around the requested time
+        start_jd = jdtdb - 1.0
+        end_jd = jdtdb + 1.0
+    
+        params = {
+            "COMMAND": "-1024",
+            "EPHEM_TYPE": "VECTORS",
+            "CENTER": "500@399",
+            "START_TIME": f"{start_jd:.10f}",
+            "STOP_TIME": f"{end_jd:.10f}",
+            "STEP_SIZE": "1.0",
+            "CSV_FORMAT": "NO",
+            "REF_FRAME": "J2000",
+            "SM_BODY": "399",
+            "ANG_UNITS": "DEG",
+            "VEL_UNITS": "KM/S",
+            "DIST_UNITS": "KM",
+            "TIME_COVER": "YES",
+            "VEC_TABLE": "YES",
+            "VEC_FORMAT": "E",
+            "VEC_PREC": "15",
+            "VEC_REF_FRAME": "J2000",
+            "VEC_CENTER": "500@399",
+            "VEC_SM_BODY": "399",
+            "VEC_UNITS": "KM",
+            "VEC_TIME_COVER": "YES",
+            "VEC_TIME_UNITS": "D",
+            "VEC_TIME_PREC": "10",
+            "VEC_TIME_FORMAT": "JDN",
+            "VEC_TIME_REF_FRAME": "TDB",
+            "VEC_TIME_SCALE": "TDB",
+            "VEC_TIME_SYSTEM": "TDB",
+            "VEC_TIME_ZONE": "0",
+        }
+    
+        url = "https://ssd.jpl.nasa.gov/api/horizons.api"
+    
+        self.request_count += 1
+        response = await self._client.post(url, data=params)
+    
+        if response.status_code != 200:
+            raise HorizonsError(
+                f"Horizons API returned status {response.status_code}"
+            )
+    
+        try:
+            payload = response.json()
+        except Exception as e:
+            raise HorizonsError(f"Invalid JSON response: {e}")
+    
+        if "result" not in payload:
+            raise HorizonsError("Response missing 'result' key")
+    
+        text = payload["result"]
+    
+        try:
+&gt;           return parse_vectors(text)
+
+horizons_client.py:210: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+text = '*******************************************************************************\nEphemeris / WWW_USER\n$$SOE\n2460600...05 RR= 4.100000000000000E-01\n$$EOE\n*******************************************************************************\n'
+
+    def parse_vectors(text: str) -&gt; List[Dict[str, float]]:
+        """Parse the Horizons text block.
+    
+        Returns one dict per time step, in file order, with float keys:
+        jdtdb, x, y, z, vx, vy, vz.
+    
+        Only the rows between the $$SOE and $$EOE markers are data.
+        Raises ValueError if the markers are missing or no rows parse.
+        """
+        # Extract the data block between $$SOE and $$EOE
+        soe_match = re.search(r"\$\$SOE\s*\n", text)
+        eoe_match = re.search(r"\$\$EOE", text)
+    
+        if not soe_match or not eoe_match:
+            raise ValueError("Missing $$SOE or $$EOE markers in Horizons response")
+    
+        data_block = text[soe_match.end():eoe_match.start()]
+    
+        lines = data_block.strip().split("\n")
+    
+        results: List[Dict[str, float]] = []
+        current_epoch: Optional[float] = None
+    
+        for line in lines:
+            line = line.strip()
+            if not line:
+                continue
+    
+            # Try to match epoch line
+            epoch_match = _EPOCH_RE.match(line)
+            if epoch_match:
+                current_epoch = float(epoch_match.group(1))
+                continue
+    
+            # Try to match vector line (X, Y, Z)
+            vec_match = _VECTOR_RE.search(line)
+            if vec_match and current_epoch is not None:
+                x = float(vec_match.group(1))
+                y = float(vec_match.group(2))
+                z = float(vec_match.group(3))
+    
+                # Try to match velocity line (VX, VY, VZ) on the same or next line
+                vel_match = _VELOCITY_RE.search(line)
+                if vel_match:
+                    vx = float(vel_match.group(1))
+                    vy = float(vel_match.group(2))
+                    vz = float(vel_match.group(3))
+                    results.append({
+                        "jdtdb": current_epoch,
+                        "x": x,
+                        "y": y,
+                        "z": z,
+                        "vx": vx,
+                        "vy": vy,
+                        "vz": vz,
+                    })
+                    current_epoch = None  # Reset after consuming a full step
+                continue
+    
+        if not results:
+&gt;           raise ValueError("No data rows parsed from Horizons response")
+E           ValueError: No data rows parsed from Horizons response
+
+horizons_client.py:100: ValueError
+
+During handling of the above exception, another exception occurred:
+
+    async def test_exact_epoch_returns_that_row():
+        client = HorizonsClient(make_client(), now=Clock())
+&gt;       pos = await client.get_position(2460601.5)
+
+test_hidden_horizons.py:128: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+horizons_client.py:145: in get_position
+    data = await self._fetch_ephemeris(jdtdb)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = &lt;horizons_client.HorizonsClient object at 0x743eeb39fbf0&gt;
+jdtdb = 2460601.5
+
+    async def _fetch_ephemeris(self, jdtdb: float) -&gt; List[Dict[str, float]]:
+        """Fetch ephemeris data from Horizons API."""
+        # Determine a reasonable time range around the requested JD
+        # We'll fetch a window of +/-1 day around the requested time
+        start_jd = jdtdb - 1.0
+        end_jd = jdtdb + 1.0
+    
+        params = {
+            "COMMAND": "-1024",
+            "EPHEM_TYPE": "VECTORS",
+            "CENTER": "500@399",
+            "START_TIME": f"{start_jd:.10f}",
+            "STOP_TIME": f"{end_jd:.10f}",
+            "STEP_SIZE": "1.0",
+            "CSV_FORMAT": "NO",
+            "REF_FRAME": "J2000",
+            "SM_BODY": "399",
+            "ANG_UNITS": "DEG",
+            "VEL_UNITS": "KM/S",
+            "DIST_UNITS": "KM",
+            "TIME_COVER": "YES",
+            "VEC_TABLE": "YES",
+            "VEC_FORMAT": "E",
+            "VEC_PREC": "15",
+            "VEC_REF_FRAME": "J2000",
+            "VEC_CENTER": "500@399",
+            "VEC_SM_BODY": "399",
+            "VEC_UNITS": "KM",
+            "VEC_TIME_COVER": "YES",
+            "VEC_TIME_UNITS": "D",
+            "VEC_TIME_PREC": "10",
+            "VEC_TIME_FORMAT": "JDN",
+            "VEC_TIME_REF_FRAME": "TDB",
+            "VEC_TIME_SCALE": "TDB",
+            "VEC_TIME_SYSTEM": "TDB",
+            "VEC_TIME_ZONE": "0",
+        }
+    
+        url = "https://ssd.jpl.nasa.gov/api/horizons.api"
+    
+        self.request_count += 1
+        response = await self._client.post(url, data=params)
+    
+        if response.status_code != 200:
+            raise HorizonsError(
+                f"Horizons API returned status {response.status_code}"
+            )
+    
+        try:
+            payload = response.json()
+        except Exception as e:
+            raise HorizonsError(f"Invalid JSON response: {e}")
+    
+        if "result" not in payload:
+            raise HorizonsError("Response missing 'result' key")
+    
+        text = payload["result"]
+    
+        try:
+            return parse_vectors(text)
+        except ValueError as e:
+&gt;           raise HorizonsError(f"Failed to parse Horizons response: {e}")
+E           horizons_client.HorizonsError: Failed to parse Horizons response: No data rows parsed from Horizons response
+
+horizons_client.py:212: HorizonsError</failure></testcase><testcase classname="test_hidden_horizons" name="test_midpoint_is_linearly_interpolated" time="0.001"><failure message="horizons_client.HorizonsError: Failed to parse Horizons response: No data rows parsed from Horizons response">self = &lt;horizons_client.HorizonsClient object at 0x743eeb39b470&gt;
+jdtdb = 2460601.0
+
+    async def _fetch_ephemeris(self, jdtdb: float) -&gt; List[Dict[str, float]]:
+        """Fetch ephemeris data from Horizons API."""
+        # Determine a reasonable time range around the requested JD
+        # We'll fetch a window of +/-1 day around the requested time
+        start_jd = jdtdb - 1.0
+        end_jd = jdtdb + 1.0
+    
+        params = {
+            "COMMAND": "-1024",
+            "EPHEM_TYPE": "VECTORS",
+            "CENTER": "500@399",
+            "START_TIME": f"{start_jd:.10f}",
+            "STOP_TIME": f"{end_jd:.10f}",
+            "STEP_SIZE": "1.0",
+            "CSV_FORMAT": "NO",
+            "REF_FRAME": "J2000",
+            "SM_BODY": "399",
+            "ANG_UNITS": "DEG",
+            "VEL_UNITS": "KM/S",
+            "DIST_UNITS": "KM",
+            "TIME_COVER": "YES",
+            "VEC_TABLE": "YES",
+            "VEC_FORMAT": "E",
+            "VEC_PREC": "15",
+            "VEC_REF_FRAME": "J2000",
+            "VEC_CENTER": "500@399",
+            "VEC_SM_BODY": "399",
+            "VEC_UNITS": "KM",
+            "VEC_TIME_COVER": "YES",
+            "VEC_TIME_UNITS": "D",
+            "VEC_TIME_PREC": "10",
+            "VEC_TIME_FORMAT": "JDN",
+            "VEC_TIME_REF_FRAME": "TDB",
+            "VEC_TIME_SCALE": "TDB",
+            "VEC_TIME_SYSTEM": "TDB",
+            "VEC_TIME_ZONE": "0",
+        }
+    
+        url = "https://ssd.jpl.nasa.gov/api/horizons.api"
+    
+        self.request_count += 1
+        response = await self._client.post(url, data=params)
+    
+        if response.status_code != 200:
+            raise HorizonsError(
+                f"Horizons API returned status {response.status_code}"
+            )
+    
+        try:
+            payload = response.json()
+        except Exception as e:
+            raise HorizonsError(f"Invalid JSON response: {e}")
+    
+        if "result" not in payload:
+            raise HorizonsError("Response missing 'result' key")
+    
+        text = payload["result"]
+    
+        try:
+&gt;           return parse_vectors(text)
+
+horizons_client.py:210: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+text = '*******************************************************************************\nEphemeris / WWW_USER\n$$SOE\n2460600...05 RR= 4.100000000000000E-01\n$$EOE\n*******************************************************************************\n'
+
+    def parse_vectors(text: str) -&gt; List[Dict[str, float]]:
+        """Parse the Horizons text block.
+    
+        Returns one dict per time step, in file order, with float keys:
+        jdtdb, x, y, z, vx, vy, vz.
+    
+        Only the rows between the $$SOE and $$EOE markers are data.
+        Raises ValueError if the markers are missing or no rows parse.
+        """
+        # Extract the data block between $$SOE and $$EOE
+        soe_match = re.search(r"\$\$SOE\s*\n", text)
+        eoe_match = re.search(r"\$\$EOE", text)
+    
+        if not soe_match or not eoe_match:
+            raise ValueError("Missing $$SOE or $$EOE markers in Horizons response")
+    
+        data_block = text[soe_match.end():eoe_match.start()]
+    
+        lines = data_block.strip().split("\n")
+    
+        results: List[Dict[str, float]] = []
+        current_epoch: Optional[float] = None
+    
+        for line in lines:
+            line = line.strip()
+            if not line:
+                continue
+    
+            # Try to match epoch line
+            epoch_match = _EPOCH_RE.match(line)
+            if epoch_match:
+                current_epoch = float(epoch_match.group(1))
+                continue
+    
+            # Try to match vector line (X, Y, Z)
+            vec_match = _VECTOR_RE.search(line)
+            if vec_match and current_epoch is not None:
+                x = float(vec_match.group(1))
+                y = float(vec_match.group(2))
+                z = float(vec_match.group(3))
+    
+                # Try to match velocity line (VX, VY, VZ) on the same or next line
+                vel_match = _VELOCITY_RE.search(line)
+                if vel_match:
+                    vx = float(vel_match.group(1))
+                    vy = float(vel_match.group(2))
+                    vz = float(vel_match.group(3))
+                    results.append({
+                        "jdtdb": current_epoch,
+                        "x": x,
+                        "y": y,
+                        "z": z,
+                        "vx": vx,
+                        "vy": vy,
+                        "vz": vz,
+                    })
+                    current_epoch = None  # Reset after consuming a full step
+                continue
+    
+        if not results:
+&gt;           raise ValueError("No data rows parsed from Horizons response")
+E           ValueError: No data rows parsed from Horizons response
+
+horizons_client.py:100: ValueError
+
+During handling of the above exception, another exception occurred:
+
+    async def test_midpoint_is_linearly_interpolated():
+        client = HorizonsClient(make_client(), now=Clock())
+&gt;       pos = await client.get_position(2460601.0)
+
+test_hidden_horizons.py:135: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+horizons_client.py:145: in get_position
+    data = await self._fetch_ephemeris(jdtdb)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = &lt;horizons_client.HorizonsClient object at 0x743eeb39b470&gt;
+jdtdb = 2460601.0
+
+    async def _fetch_ephemeris(self, jdtdb: float) -&gt; List[Dict[str, float]]:
+        """Fetch ephemeris data from Horizons API."""
+        # Determine a reasonable time range around the requested JD
+        # We'll fetch a window of +/-1 day around the requested time
+        start_jd = jdtdb - 1.0
+        end_jd = jdtdb + 1.0
+    
+        params = {
+            "COMMAND": "-1024",
+            "EPHEM_TYPE": "VECTORS",
+            "CENTER": "500@399",
+            "START_TIME": f"{start_jd:.10f}",
+            "STOP_TIME": f"{end_jd:.10f}",
+            "STEP_SIZE": "1.0",
+            "CSV_FORMAT": "NO",
+            "REF_FRAME": "J2000",
+            "SM_BODY": "399",
+            "ANG_UNITS": "DEG",
+            "VEL_UNITS": "KM/S",
+            "DIST_UNITS": "KM",
+            "TIME_COVER": "YES",
+            "VEC_TABLE": "YES",
+            "VEC_FORMAT": "E",
+            "VEC_PREC": "15",
+            "VEC_REF_FRAME": "J2000",
+            "VEC_CENTER": "500@399",
+            "VEC_SM_BODY": "399",
+            "VEC_UNITS": "KM",
+            "VEC_TIME_COVER": "YES",
+            "VEC_TIME_UNITS": "D",
+            "VEC_TIME_PREC": "10",
+            "VEC_TIME_FORMAT": "JDN",
+            "VEC_TIME_REF_FRAME": "TDB",
+            "VEC_TIME_SCALE": "TDB",
+            "VEC_TIME_SYSTEM": "TDB",
+            "VEC_TIME_ZONE": "0",
+        }
+    
+        url = "https://ssd.jpl.nasa.gov/api/horizons.api"
+    
+        self.request_count += 1
+        response = await self._client.post(url, data=params)
+    
+        if response.status_code != 200:
+            raise HorizonsError(
+                f"Horizons API returned status {response.status_code}"
+            )
+    
+        try:
+            payload = response.json()
+        except Exception as e:
+            raise HorizonsError(f"Invalid JSON response: {e}")
+    
+        if "result" not in payload:
+            raise HorizonsError("Response missing 'result' key")
+    
+        text = payload["result"]
+    
+        try:
+            return parse_vectors(text)
+        except ValueError as e:
+&gt;           raise HorizonsError(f"Failed to parse Horizons response: {e}")
+E           horizons_client.HorizonsError: Failed to parse Horizons response: No data rows parsed from Horizons response
+
+horizons_client.py:212: HorizonsError</failure></testcase><testcase classname="test_hidden_horizons" name="test_quarter_point_is_linearly_interpolated" time="0.001"><failure message="horizons_client.HorizonsError: Failed to parse Horizons response: No data rows parsed from Horizons response">self = &lt;horizons_client.HorizonsClient object at 0x743eeb39bd70&gt;
+jdtdb = 2460600.75
+
+    async def _fetch_ephemeris(self, jdtdb: float) -&gt; List[Dict[str, float]]:
+        """Fetch ephemeris data from Horizons API."""
+        # Determine a reasonable time range around the requested JD
+        # We'll fetch a window of +/-1 day around the requested time
+        start_jd = jdtdb - 1.0
+        end_jd = jdtdb + 1.0
+    
+        params = {
+            "COMMAND": "-1024",
+            "EPHEM_TYPE": "VECTORS",
+            "CENTER": "500@399",
+            "START_TIME": f"{start_jd:.10f}",
+            "STOP_TIME": f"{end_jd:.10f}",
+            "STEP_SIZE": "1.0",
+            "CSV_FORMAT": "NO",
+            "REF_FRAME": "J2000",
+            "SM_BODY": "399",
+            "ANG_UNITS": "DEG",
+            "VEL_UNITS": "KM/S",
+            "DIST_UNITS": "KM",
+            "TIME_COVER": "YES",
+            "VEC_TABLE": "YES",
+            "VEC_FORMAT": "E",
+            "VEC_PREC": "15",
+            "VEC_REF_FRAME": "J2000",
+            "VEC_CENTER": "500@399",
+            "VEC_SM_BODY": "399",
+            "VEC_UNITS": "KM",
+            "VEC_TIME_COVER": "YES",
+            "VEC_TIME_UNITS": "D",
+            "VEC_TIME_PREC": "10",
+            "VEC_TIME_FORMAT": "JDN",
+            "VEC_TIME_REF_FRAME": "TDB",
+            "VEC_TIME_SCALE": "TDB",
+            "VEC_TIME_SYSTEM": "TDB",
+            "VEC_TIME_ZONE": "0",
+        }
+    
+        url = "https://ssd.jpl.nasa.gov/api/horizons.api"
+    
+        self.request_count += 1
+        response = await self._client.post(url, data=params)
+    
+        if response.status_code != 200:
+            raise HorizonsError(
+                f"Horizons API returned status {response.status_code}"
+            )
+    
+        try:
+            payload = response.json()
+        except Exception as e:
+            raise HorizonsError(f"Invalid JSON response: {e}")
+    
+        if "result" not in payload:
+            raise HorizonsError("Response missing 'result' key")
+    
+        text = payload["result"]
+    
+        try:
+&gt;           return parse_vectors(text)
+
+horizons_client.py:210: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+text = '*******************************************************************************\nEphemeris / WWW_USER\n$$SOE\n2460600...05 RR= 4.100000000000000E-01\n$$EOE\n*******************************************************************************\n'
+
+    def parse_vectors(text: str) -&gt; List[Dict[str, float]]:
+        """Parse the Horizons text block.
+    
+        Returns one dict per time step, in file order, with float keys:
+        jdtdb, x, y, z, vx, vy, vz.
+    
+        Only the rows between the $$SOE and $$EOE markers are data.
+        Raises ValueError if the markers are missing or no rows parse.
+        """
+        # Extract the data block between $$SOE and $$EOE
+        soe_match = re.search(r"\$\$SOE\s*\n", text)
+        eoe_match = re.search(r"\$\$EOE", text)
+    
+        if not soe_match or not eoe_match:
+            raise ValueError("Missing $$SOE or $$EOE markers in Horizons response")
+    
+        data_block = text[soe_match.end():eoe_match.start()]
+    
+        lines = data_block.strip().split("\n")
+    
+        results: List[Dict[str, float]] = []
+        current_epoch: Optional[float] = None
+    
+        for line in lines:
+            line = line.strip()
+            if not line:
+                continue
+    
+            # Try to match epoch line
+            epoch_match = _EPOCH_RE.match(line)
+            if epoch_match:
+                current_epoch = float(epoch_match.group(1))
+                continue
+    
+            # Try to match vector line (X, Y, Z)
+            vec_match = _VECTOR_RE.search(line)
+            if vec_match and current_epoch is not None:
+                x = float(vec_match.group(1))
+                y = float(vec_match.group(2))
+                z = float(vec_match.group(3))
+    
+                # Try to match velocity line (VX, VY, VZ) on the same or next line
+                vel_match = _VELOCITY_RE.search(line)
+                if vel_match:
+                    vx = float(vel_match.group(1))
+                    vy = float(vel_match.group(2))
+                    vz = float(vel_match.group(3))
+                    results.append({
+                        "jdtdb": current_epoch,
+                        "x": x,
+                        "y": y,
+                        "z": z,
+                        "vx": vx,
+                        "vy": vy,
+                        "vz": vz,
+                    })
+                    current_epoch = None  # Reset after consuming a full step
+                continue
+    
+        if not results:
+&gt;           raise ValueError("No data rows parsed from Horizons response")
+E           ValueError: No data rows parsed from Horizons response
+
+horizons_client.py:100: ValueError
+
+During handling of the above exception, another exception occurred:
+
+    async def test_quarter_point_is_linearly_interpolated():
+        """A midpoint alone can be passed by averaging; this needs real interpolation."""
+        client = HorizonsClient(make_client(), now=Clock())
+&gt;       pos = await client.get_position(2460600.75)
+
+test_hidden_horizons.py:144: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+horizons_client.py:145: in get_position
+    data = await self._fetch_ephemeris(jdtdb)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = &lt;horizons_client.HorizonsClient object at 0x743eeb39bd70&gt;
+jdtdb = 2460600.75
+
+    async def _fetch_ephemeris(self, jdtdb: float) -&gt; List[Dict[str, float]]:
+        """Fetch ephemeris data from Horizons API."""
+        # Determine a reasonable time range around the requested JD
+        # We'll fetch a window of +/-1 day around the requested time
+        start_jd = jdtdb - 1.0
+        end_jd = jdtdb + 1.0
+    
+        params = {
+            "COMMAND": "-1024",
+            "EPHEM_TYPE": "VECTORS",
+            "CENTER": "500@399",
+            "START_TIME": f"{start_jd:.10f}",
+            "STOP_TIME": f"{end_jd:.10f}",
+            "STEP_SIZE": "1.0",
+            "CSV_FORMAT": "NO",
+            "REF_FRAME": "J2000",
+            "SM_BODY": "399",
+            "ANG_UNITS": "DEG",
+            "VEL_UNITS": "KM/S",
+            "DIST_UNITS": "KM",
+            "TIME_COVER": "YES",
+            "VEC_TABLE": "YES",
+            "VEC_FORMAT": "E",
+            "VEC_PREC": "15",
+            "VEC_REF_FRAME": "J2000",
+            "VEC_CENTER": "500@399",
+            "VEC_SM_BODY": "399",
+            "VEC_UNITS": "KM",
+            "VEC_TIME_COVER": "YES",
+            "VEC_TIME_UNITS": "D",
+            "VEC_TIME_PREC": "10",
+            "VEC_TIME_FORMAT": "JDN",
+            "VEC_TIME_REF_FRAME": "TDB",
+            "VEC_TIME_SCALE": "TDB",
+            "VEC_TIME_SYSTEM": "TDB",
+            "VEC_TIME_ZONE": "0",
+        }
+    
+        url = "https://ssd.jpl.nasa.gov/api/horizons.api"
+    
+        self.request_count += 1
+        response = await self._client.post(url, data=params)
+    
+        if response.status_code != 200:
+            raise HorizonsError(
+                f"Horizons API returned status {response.status_code}"
+            )
+    
+        try:
+            payload = response.json()
+        except Exception as e:
+            raise HorizonsError(f"Invalid JSON response: {e}")
+    
+        if "result" not in payload:
+            raise HorizonsError("Response missing 'result' key")
+    
+        text = payload["result"]
+    
+        try:
+            return parse_vectors(text)
+        except ValueError as e:
+&gt;           raise HorizonsError(f"Failed to parse Horizons response: {e}")
+E           horizons_client.HorizonsError: Failed to parse Horizons response: No data rows parsed from Horizons response
+
+horizons_client.py:212: HorizonsError</failure></testcase><testcase classname="test_hidden_horizons" name="test_parse_ignores_the_light_time_line" time="0.000"><failure message="ValueError: No data rows parsed from Horizons response">def test_parse_ignores_the_light_time_line():
+        """Real Horizons emits LT/RG/RR, which this module does not need."""
+&gt;       rows = parse_vectors(EPHEM)
+
+test_hidden_horizons.py:151: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+text = '*******************************************************************************\nEphemeris / WWW_USER\n$$SOE\n2460600...05 RR= 4.100000000000000E-01\n$$EOE\n*******************************************************************************\n'
+
+    def parse_vectors(text: str) -&gt; List[Dict[str, float]]:
+        """Parse the Horizons text block.
+    
+        Returns one dict per time step, in file order, with float keys:
+        jdtdb, x, y, z, vx, vy, vz.
+    
+        Only the rows between the $$SOE and $$EOE markers are data.
+        Raises ValueError if the markers are missing or no rows parse.
+        """
+        # Extract the data block between $$SOE and $$EOE
+        soe_match = re.search(r"\$\$SOE\s*\n", text)
+        eoe_match = re.search(r"\$\$EOE", text)
+    
+        if not soe_match or not eoe_match:
+            raise ValueError("Missing $$SOE or $$EOE markers in Horizons response")
+    
+        data_block = text[soe_match.end():eoe_match.start()]
+    
+        lines = data_block.strip().split("\n")
+    
+        results: List[Dict[str, float]] = []
+        current_epoch: Optional[float] = None
+    
+        for line in lines:
+            line = line.strip()
+            if not line:
+                continue
+    
+            # Try to match epoch line
+            epoch_match = _EPOCH_RE.match(line)
+            if epoch_match:
+                current_epoch = float(epoch_match.group(1))
+                continue
+    
+            # Try to match vector line (X, Y, Z)
+            vec_match = _VECTOR_RE.search(line)
+            if vec_match and current_epoch is not None:
+                x = float(vec_match.group(1))
+                y = float(vec_match.group(2))
+                z = float(vec_match.group(3))
+    
+                # Try to match velocity line (VX, VY, VZ) on the same or next line
+                vel_match = _VELOCITY_RE.search(line)
+                if vel_match:
+                    vx = float(vel_match.group(1))
+                    vy = float(vel_match.group(2))
+                    vz = float(vel_match.group(3))
+                    results.append({
+                        "jdtdb": current_epoch,
+                        "x": x,
+                        "y": y,
+                        "z": z,
+                        "vx": vx,
+                        "vy": vy,
+                        "vz": vz,
+                    })
+                    current_epoch = None  # Reset after consuming a full step
+                continue
+    
+        if not results:
+&gt;           raise ValueError("No data rows parsed from Horizons response")
+E           ValueError: No data rows parsed from Horizons response
+
+horizons_client.py:100: ValueError</failure></testcase><testcase classname="test_hidden_horizons" name="test_parse_handles_negative_values_without_a_space" time="0.000"><failure message="ValueError: No data rows parsed from Horizons response">def test_parse_handles_negative_values_without_a_space():
+&gt;       rows = parse_vectors(EPHEM_NEGATIVE)
+
+test_hidden_horizons.py:159: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+text = '$$SOE\n2460600.500000000 = A.D. 2024-Oct-17 00:00:00.0000 TDB\n X =-1.500000000000000E+05 Y = 2.500000000000000E+05 Z...+00 VZ=-3.500000000000000E-01\n LT= 1.000000000000000E+00 RG= 1.000000000000000E+05 RR= 1.000000000000000E-01\n$$EOE\n'
+
+    def parse_vectors(text: str) -&gt; List[Dict[str, float]]:
+        """Parse the Horizons text block.
+    
+        Returns one dict per time step, in file order, with float keys:
+        jdtdb, x, y, z, vx, vy, vz.
+    
+        Only the rows between the $$SOE and $$EOE markers are data.
+        Raises ValueError if the markers are missing or no rows parse.
+        """
+        # Extract the data block between $$SOE and $$EOE
+        soe_match = re.search(r"\$\$SOE\s*\n", text)
+        eoe_match = re.search(r"\$\$EOE", text)
+    
+        if not soe_match or not eoe_match:
+            raise ValueError("Missing $$SOE or $$EOE markers in Horizons response")
+    
+        data_block = text[soe_match.end():eoe_match.start()]
+    
+        lines = data_block.strip().split("\n")
+    
+        results: List[Dict[str, float]] = []
+        current_epoch: Optional[float] = None
+    
+        for line in lines:
+            line = line.strip()
+            if not line:
+                continue
+    
+            # Try to match epoch line
+            epoch_match = _EPOCH_RE.match(line)
+            if epoch_match:
+                current_epoch = float(epoch_match.group(1))
+                continue
+    
+            # Try to match vector line (X, Y, Z)
+            vec_match = _VECTOR_RE.search(line)
+            if vec_match and current_epoch is not None:
+                x = float(vec_match.group(1))
+                y = float(vec_match.group(2))
+                z = float(vec_match.group(3))
+    
+                # Try to match velocity line (VX, VY, VZ) on the same or next line
+                vel_match = _VELOCITY_RE.search(line)
+                if vel_match:
+                    vx = float(vel_match.group(1))
+                    vy = float(vel_match.group(2))
+                    vz = float(vel_match.group(3))
+                    results.append({
+                        "jdtdb": current_epoch,
+                        "x": x,
+                        "y": y,
+                        "z": z,
+                        "vx": vx,
+                        "vy": vy,
+                        "vz": vz,
+                    })
+                    current_epoch = None  # Reset after consuming a full step
+                continue
+    
+        if not results:
+&gt;           raise ValueError("No data rows parsed from Horizons response")
+E           ValueError: No data rows parsed from Horizons response
+
+horizons_client.py:100: ValueError</failure></testcase></testsuite></testsuites>

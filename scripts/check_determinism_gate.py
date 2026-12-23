@@ -7,7 +7,8 @@ whether the harness is reproducible, against four conditions:
   G1  the ordered (turn, call_index, tool_name, arguments) trace is
       byte-identical across every run
   G2  no task flips between completed and failed
-  G3  no deterministic criterion moves (anything that is not judge_rubric)
+  G3  no deterministic criterion moves (anything a judge does not score:
+      not judge_rubric, not checklist)
   G4  weighted_score spread stays within --spread
 
 G1 carries the statistical power. G2 alone is underpowered at n=3: given a
@@ -43,9 +44,12 @@ from collections import defaultdict
 DEFAULT_DB = "results/runs/eval_results.db"
 
 # Everything that is not the judge is supposed to be a pure function of the
-# model's output. Naming the exception rather than listing the deterministic
+# model's output. Naming the exceptions rather than listing the deterministic
 # methods means a method added later is covered without editing this script.
-JUDGE_METHOD = "judge_rubric"
+# checklist is judged too (cut-over 1, H.6): its move between repeats is judge
+# variance. No coding task has one, so the default --dimension coding never saw
+# the difference; planning and research did.
+JUDGED_METHODS = ("judge_rubric", "checklist")
 
 # Substrings that make a divergence self-evidently environmental. Used only to
 # annotate a G1 failure — never to excuse one automatically.
@@ -178,8 +182,8 @@ def deterministic_scores(conn: sqlite3.Connection, run: str, model: str, task: s
         d: n
         for d, n in conn.execute(
             "SELECT dimension, normalized FROM score_details "
-            "WHERE run_id=? AND model_name=? AND task_id=? AND method != ?",
-            (run, model, task, JUDGE_METHOD),
+            "WHERE run_id=? AND model_name=? AND task_id=? AND method NOT IN (?, ?)",
+            (run, model, task, *JUDGED_METHODS),
         )
     }
 

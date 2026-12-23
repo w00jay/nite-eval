@@ -294,6 +294,7 @@ def write_report(
         judge_samples=args.judge_samples if judged else (3 if averaged else 1),
         health_thresholds=HealthThresholds.from_config(cfg),
         canaries={t.id: t.canaries for t in tasks.values() if t.canaries},
+        composite_excluded={t.id for t in tasks.values() if not t.in_composite},
     )
     print(f"report: {path}")
 

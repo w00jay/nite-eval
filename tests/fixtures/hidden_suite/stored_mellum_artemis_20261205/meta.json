@@ -1,0 +1,30 @@
+{
+ "case": "stored_mellum_artemis_20261205",
+ "exit_code": 1,
+ "model": "mellum2.1-12b-a2.5b",
+ "output_tail": "al/lib/python3.12/site-packages/httpx/_client.py:1737: in _send_single_request\n    self.cookies.extract_cookies(response)\n/usr/local/lib/python3.12/site-packages/httpx/_models.py:1106: in extract_cookies\n    urllib_request = self._CookieCompatRequest(response.request)\n/usr/local/lib/python3.12/site-packages/httpx/_models.py:1250: in __init__\n    super().__init__(\n/usr/local/lib/python3.12/urllib/request.py:318: in __init__\n    self.full_url = url\n/usr/local/lib/python3.12/urllib/request.py:344: in full_url\n    self._parse()\n_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ \n\nself = <httpx._models.Cookies._CookieCompatRequest object at 0x0000000000>\n\n    def _parse(self):\n        self.type, rest = _splittype(self._full_url)\n        if self.type is None:\n>           raise ValueError(\"unknown url type: %r\" % self.full_url)\nE           ValueError: unknown url type: '/api/horizons?command=-1024&ephem_type=VECTORS&center=500%40399'\n\n/usr/local/lib/python3.12/urllib/request.py:373: ValueError\n_________________ test_malformed_payload_raises_horizons_error _________________\n\n    async def test_malformed_payload_raises_horizons_error():\n        client = HorizonsClient(make_client(payload=\"garbage with no markers\"), now=Clock())\n        with pytest.raises(HorizonsError):\n>           await client.get_position(2460600.5)\n\ntest_hidden_horizons.py:123: \n_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _\n[... 9418 more chars truncated ...]",
+ "report_problem": null,
+ "run": "run-20261205-011438",
+ "run_code_allowed": {},
+ "scored": {
+  "not_passed": {
+   "test_cache_hit_avoids_a_second_request": "failed",
+   "test_cache_refetches_after_ttl_expires": "failed",
+   "test_exact_epoch_returns_that_row": "failed",
+   "test_malformed_payload_raises_horizons_error": "failed",
+   "test_midpoint_is_linearly_interpolated": "failed",
+   "test_quarter_point_is_linearly_interpolated": "failed",
+   "test_upstream_error_raises_horizons_error": "failed"
+  },
+  "passed": 7,
+  "score": 0.5,
+  "total": 14
+ },
+ "scoring_command": "python -m pytest test_hidden_horizons.py -q -p no:cacheprovider --noconftest -c /dev/null --rootdir . -o asyncio_mode=auto --junitxml=/tmp/nite-hidden/report.xml 2>&1",
+ "source": "stored",
+ "suite": "this commit",
+ "task": "coding_artemis_medium_01",
+ "why": "pytest failure output cut at 8,000 chars (9,337 more), so the stored score was 0 from the exit code",
+ "write_file_only": true,
+ "write_files_replayed": 16
+}

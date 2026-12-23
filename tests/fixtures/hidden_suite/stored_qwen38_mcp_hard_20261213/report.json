@@ -1,0 +1,36 @@
+{"Time":"2026-12-23T04:47:23.841927823Z","Action":"start","Package":"mcpgateway"}
+{"Time":"2026-12-23T04:47:23.847481007Z","Action":"run","Package":"mcpgateway","Test":"TestHiddenToolsListAggregatesAndDedupes"}
+{"Time":"2026-12-23T04:47:23.847516634Z","Action":"output","Package":"mcpgateway","Test":"TestHiddenToolsListAggregatesAndDedupes","Output":"=== RUN   TestHiddenToolsListAggregatesAndDedupes\n"}
+{"Time":"2026-12-23T04:47:23.849395057Z","Action":"output","Package":"mcpgateway","Test":"TestHiddenToolsListAggregatesAndDedupes","Output":"--- PASS: TestHiddenToolsListAggregatesAndDedupes (0.00s)\n"}
+{"Time":"2026-12-23T04:47:23.849421587Z","Action":"pass","Package":"mcpgateway","Test":"TestHiddenToolsListAggregatesAndDedupes","Elapsed":0}
+{"Time":"2026-12-23T04:47:23.8494406Z","Action":"run","Package":"mcpgateway","Test":"TestHiddenToolsCallRoutesToOwningUpstream"}
+{"Time":"2026-12-23T04:47:23.849448554Z","Action":"output","Package":"mcpgateway","Test":"TestHiddenToolsCallRoutesToOwningUpstream","Output":"=== RUN   TestHiddenToolsCallRoutesToOwningUpstream\n"}
+{"Time":"2026-12-23T04:47:23.851087162Z","Action":"output","Package":"mcpgateway","Test":"TestHiddenToolsCallRoutesToOwningUpstream","Output":"--- PASS: TestHiddenToolsCallRoutesToOwningUpstream (0.00s)\n"}
+{"Time":"2026-12-23T04:47:23.851116199Z","Action":"pass","Package":"mcpgateway","Test":"TestHiddenToolsCallRoutesToOwningUpstream","Elapsed":0}
+{"Time":"2026-12-23T04:47:23.851132382Z","Action":"run","Package":"mcpgateway","Test":"TestHiddenBearerAuthInjected"}
+{"Time":"2026-12-23T04:47:23.851140352Z","Action":"output","Package":"mcpgateway","Test":"TestHiddenBearerAuthInjected","Output":"=== RUN   TestHiddenBearerAuthInjected\n"}
+{"Time":"2026-12-23T04:47:23.852238771Z","Action":"output","Package":"mcpgateway","Test":"TestHiddenBearerAuthInjected","Output":"--- PASS: TestHiddenBearerAuthInjected (0.00s)\n"}
+{"Time":"2026-12-23T04:47:23.852272028Z","Action":"pass","Package":"mcpgateway","Test":"TestHiddenBearerAuthInjected","Elapsed":0}
+{"Time":"2026-12-23T04:47:23.852287864Z","Action":"run","Package":"mcpgateway","Test":"TestHiddenAPIKeyAuthInjected"}
+{"Time":"2026-12-23T04:47:23.852295461Z","Action":"output","Package":"mcpgateway","Test":"TestHiddenAPIKeyAuthInjected","Output":"=== RUN   TestHiddenAPIKeyAuthInjected\n"}
+{"Time":"2026-12-23T04:47:23.853152835Z","Action":"output","Package":"mcpgateway","Test":"TestHiddenAPIKeyAuthInjected","Output":"--- PASS: TestHiddenAPIKeyAuthInjected (0.00s)\n"}
+{"Time":"2026-12-23T04:47:23.853178705Z","Action":"pass","Package":"mcpgateway","Test":"TestHiddenAPIKeyAuthInjected","Elapsed":0}
+{"Time":"2026-12-23T04:47:23.853189382Z","Action":"run","Package":"mcpgateway","Test":"TestHiddenUnknownToolReturns404"}
+{"Time":"2026-12-23T04:47:23.853196939Z","Action":"output","Package":"mcpgateway","Test":"TestHiddenUnknownToolReturns404","Output":"=== RUN   TestHiddenUnknownToolReturns404\n"}
+{"Time":"2026-12-23T04:47:23.853946069Z","Action":"output","Package":"mcpgateway","Test":"TestHiddenUnknownToolReturns404","Output":"--- PASS: TestHiddenUnknownToolReturns404 (0.00s)\n"}
+{"Time":"2026-12-23T04:47:23.853971979Z","Action":"pass","Package":"mcpgateway","Test":"TestHiddenUnknownToolReturns404","Elapsed":0}
+{"Time":"2026-12-23T04:47:23.853982973Z","Action":"run","Package":"mcpgateway","Test":"TestHiddenUpstreamTimeoutReturns504"}
+{"Time":"2026-12-23T04:47:23.853990893Z","Action":"output","Package":"mcpgateway","Test":"TestHiddenUpstreamTimeoutReturns504","Output":"=== RUN   TestHiddenUpstreamTimeoutReturns504\n"}
+{"Time":"2026-12-23T04:47:25.856267222Z","Action":"output","Package":"mcpgateway","Test":"TestHiddenUpstreamTimeoutReturns504","Output":"--- PASS: TestHiddenUpstreamTimeoutReturns504 (2.00s)\n"}
+{"Time":"2026-12-23T04:47:25.856301049Z","Action":"pass","Package":"mcpgateway","Test":"TestHiddenUpstreamTimeoutReturns504","Elapsed":2}
+{"Time":"2026-12-23T04:47:25.856314256Z","Action":"run","Package":"mcpgateway","Test":"TestHiddenConcurrentToolsListIsRaceFree"}
+{"Time":"2026-12-23T04:47:25.856323052Z","Action":"output","Package":"mcpgateway","Test":"TestHiddenConcurrentToolsListIsRaceFree","Output":"=== RUN   TestHiddenConcurrentToolsListIsRaceFree\n"}
+{"Time":"2026-12-23T04:47:25.879900185Z","Action":"output","Package":"mcpgateway","Test":"TestHiddenConcurrentToolsListIsRaceFree","Output":"--- PASS: TestHiddenConcurrentToolsListIsRaceFree (0.02s)\n"}
+{"Time":"2026-12-23T04:47:25.879927758Z","Action":"pass","Package":"mcpgateway","Test":"TestHiddenConcurrentToolsListIsRaceFree","Elapsed":0.02}
+{"Time":"2026-12-23T04:47:25.879945519Z","Action":"run","Package":"mcpgateway","Test":"TestHiddenStructuredLogHasRequiredKeys"}
+{"Time":"2026-12-23T04:47:25.879953409Z","Action":"output","Package":"mcpgateway","Test":"TestHiddenStructuredLogHasRequiredKeys","Output":"=== RUN   TestHiddenStructuredLogHasRequiredKeys\n"}
+{"Time":"2026-12-23T04:47:25.882827548Z","Action":"output","Package":"mcpgateway","Test":"TestHiddenStructuredLogHasRequiredKeys","Output":"--- PASS: TestHiddenStructuredLogHasRequiredKeys (0.00s)\n"}
+{"Time":"2026-12-23T04:47:25.882889634Z","Action":"pass","Package":"mcpgateway","Test":"TestHiddenStructuredLogHasRequiredKeys","Elapsed":0}
+{"Time":"2026-12-23T04:47:25.882904472Z","Action":"output","Package":"mcpgateway","Output":"PASS\n"}
+{"Time":"2026-12-23T04:47:25.885147241Z","Action":"output","Package":"mcpgateway","Output":"ok  \tmcpgateway\t2.043s\n"}
+{"Time":"2026-12-23T04:47:25.885779232Z","Action":"pass","Package":"mcpgateway","Elapsed":2.044}

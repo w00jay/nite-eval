@@ -85,7 +85,32 @@ import yaml
 #    pointers, Go TempDir names, /proc's link count, slog JSON clocks and Deno's
 #    SQLite side files, and coding_artemis_medium_01 pins PYTHONHASHSEED=0; a
 #    coding cell that hit one of these takes a different, repeatable path.
-SCORING_EPOCH = 6
+# 7: 2026-12-23, cut-over 1. The judge runs with reasoning off (run_nightly.sh
+#    passes --reasoning off --reasoning-budget 0 and each request sends
+#    enable_thinking false) and judge.max_tokens is 256, down from 2048. A
+#    judgment that yields no score is a failure counted by kind on its row
+#    (details["failed_judgments"]: overflow, truncated, unparsable, transport,
+#    empty, checklist_length; a regex-fallback score is counted as label), and
+#    run health marks a run unhealthy above 2% of judge calls. Flow-Judge is
+#    retired: RewardAnything judges every rubric criterion, which moves
+#    agentic_wine_medium_01's reasoning_quality and practical_output. A task
+#    with an unknown scoring method, or a tool_args_match without
+#    args_must_contain, fails to load. A conversation that ends without an
+#    answer fails as non_answer:<kind> (empty, tool_call_fragment, no_work)
+#    instead of being judged. Hidden suites score from the test runner's own
+#    report, per test named in environment.hidden_tests; a test skipped or not
+#    run counts as not passed. agentic_mcp_hard_01's correct_fix requires
+#    auth_type oauth2; coding_mcp_easy_01, coding_artemis_medium_01,
+#    planning_wine_easy_01 and agentic_wine_medium_01 change their prompt,
+#    suite or fixtures, and coding_mcp_hard_01's suite renames its helpers.
+#    agentic_mcp_hard_01 is in_composite: false, so agentic is over 4 tasks and
+#    the composite over 16 of 17. Not in epoch 7: the judge stays at
+#    --ctx-size 4,096. 16,384 with start-up checks and a 30,240-character code
+#    cap was measured as pass 3 on 2026-12-22 and held out: it met six of its
+#    seven preregistered checks, and on K4b (Pearson r of score with code size,
+#    whole cells passing 90% of hidden tests) it gave +0.421 against the
+#    base's -0.227, where the bar asked for a smaller magnitude.
+SCORING_EPOCH = 7
 
 _FINGERPRINT_CHUNK = 1 << 20
 _VERSION_TIMEOUT_S = 15

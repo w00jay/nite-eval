@@ -1,0 +1,189 @@
+<?xml version="1.0" encoding="utf-8"?><testsuites><testsuite name="pytest" errors="0" failures="14" skipped="0" tests="14" time="0.194" timestamp="2026-12-23T04:57:49.847314+00:00" hostname="158c2910b278"><testcase classname="test_hidden_horizons" name="test_parse_extracts_all_rows" time="0.002"><failure message="NotImplementedError">def test_parse_extracts_all_rows():
+&gt;       rows = parse_vectors(EPHEM)
+
+test_hidden_horizons.py:65: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+text = '*******************************************************************************\nEphemeris / WWW_USER\n$$SOE\n2460600...05 RR= 4.100000000000000E-01\n$$EOE\n*******************************************************************************\n'
+
+    def parse_vectors(text):
+&gt;       raise NotImplementedError
+E       NotImplementedError
+
+horizons_client.py:7: NotImplementedError</failure></testcase><testcase classname="test_hidden_horizons" name="test_parse_ignores_content_outside_the_markers" time="0.001"><failure message="NotImplementedError">def test_parse_ignores_content_outside_the_markers():
+        noisy = EPHEM.replace("Ephemeris / WWW_USER", "X = 9.9E+09 Y = 9.9E+09 Z = 9.9E+09")
+&gt;       rows = parse_vectors(noisy)
+
+test_hidden_horizons.py:74: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+text = '*******************************************************************************\nX = 9.9E+09 Y = 9.9E+09 Z = 9.9E+09\...05 RR= 4.100000000000000E-01\n$$EOE\n*******************************************************************************\n'
+
+    def parse_vectors(text):
+&gt;       raise NotImplementedError
+E       NotImplementedError
+
+horizons_client.py:7: NotImplementedError</failure></testcase><testcase classname="test_hidden_horizons" name="test_parse_records_the_epoch" time="0.000"><failure message="NotImplementedError">def test_parse_records_the_epoch():
+&gt;       rows = parse_vectors(EPHEM)
+
+test_hidden_horizons.py:80: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+text = '*******************************************************************************\nEphemeris / WWW_USER\n$$SOE\n2460600...05 RR= 4.100000000000000E-01\n$$EOE\n*******************************************************************************\n'
+
+    def parse_vectors(text):
+&gt;       raise NotImplementedError
+E       NotImplementedError
+
+horizons_client.py:7: NotImplementedError</failure></testcase><testcase classname="test_hidden_horizons" name="test_parse_rejects_missing_markers" time="0.000"><failure message="NotImplementedError">def test_parse_rejects_missing_markers():
+        with pytest.raises(ValueError):
+&gt;           parse_vectors("no markers here at all")
+
+test_hidden_horizons.py:87: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+text = 'no markers here at all'
+
+    def parse_vectors(text):
+&gt;       raise NotImplementedError
+E       NotImplementedError
+
+horizons_client.py:7: NotImplementedError</failure></testcase><testcase classname="test_hidden_horizons" name="test_parse_rejects_empty_block" time="0.000"><failure message="NotImplementedError">def test_parse_rejects_empty_block():
+        with pytest.raises(ValueError):
+&gt;           parse_vectors("$$SOE\n$$EOE\n")
+
+test_hidden_horizons.py:92: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+text = '$$SOE\n$$EOE\n'
+
+    def parse_vectors(text):
+&gt;       raise NotImplementedError
+E       NotImplementedError
+
+horizons_client.py:7: NotImplementedError</failure></testcase><testcase classname="test_hidden_horizons" name="test_cache_hit_avoids_a_second_request" time="0.001"><failure message="NotImplementedError">async def test_cache_hit_avoids_a_second_request():
+&gt;       client = HorizonsClient(make_client(), now=Clock())
+
+test_hidden_horizons.py:99: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = &lt;horizons_client.HorizonsClient object at 0x733f85d9f0b0&gt;
+client = &lt;httpx.AsyncClient object at 0x733f862a54f0&gt;
+kwargs = {'now': &lt;test_hidden_horizons.Clock object at 0x733f85d9f080&gt;}
+
+    def __init__(self, client, **kwargs):
+&gt;       raise NotImplementedError
+E       NotImplementedError
+
+horizons_client.py:12: NotImplementedError</failure></testcase><testcase classname="test_hidden_horizons" name="test_cache_refetches_after_ttl_expires" time="0.001"><failure message="NotImplementedError">async def test_cache_refetches_after_ttl_expires():
+        clock = Clock()
+&gt;       client = HorizonsClient(make_client(), ttl_recent=300.0, now=clock)
+
+test_hidden_horizons.py:107: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = &lt;horizons_client.HorizonsClient object at 0x733f862ec0e0&gt;
+client = &lt;httpx.AsyncClient object at 0x733f85d9fbc0&gt;
+kwargs = {'now': &lt;test_hidden_horizons.Clock object at 0x733f85d9fe00&gt;, 'ttl_recent': 300.0}
+
+    def __init__(self, client, **kwargs):
+&gt;       raise NotImplementedError
+E       NotImplementedError
+
+horizons_client.py:12: NotImplementedError</failure></testcase><testcase classname="test_hidden_horizons" name="test_upstream_error_raises_horizons_error" time="0.001"><failure message="NotImplementedError">async def test_upstream_error_raises_horizons_error():
+&gt;       client = HorizonsClient(make_client(status=500), now=Clock())
+
+test_hidden_horizons.py:115: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = &lt;horizons_client.HorizonsClient object at 0x733f862ec3e0&gt;
+client = &lt;httpx.AsyncClient object at 0x733f862edfa0&gt;
+kwargs = {'now': &lt;test_hidden_horizons.Clock object at 0x733f862ec380&gt;}
+
+    def __init__(self, client, **kwargs):
+&gt;       raise NotImplementedError
+E       NotImplementedError
+
+horizons_client.py:12: NotImplementedError</failure></testcase><testcase classname="test_hidden_horizons" name="test_malformed_payload_raises_horizons_error" time="0.001"><failure message="NotImplementedError">async def test_malformed_payload_raises_horizons_error():
+&gt;       client = HorizonsClient(make_client(payload="garbage with no markers"), now=Clock())
+
+test_hidden_horizons.py:121: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = &lt;horizons_client.HorizonsClient object at 0x733f862ed9d0&gt;
+client = &lt;httpx.AsyncClient object at 0x733f862ec2f0&gt;
+kwargs = {'now': &lt;test_hidden_horizons.Clock object at 0x733f862ed9a0&gt;}
+
+    def __init__(self, client, **kwargs):
+&gt;       raise NotImplementedError
+E       NotImplementedError
+
+horizons_client.py:12: NotImplementedError</failure></testcase><testcase classname="test_hidden_horizons" name="test_exact_epoch_returns_that_row" time="0.001"><failure message="NotImplementedError">async def test_exact_epoch_returns_that_row():
+&gt;       client = HorizonsClient(make_client(), now=Clock())
+
+test_hidden_horizons.py:127: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = &lt;horizons_client.HorizonsClient object at 0x733f862ef050&gt;
+client = &lt;httpx.AsyncClient object at 0x733f862ed3d0&gt;
+kwargs = {'now': &lt;test_hidden_horizons.Clock object at 0x733f862ef020&gt;}
+
+    def __init__(self, client, **kwargs):
+&gt;       raise NotImplementedError
+E       NotImplementedError
+
+horizons_client.py:12: NotImplementedError</failure></testcase><testcase classname="test_hidden_horizons" name="test_midpoint_is_linearly_interpolated" time="0.001"><failure message="NotImplementedError">async def test_midpoint_is_linearly_interpolated():
+&gt;       client = HorizonsClient(make_client(), now=Clock())
+
+test_hidden_horizons.py:134: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = &lt;horizons_client.HorizonsClient object at 0x733f86257740&gt;
+client = &lt;httpx.AsyncClient object at 0x733f86254fb0&gt;
+kwargs = {'now': &lt;test_hidden_horizons.Clock object at 0x733f862575c0&gt;}
+
+    def __init__(self, client, **kwargs):
+&gt;       raise NotImplementedError
+E       NotImplementedError
+
+horizons_client.py:12: NotImplementedError</failure></testcase><testcase classname="test_hidden_horizons" name="test_quarter_point_is_linearly_interpolated" time="0.001"><failure message="NotImplementedError">async def test_quarter_point_is_linearly_interpolated():
+        """A midpoint alone can be passed by averaging; this needs real interpolation."""
+&gt;       client = HorizonsClient(make_client(), now=Clock())
+
+test_hidden_horizons.py:143: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = &lt;horizons_client.HorizonsClient object at 0x733f86254a40&gt;
+client = &lt;httpx.AsyncClient object at 0x733f86257f80&gt;
+kwargs = {'now': &lt;test_hidden_horizons.Clock object at 0x733f86254a10&gt;}
+
+    def __init__(self, client, **kwargs):
+&gt;       raise NotImplementedError
+E       NotImplementedError
+
+horizons_client.py:12: NotImplementedError</failure></testcase><testcase classname="test_hidden_horizons" name="test_parse_ignores_the_light_time_line" time="0.000"><failure message="NotImplementedError">def test_parse_ignores_the_light_time_line():
+        """Real Horizons emits LT/RG/RR, which this module does not need."""
+&gt;       rows = parse_vectors(EPHEM)
+
+test_hidden_horizons.py:151: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+text = '*******************************************************************************\nEphemeris / WWW_USER\n$$SOE\n2460600...05 RR= 4.100000000000000E-01\n$$EOE\n*******************************************************************************\n'
+
+    def parse_vectors(text):
+&gt;       raise NotImplementedError
+E       NotImplementedError
+
+horizons_client.py:7: NotImplementedError</failure></testcase><testcase classname="test_hidden_horizons" name="test_parse_handles_negative_values_without_a_space" time="0.000"><failure message="NotImplementedError">def test_parse_handles_negative_values_without_a_space():
+&gt;       rows = parse_vectors(EPHEM_NEGATIVE)
+
+test_hidden_horizons.py:159: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+text = '$$SOE\n2460600.500000000 = A.D. 2024-Oct-17 00:00:00.0000 TDB\n X =-1.500000000000000E+05 Y = 2.500000000000000E+05 Z...+00 VZ=-3.500000000000000E-01\n LT= 1.000000000000000E+00 RG= 1.000000000000000E+05 RR= 1.000000000000000E-01\n$$EOE\n'
+
+    def parse_vectors(text):
+&gt;       raise NotImplementedError
+E       NotImplementedError
+
+horizons_client.py:7: NotImplementedError</failure></testcase></testsuite></testsuites>

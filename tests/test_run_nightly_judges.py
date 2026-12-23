@@ -1,4 +1,5 @@
-"""run_nightly.sh starts both judges with llama-server's prompt cache off (scoring epoch 6)."""
+"""run_nightly.sh starts both judges with llama-server's prompt cache off (scoring epoch 6)
+and with reasoning off (cut-over 1, change 1)."""
 
 import re
 from pathlib import Path
@@ -29,3 +30,24 @@ def test_start_judge_keeps_the_measured_judge_flags():
 
 def test_start_judge_is_the_only_place_a_judge_server_starts():
     assert SCRIPT.read_text().count(LAUNCH) == 1
+
+
+def test_start_judge_turns_reasoning_off():
+    # Change 1. --reasoning off sets the template's enable_thinking to false and
+    # --reasoning-budget 0 ends any thinking at once (llama.cpp common/arg.cpp).
+    joined = " ".join(_judge_args())
+    assert "--reasoning off" in joined
+    assert "--reasoning-budget 0" in joined
+
+
+def test_one_judge_starts_and_it_is_reward_anything():
+    # Change 7: Flow-Judge retired. start_judge is called once, for RewardAnything.
+    text = SCRIPT.read_text()
+    calls = re.findall(r"^start_judge (.*)$", text, re.M)
+    assert calls == ['"$REWARD_MODEL" "$REWARD_PORT" "reward-anything" "${REWARD_GPU_UUID:-}"']
+
+
+def test_nothing_in_the_script_starts_or_tracks_flow_judge():
+    text = SCRIPT.read_text()
+    for name in ("FLOW_MODEL", "FLOW_PORT", "STARTED_FLOW", "flow-judge"):
+        assert name not in text, name

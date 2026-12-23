@@ -94,3 +94,16 @@ def test_every_declared_tool_is_mocked_or_a_named_distractor():
             if tool not in scoring_text:
                 missing.append(f"{path.name}: {tool}")
     assert missing == [], f"tools declared with neither mocks nor a scoring reason: {missing}"
+
+
+def test_check_drinking_window_answers_every_bottle_asked_for():
+    """bonsai2 asked for [b001, b002, b004] in run-20261212-060141.
+
+    A mock keyed on b001 answered with the three whites only, so b004's window
+    was silently missing. The fixture must answer every id it knows.
+    """
+    env = _env("agentic/agentic_wine_medium_01.yaml")
+    asked = ["b001", "b002", "b004"]
+    result = env.call("check_drinking_window", {"bottle_ids": asked})
+    returned = {w["bottle_id"] for w in result["content"]["windows"]}
+    assert set(asked) <= returned

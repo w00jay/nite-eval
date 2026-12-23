@@ -16,6 +16,10 @@ import sqlite3
 import time
 from dataclasses import dataclass
 from pathlib import Path
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from collections.abc import Collection
 
 logger = logging.getLogger(__name__)
 
@@ -548,7 +552,9 @@ class ResultsDB:
             for row in cursor.fetchall()
         ]
 
-    def get_dimension_averages(self, run_id: str, model_name: str) -> dict[str, float]:
+    def get_dimension_averages(
+        self, run_id: str, model_name: str, exclude_tasks: Collection[str] = ()
+    ) -> dict[str, float]:
         """Get average weighted score per dimension for a model.
 
         A failed task scores 0 in its dimension rather than being left out.
@@ -567,15 +573,20 @@ class ResultsDB:
 
         This changes what every dimension score means. Numbers from before it
         are not comparable to numbers after, for any model.
+
+        `exclude_tasks` are run and shown but left out of the means, and so out
+        of the composite (a task's `in_composite: false`, cut-over 1).
         """
+        excluded = sorted(exclude_tasks)
+        not_in = f"AND task_id NOT IN ({', '.join('?' * len(excluded))}) " if excluded else ""
         cursor = self._conn.execute(
             "SELECT dimension, "
             "AVG(CASE WHEN status IN ('completed', 'failed') "
             "    THEN COALESCE(weighted_score, 0.0) END) "
-            "FROM task_results WHERE run_id = ? AND model_name = ? "
+            f"FROM task_results WHERE run_id = ? AND model_name = ? {not_in}"
             "GROUP BY dimension "
             "HAVING SUM(CASE WHEN status IN ('completed', 'failed') THEN 1 ELSE 0 END) > 0",
-            (run_id, model_name),
+            (run_id, model_name, *excluded),
         )
         return {row[0]: row[1] for row in cursor.fetchall()}
 

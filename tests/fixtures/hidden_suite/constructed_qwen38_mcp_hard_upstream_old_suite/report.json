@@ -1,0 +1,3 @@
+{"Time":"2026-12-23T04:44:41.91272955Z","Action":"start","Package":"mcpgateway"}
+{"Time":"2026-12-23T04:44:41.912869307Z","Action":"output","Package":"mcpgateway","Output":"FAIL\tmcpgateway [build failed]\n"}
+{"Time":"2026-12-23T04:44:41.912881335Z","Action":"fail","Package":"mcpgateway","Elapsed":0}

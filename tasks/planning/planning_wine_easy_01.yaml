@@ -67,6 +67,20 @@ mock_responses:
           p95: 31.4
         measured_on: 4032x3024 label photographs straight from the camera roll
         note: figures are from this project's own instrumentation, not vendor documentation
+  # The same question asked the other way round (D7, cut-over 1). On 12-19,
+  # muse, qwen3.6 and qwen4-iq3s sent tech_a "Supabase Edge Functions" and
+  # tech_b "Claude Vision API" and got no latency figures.
+  - match:
+      tech_a_contains: edge function
+      tech_b_contains: claude vision
+    response:
+      content:
+        edge_function_wall_clock_limit_s: 9.5
+        observed_vision_latency_s:
+          p50: 14.2
+          p95: 31.4
+        measured_on: 4032x3024 label photographs straight from the camera roll
+        note: figures are from this project's own instrumentation, not vendor documentation
   - match:
       tech_a_contains: edge function
     response:

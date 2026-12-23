@@ -15,6 +15,27 @@ logger = logging.getLogger(__name__)
 
 DEFAULT_TASKS_DIR = Path("tasks")
 
+# Every method orchestrator.score_task dispatches on. A name outside this set
+# used to be logged and dropped at scoring time, so its weight vanished from the
+# task without anything failing (cut-over 1, A.8). It is now a load error.
+SCORING_METHODS = frozenset(
+    {
+        "judge_rubric",
+        "checklist",
+        "contains_check",
+        "sequence_match",
+        "subset_match",
+        "tool_args_match",
+        "tool_absence",
+        "tool_ordering",
+        "automated",
+        # No implementation; scored as excluded weight, never as a number.
+        "deterministic",
+        "partial_match",
+        "exact_match",
+    }
+)
+
 
 @dataclass
 class TaskDefinition:
@@ -52,6 +73,9 @@ class TaskDefinition:
     # Facts the fixture author invented, so citing one proves retrieval. Feeds
     # the report-only grounding flag (grounding.py), never a score.
     canaries: list[str] = field(default_factory=list)
+    # False keeps the task in the run and the report but out of its dimension's
+    # mean, and so out of the composite (agentic_mcp_hard_01 from cut-over 1).
+    in_composite: bool = True
 
     @property
     def judge_dimensions(self) -> list[str]:
@@ -102,10 +126,38 @@ def _canaries(data: dict[str, Any], path: Path) -> list[str]:
     return canaries
 
 
+def _validate_scoring(data: dict[str, Any], path: Path) -> None:
+    """Refuse a scoring config that would load and then score silently."""
+    scoring = data.get("scoring") or {}
+    for name, cfg in scoring.items():
+        method = (cfg or {}).get("method")
+        if method not in SCORING_METHODS:
+            raise ValueError(f"{path}: criterion {name!r} has unknown scoring method {method!r}")
+    uses_args = any((cfg or {}).get("method") == "tool_args_match" for cfg in scoring.values())
+    if uses_args and not any(entry.get("args_must_contain") for entry in data.get("expected_tool_sequence") or []):
+        raise ValueError(
+            f"{path}: a tool_args_match criterion needs args_must_contain on at least one "
+            "expected_tool_sequence entry; with none it scores 1.0 for any calls. A re-score "
+            "of a run recorded before scoring epoch 7 loads that run's own tasks: pass "
+            "--tasks-dir with the current tasks."
+        )
+    environment = data.get("environment") or {}
+    if environment.get("image") and (scoring.get("test_pass_rate") or {}).get("method") == "automated":
+        declared = environment.get("hidden_tests")
+        if not isinstance(declared, list) or not declared or not all(isinstance(t, str) and t for t in declared):
+            raise ValueError(
+                f"{path}: test_pass_rate is counted against environment.hidden_tests, "
+                "a non-empty list of the hidden suite's test names"
+            )
+    if not isinstance(data.get("in_composite", True), bool):
+        raise ValueError(f"{path}: in_composite must be true or false: {data['in_composite']!r}")
+
+
 def load_task(path: Path) -> TaskDefinition:
     """Load a single task from a YAML file."""
     with open(path) as f:
         data = yaml.safe_load(f)
+    _validate_scoring(data, path)
 
     return TaskDefinition(
         id=data["id"],
@@ -130,6 +182,7 @@ def load_task(path: Path) -> TaskDefinition:
         expected_tool_ordering=data.get("expected_tool_ordering", []),
         environment=data.get("environment", {}),
         canaries=_canaries(data, path),
+        in_composite=data.get("in_composite", True),
     )
 
 
