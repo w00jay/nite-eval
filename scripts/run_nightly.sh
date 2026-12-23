@@ -57,6 +57,8 @@ fi
 
 # shellcheck source=lib/heartbeat.sh
 . "$PROJECT_DIR/scripts/lib/heartbeat.sh"
+# shellcheck source=lib/card_lock.sh
+. "$PROJECT_DIR/scripts/lib/card_lock.sh"
 
 # Config
 TARGET_GPU="${NITE_TARGET_GPU:-${TARGET_GPU:-1}}"
@@ -164,6 +166,12 @@ if [ "$STALE" -gt 0 ]; then
     nvidia-smi --query-compute-apps=pid,gpu_uuid,used_memory --format=csv,noheader | sed 's/^/         /'
 fi
 echo "GPU assignment OK (target=${TARGET_GPU_UUID}, judge=${JUDGE_GPU_UUID})"
+
+# --- Card locks (cut-over 1) ---
+# The same lock files the day jobs hold on each card. Waits up to 2 h, then
+# exits 1 with "card lock held"; the EXIT trap still runs. The judge's card is
+# the one start_judge below uses: REWARD_GPU_UUID if set, else JUDGE_GPU_UUID.
+take_card_locks "target=$TARGET_GPU_UUID" "judge=${REWARD_GPU_UUID:-$JUDGE_GPU_UUID}"
 
 # --- Build missing or stale coding sandbox images ---
 # Each image is labelled with the sha256 of the Dockerfile it came from. An
