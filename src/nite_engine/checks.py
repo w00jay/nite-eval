@@ -165,8 +165,9 @@ def unchanged(id: str, paths: list[str], kind: str = GATE, ability: str | None =
     return _make(id, kind, (GATE,), fn, ability)
 
 
-def last_json(text: str) -> Any:
-    """The last top-level JSON value in the text, fenced or bare; None when there is none."""
+def last_json_object(text: str) -> dict | None:
+    """The last top-level JSON object in the text, fenced or bare. A list or scalar after it does not displace
+    it, so a footnote such as "(see [1])" after the answer object leaves the object as the answer."""
     dec, best, pos = json.JSONDecoder(), None, 0
     while (start := min((i for i in (text.find("{", pos), text.find("[", pos)) if i != -1), default=-1)) != -1:
         try:
@@ -174,7 +175,9 @@ def last_json(text: str) -> Any:
         except ValueError:
             pos = start + 1
             continue
-        best, pos = obj, end
+        if isinstance(obj, dict):
+            best = obj
+        pos = end
     return best
 
 
@@ -186,7 +189,7 @@ def answer(
     kind: str = OUTCOME,
     ability: str | None = None,
 ) -> Check:
-    """A structured answer: the last JSON value of the final turn, or ("submit", tool) for that call's arguments.
+    """A structured answer: the last JSON object of the final turn, or ("submit", tool) for that call's arguments.
 
     `model` is an optional pydantic class the answer must validate against.
     """
@@ -195,7 +198,7 @@ def answer(
 
     def fn(t: Trace) -> tuple[bool, str]:
         if source == "final":
-            obj = last_json(t.answer)
+            obj = last_json_object(t.answer)
         else:
             hits = _calls(t, source[1])
             obj = hits[-1]["args"] if hits else None

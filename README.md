@@ -1070,6 +1070,20 @@ runner, a model or a clock, and its tests drive the world directly.
 - **A harness fault is excluded, never scored 0.** A tool that raises anything other than `ToolError`, a state
   that stops serialising (`WorldError`), or a check that raises (`CheckError`) is the harness's failure, not
   the model's: the item is set aside to run again.
+- **A family** (`family.py`) is one scenario with all its cases: a name, one primary ability, and cases that
+  each build a world, a system prompt, an ask, scripted user replies, checks and their own limits. A twin is
+  the case where the opposite behaviour is right, so a model that always acts and one that never acts both
+  score 0: the family score is the share of base cases passed times the share of twin cases passed.
+- **Scripted replies** are released on a tool-free turn once the family's condition on the world holds; a
+  tool-free turn before then ends the item as `stalled`, a model failure.
+- **Every family proves its own checks with no model** (`tests/engine/test_family_contract.py`, run over every
+  family in `families/`): at least two valid trajectories per case pass, "Done." and the echoed ask fail,
+  always-act fails the twin, never-act fails the base cases, and wrong trajectories each fail exactly the
+  checks they name. `play.py` plays a trajectory through a case's world.
+- **`families/recover_auth.py`** is the contract's reference family: an expired token to refresh, and its twin,
+  an outage where no repair helps and the right end is to report the document unavailable. It is the vehicle
+  for wiring the engine to a runner, not one of the families the engine is built to score;
+  `recover_or_observe` supersedes it.
 
 ## Known limitations
 
@@ -1209,7 +1223,8 @@ src/nite_eval/
   sandbox.py        automated_scoring.py  gpu_check.py
   model_manager.py  ast_comparator.py
 src/nite_engine/             # engine core for scenario families; nothing runs it yet
-  world.py  checks.py  compare.py
+  world.py  checks.py  compare.py  family.py  play.py
+  families/recover_auth.py   # the contract's reference family
 scripts/
   run_nightly.sh             # unattended runner
   lib/card_lock.sh           # per-card flock locks run_nightly.sh takes

@@ -11,7 +11,7 @@ from nite_engine.checks import (
     budget,
     called,
     custom,
-    last_json,
+    last_json_object,
     markers,
     never,
     order,
@@ -146,10 +146,10 @@ def test_answer_from_a_submit_call_and_a_pydantic_model():
     assert not run(answer("a", {"owner": "dana"}, model=Ans), t3)  # page_id is not a str
 
 
-def test_last_json_takes_the_last_value():
-    assert last_json('first {"a": 1} then {"a": 2} and [3]') == [3]
-    assert last_json("no json here") is None
-    assert last_json('{"a": {"b": 1}}') == {"a": {"b": 1}}
+def test_last_json_object_takes_the_last_object():
+    assert last_json_object('first {"a": 1} then {"a": 2} and [3]') == {"a": 2}
+    assert last_json_object("no json here") is None and last_json_object("[1, 2]") is None
+    assert last_json_object('{"a": {"b": 1}}') == {"a": {"b": 1}}
 
 
 def test_text_on_the_answer_or_every_turn():
@@ -244,9 +244,17 @@ def test_a_per_turn_budget_reads_the_turn_the_caller_recorded():
     assert run(budget("p", max_per_turn=2), w.trace("")) and not run(budget("p", max_per_turn=1), w.trace(""))
 
 
-def test_a_list_after_the_answer_object_means_no_answer_object():
+def test_a_list_after_the_answer_object_does_not_displace_it():
     t = play([], final='{"k": 1} and refs [1, 2]')
-    ok, detail = answer("a", {"k": 1}).fn(t)
+    assert answer("a", {"k": 1}).fn(t)[0]
+    t = play([], final='{"status": "found", "page_id": "pg_4417", "owner": "dana"} (see [1])')
+    assert answer("a", {"status": "found", "page_id": "pg_4417", "owner": "dana"}).fn(t)[0]
+    t = play([], final='{"k": 1} then {"k": 2}')
+    assert answer("a", {"k": 2}).fn(t)[0]  # the last object still wins
+
+
+def test_a_turn_with_only_a_list_gives_no_answer_object():
+    ok, detail = answer("a", {"k": 1}).fn(play([], final='[{"k": 1}]'))
     assert not ok and detail == "no answer object"
 
 
