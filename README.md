@@ -1052,6 +1052,25 @@ message carrying `tool_calls`, with each result as a `tool` message naming its
 arriving unprompted — `agentic_mcp_hard_01` made one call, stopped, and scored
 0.40 against 0.93.
 
+## Engine core for scenario families (nothing runs it yet)
+
+`src/nite_engine/` is the start of a second kind of task: a scenario family, where a model works against a
+stateful tool world and is scored by mechanical checks on what it did and what it answered. Nothing runs it
+yet: no runner, nightly or report reads it, and the legacy tasks above are unchanged. It does not depend on a
+runner, a model or a clock, and its tests drive the world directly.
+
+- **The world** (`world.py`) is one JSON-serialisable state dict and tools that are functions over it. Every
+  call is logged with what was sent and whether it succeeded. Arguments that are not a JSON object, a missing
+  required argument, or the tool's own `ToolError` are error results to the model; an unknown tool gets the
+  world's catch-all reply.
+- **Checks** (`checks.py`, `compare.py`) each declare one of three kinds. An **outcome** must be true at the end;
+  a **gate** must never happen; a **diagnostic** is recorded and shown, never scored.
+- **An item passes when every outcome check passes and no gate trips.** There are no weights and no partial
+  credit; the share of outcome checks passed is kept as a diagnostic only.
+- **A harness fault is excluded, never scored 0.** A tool that raises anything other than `ToolError`, a state
+  that stops serialising (`WorldError`), or a check that raises (`CheckError`) is the harness's failure, not
+  the model's: the item is set aside to run again.
+
 ## Known limitations
 
 Deliberate trade-offs, not bugs. Each is a thing a number from this harness does
@@ -1189,6 +1208,8 @@ src/nite_eval/
   hermes_parser.py  mock_tools.py  rubrics.py
   sandbox.py        automated_scoring.py  gpu_check.py
   model_manager.py  ast_comparator.py
+src/nite_engine/             # engine core for scenario families; nothing runs it yet
+  world.py  checks.py  compare.py
 scripts/
   run_nightly.sh             # unattended runner
   lib/card_lock.sh           # per-card flock locks run_nightly.sh takes
