@@ -255,10 +255,9 @@ def run_header(p: Printer, conn: sqlite3.Connection, run: sqlite3.Row, sc: sqlit
               f"excluded {fs['excluded']}")  # fmt: skip
         if fs["missing"]:
             p.wrap(f"no item in this run for cases {', '.join(fs['missing'])}", "")
-    kinds = [r["kind"] for r in rows]
-    p.say(f"items {len(rows)}: passed {sum(1 for r in rows if r['passed'] == 1)}, "
-          f"failed {sum(1 for r in rows if r['passed'] == 0)} (model failures {kinds.count('model_failure')}), "
-          f"excluded {sum(1 for r in rows if r['passed'] is None)}")  # fmt: skip
+    k = store.item_counts(rows)
+    p.say(f"items {k['items']}: passed {k['passed']}, failed {k['failed']} (model failures {k['model_failures']}), "
+          f"excluded {k['excluded']}")  # fmt: skip
     p.say()
 
 

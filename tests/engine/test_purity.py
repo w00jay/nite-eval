@@ -2,8 +2,8 @@
 
 Everything under `src/nite_engine` outside `hook/` imports no Inspect, no `dotenv`, no `nite_eval`, no clock and no
 randomness, and nothing outside `hook/` imports `hook`. The core, the families, the player, the store, the
-re-score and the view are imported, and the families played, in a fresh interpreter where `inspect_ai` and
-`nite_eval` cannot be imported at all.
+re-score, the view and the table are imported, and the families played, in a fresh interpreter where `inspect_ai`
+and `nite_eval` cannot be imported at all.
 """
 
 import ast
@@ -54,7 +54,7 @@ BLOCKED = textwrap.dedent(
     import sys
     sys.modules["inspect_ai"] = None  # any import of it now raises ImportError
     sys.modules["nite_eval"] = None
-    import nite_engine, nite_engine.episode, nite_engine.store, nite_engine.rescore, nite_engine.view
+    import nite_engine, nite_engine.episode, nite_engine.store, nite_engine.rescore, nite_engine.view, nite_engine.table
     from nite_engine.families import registered
     from nite_engine.play import play
     played = [play(f.build(c), f.trajectories(c, f.cases[c].params)[0]).passed for f in registered() for c in f.cases]

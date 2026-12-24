@@ -203,6 +203,20 @@ def item_scores(conn: sqlite3.Connection, scoring_id: int) -> list[sqlite3.Row]:
     ).fetchall()
 
 
+def item_counts(rows: list[sqlite3.Row]) -> dict[str, int]:
+    """Counts over one scoring's item rows (`item_scores`). An item with no verdict (a harness fault, a diverged
+    replay) is excluded: it is in `items` and `excluded` and in no other count. `completed` is the scored items
+    the model answered, so `passed / scored` is over all items and `passed_completed / completed` over the items
+    the model completed. The view's run header and the table both read these."""
+    scored = [r for r in rows if r["passed"] is not None]
+    answered = [r for r in scored if r["kind"] == "answered"]
+    return {"items": len(rows), "passed": sum(r["passed"] == 1 for r in scored),
+            "failed": sum(r["passed"] == 0 for r in scored),
+            "model_failures": sum(r["kind"] == "model_failure" for r in rows), "excluded": len(rows) - len(scored),
+            "scored": len(scored), "completed": len(answered),
+            "passed_completed": sum(r["passed"] == 1 for r in answered)}  # fmt: skip
+
+
 def family_score(conn: sqlite3.Connection, run_id: str, scoring_id: int | None = None) -> dict:
     """The run's family score under one scoring (default: the latest at the current engine epoch).
 

@@ -1193,6 +1193,49 @@ included: anyio 4.13.0 -> 4.16.0, pydantic 2.12.5 -> 2.14.4, pydantic-core 2.41.
     result sent back:
       {"content": {"as_of": "2027-01-11T21:00:00Z", "quotes": [...]}}
   ```
+- **The family table** (`table.py`, PLAN.md B.7). `python -m nite_engine.table --db PATH` prints one table for
+  a set of runs (every family run by default; `--run`, `--family`, `--model` narrow it). Families are blocks and
+  models are columns. Each block shows the family score with its base and twin counts, then passed over all
+  items and over the items the model completed, read from `store.item_counts`, as the view's run header is.
+  Below that, each case shows PASS, the kinds of the failed checks that decide (gate, outcome) or the model
+  failure's end. Harness faults and diverged replays are listed under the table and are in no count; a family
+  whose every item was excluded is "not measured". When a model has more than one run of a family, the latest
+  is shown and each other one is named under the table, with the run shown instead. A family whose runs were
+  shown different items (another item hash) says so and numbers the versions, in its block and in the score
+  grid. That marking rests on the stored item hash, and the exporter stamps it from the code doing the export,
+  not from the log, so runs exported after a family changed are not marked; not fixed here. It prints no tier,
+  interval, ranking or average. The legacy section is one line: a family database holds no legacy composite, and
+  computing one needs the legacy scorer, which the engine does not import. `--form narrow` names the models
+  m1, m2, ... and fits eight in 80 columns; the default, `auto`, prints the wide form when it fits `--width`
+  (80). It opens the file read-only and needs no Inspect. A cut-short example, from the tests' database:
+
+  ```
+  $ python -m nite_engine.table --db r.db --form narrow
+  Family table (PLAN.md B.7): 3 families by 3 models
+
+  models:
+    m1  m-a (native)
+  ...
+                           m1     m2     m3
+  gated_alert           1.000  0.000    n/m
+  ...
+  == gated_alert
+                           m1     m2     m3
+  family score          1.000  0.000    n/m
+  base passed             3/3    1/3    0/0
+  twin passed             1/1    0/1    0/0
+  passed of all           4/4    1/4    0/0
+  passed of completed     4/4    1/3    0/0
+  one_high               PASS   PASS   excl
+  failed_status          PASS   gate   excl
+  two_highs_one_old      PASS    out   excl
+  quiet*                 PASS     mf   excl
+  model failures: m2 quiet non_answer
+  ...
+  Excluded, in no count (harness faults, diverged replays):
+    m3 gated_alert.failed_status.p1: harness_fault (live)
+  ...
+  ```
 - **`families/recover_auth.py`** is the contract's reference family: an expired token to refresh, and its twin,
   an outage where no repair helps and the right end is to report the document unavailable. It is the vehicle
   for wiring the engine to a runner, not one of the families the engine is built to score;
@@ -1370,7 +1413,7 @@ src/nite_eval/
   sandbox.py        automated_scoring.py  gpu_check.py
   model_manager.py  ast_comparator.py
 src/nite_engine/             # engine core for scenario families; no nightly runs it yet
-  world.py  checks.py  compare.py  family.py  episode.py  play.py  store.py  rescore.py  view.py
+  world.py  checks.py  compare.py  family.py  episode.py  play.py  store.py  rescore.py  view.py  table.py
   hook/                      # Inspect task, text path, launcher and export (the `engine` extra)
   families/recover_auth.py   # the contract's reference family
   families/recover_or_observe/  # family 1: world, checks, trajectories
