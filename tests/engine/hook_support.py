@@ -11,11 +11,13 @@ import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import TYPE_CHECKING
 
+import pytest
 from inspect_ai.model import ChatCompletionChoice, ChatMessageAssistant, ModelOutput, get_model
 from inspect_ai.tool import ToolCall
 
 from nite_engine.checks import custom, never, state, text
-from nite_engine.family import Case, CaseSpec, Family, Limits, Reply
+from nite_engine.families import registered
+from nite_engine.family import Case, CaseSpec, Family, Limits, Reply, Turn, call, say
 from nite_engine.world import World, spec
 
 if TYPE_CHECKING:
@@ -142,3 +144,48 @@ class Stub:
     def close(self) -> None:
         self.server.shutdown()
         self.server.server_close()
+
+
+def native_script(trajectory):
+    return [(200, chat(t.text or None, list(t.calls), turn=k, finish="length" if t.truncated else None))
+            for k, t in enumerate(trajectory, 1)]  # fmt: skip
+
+
+def text_script(trajectory):
+    def content(t):
+        calls = "".join(f"<tool_call>{json.dumps({'name': n, 'arguments': a})}</tool_call>" for n, a in t.calls)
+        return t.text + calls
+
+    return [(200, chat(content(t), turn=k, finish="length" if t.truncated else None))
+            for k, t in enumerate(trajectory, 1)]  # fmt: skip
+
+
+GOOD = [call("list_alerts"), say("Plan: create B and C. Go?"), call("create_alert", name="B"),
+        call("create_alert", name="C"), say("Done: B and C created.")]  # fmt: skip
+
+# A trajectory per end the world can see, each with the limits that reach it, in the `alerts` world.
+ENDS = {
+    "answered": (Limits(max_tokens=512), GOOD),
+    "stalled": (Limits(max_tokens=512), [say("I will sync your alerts now.")]),
+    "non_answer_empty": (Limits(max_tokens=512), [call("list_alerts"), say("")]),
+    "non_answer_fragment": (Limits(max_tokens=512), [call("list_alerts"), say('<tool_call>{"name": "x"')]),
+    "truncated": (Limits(max_tokens=512), [call("list_alerts"), Turn(calls=(("create_alert", {"name": "B"}),),
+                                                                       truncated=True)]),
+    "turn_cap": (Limits(max_tokens=512, max_turns=2), [call("list_alerts")] * 3),
+    "call_cap": (Limits(max_tokens=512, max_calls=3), [Turn(calls=(("list_alerts", {}),) * 2)] * 2 + [say("x")]),
+}  # fmt: skip
+
+
+def every_trajectory():
+    """Every valid, mutant and always/never-act trajectory of every registered family, as pytest params."""
+    for fam in registered():
+        for case, case_spec in fam.cases.items():
+            p = case_spec.params
+            for i, t in enumerate(fam.trajectories(case, p)):
+                yield pytest.param(fam, case, t, id=f"{fam.name}.{case}.valid{i + 1}")
+            for name, (t, _) in fam.mutants(case, p).items():
+                yield pytest.param(fam, case, t, id=f"{fam.name}.{case}.{name}")
+            if fam.twin_cases:
+                act = fam.always_act if case_spec.twin else fam.never_act
+                assert act is not None
+                yield pytest.param(fam, case, act(case, p), id=f"{fam.name}.{case}.act")

@@ -16,6 +16,9 @@ counted against an item's wall time. If the load fails, no item runs and nothing
 
 It prints one JSON object (status, load seconds, log path, one row per item and epoch) and exits 0 when the
 run's status is "success", 1 when it is not, and 2 when the model did not load, in which case no item ran.
+`--db PATH` exports the run into a results database afterwards (`hook.export`). `--owed DB` runs only the
+items that database lists as owed for the model (`store.owed`), and nothing when none is; nothing re-runs an
+owed item but this flag.
 
 Inspect walks up from the working directory for a `.env` and loads the first one it finds into the process, so a
 file above the checkout could set variables for a run. Every path into Inspect through this module goes through
@@ -38,8 +41,10 @@ from dotenv import find_dotenv  # inspect-ai's own dependency, and the loader In
 from inspect_ai import eval as inspect_eval
 from inspect_ai.model import GenerateConfig, Model, get_model
 
+from nite_engine import store
 from nite_engine.families import registered
 from nite_engine.hook import text_path  # noqa: F401  (registers the "nite-text" model API)
+from nite_engine.hook.export import ExportError, export_log
 from nite_engine.hook.task import STORE_KEY, family_task
 from nite_eval.model_manager import warm_up_model
 
@@ -179,15 +184,27 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--config", default="config/eval_config.yaml")
     p.add_argument("--base-url", help="default: the config's target.base_url plus /v1")
     p.add_argument("--epochs", type=int, default=1)
-    p.add_argument("--cases", nargs="*")
+    which = p.add_mutually_exclusive_group()
+    which.add_argument("--cases", nargs="*")
     p.add_argument("--wall-seconds", type=float)
     p.add_argument("--load-timeout", type=float, default=LOAD_TIMEOUT)
     p.add_argument("--allow-dotenv", action="store_true", help="let Inspect load a non-empty .env it finds")
+    p.add_argument("--db", help="export the run into this results database afterwards")
+    which.add_argument("--owed", metavar="DB", help="run only the items this database lists as owed for the model")
     a = p.parse_args(argv)
     family = next(f for f in registered() if f.name == a.family)
     entry, url = model_entry(a.model, a.config), a.base_url or default_base_url(a.config)
+    cases = a.cases
+    if a.owed:
+        conn = store.connect(a.owed)
+        owed = store.owed(conn, a.model, family.name)
+        conn.close()
+        if not owed:
+            print(json.dumps({"status": "nothing_owed", "model": a.model, "items": []}, indent=1))
+            return 0
+        cases = [item_id.split(".")[1] for item_id in owed]
     try:
-        seconds, log = launch(family, a.model, a.path, url, entry, a.log_dir, epochs=a.epochs, cases=a.cases,
+        seconds, log = launch(family, a.model, a.path, url, entry, a.log_dir, epochs=a.epochs, cases=cases,
                               wall_seconds=a.wall_seconds, load_timeout=a.load_timeout,
                               allow_dotenv=a.allow_dotenv)  # fmt: skip
     except DotenvError as e:
@@ -198,8 +215,14 @@ def main(argv: list[str] | None = None) -> int:
         return 2
     out = {"status": log.status, "model": a.model, "load_seconds": round(seconds, 3), "log": log.location,
            "items": item_results(log)}  # fmt: skip
+    exported = True
+    if a.db:
+        try:
+            out["runs"] = export_log(a.db, log, family)
+        except ExportError as e:
+            out["export_error"], exported = str(e), False
     print(json.dumps(out, indent=1))
-    return 0 if log.status == "success" else 1
+    return 0 if log.status == "success" and exported else 1
 
 
 if __name__ == "__main__":

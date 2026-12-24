@@ -35,7 +35,7 @@ from nite_engine.hook.launch import (  # noqa: E402
 )
 from nite_engine.hook.task import STORE_KEY  # noqa: E402
 
-from .hook_support import REJECTION, Stub, chat  # noqa: E402
+from .hook_support import REJECTION, chat, native_script, text_script  # noqa: E402
 
 pytestmark = pytest.mark.usefixtures("dotenv_free_cwd")
 
@@ -43,31 +43,6 @@ CONFIG = Path(__file__).resolve().parents[2] / "config" / "eval_config.yaml"
 CASE = "expired_token"
 TRAJECTORY = FAMILY.trajectories(CASE, P1)[0]  # search, health, refresh, search, fetch, answer
 ENTRY = {"name": "m", "chat_template_kwargs": {"reasoning_effort": "medium"}}
-
-
-def native_script(trajectory):
-    return [(200, chat(t.text or None, list(t.calls), turn=k)) for k, t in enumerate(trajectory, 1)]
-
-
-def text_script(trajectory):
-    def content(t):
-        calls = "".join(f"<tool_call>{json.dumps({'name': n, 'arguments': a})}</tool_call>" for n, a in t.calls)
-        return t.text + calls
-
-    return [(200, chat(content(t), turn=k)) for k, t in enumerate(trajectory, 1)]
-
-
-@pytest.fixture
-def stub():
-    made: list[Stub] = []
-
-    def start(script):
-        made.append(Stub(script))
-        return made[-1]
-
-    yield start
-    for s in made:
-        s.close()
 
 
 def go(stub_server, path, tmp_path, **kw):

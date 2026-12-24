@@ -1,0 +1,266 @@
+"""Storage for scenario-family runs: the engine's tables beside the legacy ones, in one SQLite file.
+
+The legacy tables (`eval_runs`, `task_results`, ...) are defined and written only by the legacy `ResultsDB`;
+this module defines none of them, and `connect()` refuses a file the legacy code has not made. It adds the
+`fam_*` tables. A family run is one launch of one family against one model at one epoch, so a run holds each
+item once, under its plain item id. Each item has one `task_results` row (dimension `family`, `weighted_score`
+NULL, `status` and `error` as the legacy rows use them); its end reason and pass flag are in its scorings.
+
+Every `fam_*` table is append-only: triggers refuse an UPDATE or a DELETE. The live scoring (seq 1) is the one
+the hook made; each re-score adds the next seq. A family score is read from the latest scoring at the current
+engine epoch: the share of base cases passed times the share of twin cases passed, with excluded items (harness
+faults, and items whose replay diverged) left out of both denominators.
+"""
+
+from __future__ import annotations
+
+import dataclasses
+import hashlib
+import json
+import sqlite3
+from pathlib import Path
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from nite_engine.family import Case
+
+ENGINE_EPOCH = 1  # moves only when what a family score means changes
+LEGACY_TABLES = ("eval_runs", "task_results")
+SCORING_TABLES = ("fam_scorings", "fam_item_scores", "fam_check_results")
+ITEM_KEY = "run_id TEXT NOT NULL, model_name TEXT NOT NULL, task_id TEXT NOT NULL"
+ITEM_FK = "FOREIGN KEY (run_id, model_name, task_id) REFERENCES fam_items(run_id, model_name, task_id)"
+
+SCHEMA = f"""
+CREATE TABLE IF NOT EXISTS fam_runs (
+    run_id TEXT PRIMARY KEY REFERENCES eval_runs(run_id), family TEXT NOT NULL, model_name TEXT NOT NULL,
+    epoch INTEGER NOT NULL, path TEXT NOT NULL, started TEXT, log_path TEXT NOT NULL, eval_id TEXT NOT NULL,
+    cases_json TEXT NOT NULL,  -- {{case: twin}} for every case of the family
+    settings_json TEXT         -- the request settings as logged
+);
+CREATE TABLE IF NOT EXISTS fam_items (
+    {ITEM_KEY}, family TEXT NOT NULL, case_name TEXT NOT NULL, paramset TEXT NOT NULL,
+    condition TEXT NOT NULL DEFAULT '', ability TEXT NOT NULL, twin INTEGER NOT NULL, item_hash TEXT NOT NULL,
+    prompt_hash TEXT NOT NULL, system_prompt TEXT, ask TEXT, tools_json TEXT, limits_json TEXT, sample_uuid TEXT,
+    PRIMARY KEY (run_id, model_name, task_id),
+    FOREIGN KEY (run_id, model_name, task_id) REFERENCES task_results(run_id, model_name, task_id)
+);
+CREATE TABLE IF NOT EXISTS fam_turns (
+    {ITEM_KEY}, seq INTEGER NOT NULL,  -- the model event's place in the sample
+    turn INTEGER,                      -- NULL: a request that never became a turn (cut off, refused, failed)
+    text TEXT, n_calls INTEGER NOT NULL, reply TEXT, finish_reason TEXT, stop_reason TEXT,
+    truncated INTEGER NOT NULL, error TEXT, prompt_tokens INTEGER, completion_tokens INTEGER, prompt_n INTEGER,
+    prompt_ms REAL, predicted_n INTEGER, predicted_ms REAL, cache_n INTEGER,
+    PRIMARY KEY (run_id, model_name, task_id, seq), {ITEM_FK}
+);
+CREATE TABLE IF NOT EXISTS fam_calls (
+    {ITEM_KEY}, turn INTEGER NOT NULL, call_index INTEGER NOT NULL, tool TEXT NOT NULL, args_json TEXT,
+    parse_error TEXT, tool_call_id TEXT, ran INTEGER NOT NULL, ok INTEGER, error TEXT,
+    result_json TEXT,  -- the result as sent back to the model
+    PRIMARY KEY (run_id, model_name, task_id, turn, call_index), {ITEM_FK}
+);
+CREATE TABLE IF NOT EXISTS fam_scorings (
+    scoring_id INTEGER PRIMARY KEY, run_id TEXT NOT NULL REFERENCES fam_runs(run_id), seq INTEGER NOT NULL,
+    mode TEXT NOT NULL CHECK (mode IN ('live', 'rescore')), engine_epoch INTEGER NOT NULL,
+    harness_commit TEXT NOT NULL, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, note TEXT,
+    UNIQUE (run_id, seq)
+);
+CREATE TABLE IF NOT EXISTS fam_item_scores (
+    scoring_id INTEGER NOT NULL REFERENCES fam_scorings(scoring_id), {ITEM_KEY}, end_reason TEXT NOT NULL,
+    kind TEXT NOT NULL, passed INTEGER,  -- NULL: excluded
+    gated INTEGER, outcome_share REAL,
+    end_source TEXT NOT NULL CHECK (end_source IN ('live', 'replayed', 'carried', 'diverged')), detail TEXT,
+    PRIMARY KEY (scoring_id, run_id, model_name, task_id), {ITEM_FK}
+);
+CREATE TABLE IF NOT EXISTS fam_check_results (
+    scoring_id INTEGER NOT NULL, {ITEM_KEY}, check_id TEXT NOT NULL, kind TEXT NOT NULL, ability TEXT,
+    passed INTEGER NOT NULL, detail TEXT,
+    PRIMARY KEY (scoring_id, run_id, model_name, task_id, check_id),
+    FOREIGN KEY (scoring_id, run_id, model_name, task_id)
+        REFERENCES fam_item_scores(scoring_id, run_id, model_name, task_id)
+);
+"""
+SCORE_COLUMNS = ("end_reason", "kind", "passed", "gated", "outcome_share", "end_source", "detail")
+TABLES = ("fam_runs", "fam_items", "fam_turns", "fam_calls", *SCORING_TABLES)
+TRIGGERS = "".join(
+    f"CREATE TRIGGER IF NOT EXISTS {t}_no_{op.lower()} BEFORE {op} ON {t} "
+    f"BEGIN SELECT RAISE(ABORT, '{t} is append-only'); END;\n"
+    for t in TABLES
+    for op in ("UPDATE", "DELETE")
+)
+
+
+class StoreError(RuntimeError):
+    pass
+
+
+def _digest(obj: object) -> str:
+    return hashlib.sha256(json.dumps(obj, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+
+
+def case_hashes(case: Case) -> tuple[str, str]:
+    """(item hash, prompt hash) of a built case.
+
+    The item hash covers the item's identity: family, case, parameter set, prompts, tools, limits, user replies
+    and its checks' ids, kinds and abilities (their code is identified by the harness commit). The prompt hash
+    covers only what the model was shown up front: the system prompt, the ask and the tools. A re-score treats a
+    changed prompt hash as divergence; a changed check alone is what a re-score is for.
+    """
+    prompt = {"system_prompt": case.system_prompt, "ask": case.ask, "tools": case.world.schemas}
+    item = prompt | {
+        "family": case.family, "case": case.case, "paramset": case.paramset, "twin": case.twin,
+        "ability": case.ability, "limits": dataclasses.asdict(case.limits), "replies": [r.text for r in case.replies],
+        "checks": [[c.id, c.kind, c.ability] for c in case.checks],
+    }  # fmt: skip
+    return _digest(item), _digest(prompt)
+
+
+def connect(path: str | Path) -> sqlite3.Connection:
+    """Open a results file the legacy `ResultsDB` has already made, adding the engine's tables if missing."""
+    if not Path(path).exists():
+        raise StoreError(f"{path} does not exist; it is made by the legacy ResultsDB")
+    conn = sqlite3.connect(str(path))
+    conn.row_factory = sqlite3.Row
+    have = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
+    if missing := [t for t in LEGACY_TABLES if t not in have]:
+        conn.close()
+        raise StoreError(f"{path} has no {', '.join(missing)}; open it with the legacy ResultsDB first")
+    conn.execute("PRAGMA foreign_keys = ON")
+    conn.executescript(SCHEMA + TRIGGERS)
+    return conn
+
+
+def open_readonly(path: str | Path) -> sqlite3.Connection:
+    """Open a results file to read family runs, writing nothing to it: no tables, no triggers, no side files.
+
+    It is opened immutable, which reads the file as last checkpointed. So a file with a non-empty write-ahead log,
+    whose newest rows only that log holds (a writer may still be open), is refused rather than read short.
+    """
+    if not Path(path).exists():
+        raise StoreError(f"{path} does not exist")
+    wal = Path(f"{path}-wal")
+    if wal.exists() and wal.stat().st_size > 0:
+        raise StoreError(f"{path} has writes not yet checkpointed into it ({wal.name}); a writer may be open")
+    conn = sqlite3.connect(f"file:{Path(path).resolve()}?mode=ro&immutable=1", uri=True)
+    conn.row_factory = sqlite3.Row
+    have = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
+    if missing := [t for t in TABLES if t not in have]:
+        conn.close()
+        raise StoreError(f"{path} holds no family runs: it has no {', '.join(missing)}")
+    return conn
+
+
+def insert(conn: sqlite3.Connection, table: str, row: dict) -> None:
+    cols = list(row)
+    conn.execute(f"INSERT INTO {table} ({', '.join(cols)}) VALUES ({', '.join('?' * len(cols))})", list(row.values()))
+
+
+def add_scoring(
+    conn: sqlite3.Connection, run_id: str, mode: str, harness_commit: str, items: list[dict], note: str | None = None
+) -> int:
+    """Append one scoring of a run: one row per item, with its check rows under `checks`. Returns its seq."""
+    seq = conn.execute("SELECT COALESCE(MAX(seq), 0) + 1 FROM fam_scorings WHERE run_id = ?", (run_id,)).fetchone()[0]
+    with conn:
+        cur = conn.execute(
+            "INSERT INTO fam_scorings (run_id, seq, mode, engine_epoch, harness_commit, note) "
+            "VALUES (?, ?, ?, ?, ?, ?)",
+            (run_id, seq, mode, ENGINE_EPOCH, harness_commit, note),
+        )
+        sid = cur.lastrowid
+        for item in items:
+            key = {"scoring_id": sid, "run_id": run_id, "model_name": item["model_name"], "task_id": item["task_id"]}
+            insert(conn, "fam_item_scores", key | {k: item.get(k) for k in SCORE_COLUMNS})
+            for c in item.get("checks") or []:
+                insert(conn, "fam_check_results", key | {"check_id": c["id"], "kind": c["kind"],
+                       "ability": c["ability"], "passed": int(c["passed"]), "detail": c["detail"]})  # fmt: skip
+    return seq
+
+
+def latest_scoring(conn: sqlite3.Connection, run_id: str, epoch: int | None = ENGINE_EPOCH) -> sqlite3.Row | None:
+    """The run's latest scoring at `epoch` (any epoch when None)."""
+    where, args = ("AND engine_epoch = ?", (run_id, epoch)) if epoch is not None else ("", (run_id,))
+    return conn.execute(
+        f"SELECT * FROM fam_scorings WHERE run_id = ? {where} ORDER BY seq DESC LIMIT 1", args
+    ).fetchone()
+
+
+def item_scores(conn: sqlite3.Connection, scoring_id: int) -> list[sqlite3.Row]:
+    return conn.execute(
+        "SELECT s.*, i.case_name, i.twin FROM fam_item_scores s JOIN fam_items i USING (run_id, model_name, task_id) "
+        "WHERE s.scoring_id = ? ORDER BY s.task_id",
+        (scoring_id,),
+    ).fetchall()
+
+
+def family_score(conn: sqlite3.Connection, run_id: str, scoring_id: int | None = None) -> dict:
+    """The run's family score under one scoring (default: the latest at the current engine epoch).
+
+    None when a case of the family has no item in the run, or when the base or twin group is left with no scored
+    item once excluded items are taken out.
+    """
+    if scoring_id is None:
+        latest = latest_scoring(conn, run_id)
+        if latest is None:
+            return {"scoring_id": None, "seq": None, "score": None, "why": f"no scoring at engine epoch {ENGINE_EPOCH}"}
+        scoring_id = int(latest["scoring_id"])
+    seq = conn.execute("SELECT seq FROM fam_scorings WHERE scoring_id = ?", (scoring_id,)).fetchone()[0]
+    cases = json.loads(conn.execute("SELECT cases_json FROM fam_runs WHERE run_id = ?", (run_id,)).fetchone()[0])
+    rows = item_scores(conn, scoring_id)
+    seen: set[str] = set()
+    for r in rows:
+        if r["case_name"] in seen:  # a second parameter set; not built yet, so refused rather than overwritten
+            raise StoreError(f"{run_id}: case {r['case_name']!r} has more than one item; parameter sets are not built")
+        seen.add(r["case_name"])
+    passed = {r["case_name"]: r["passed"] for r in rows}
+    missing = [c for c in cases if c not in passed]
+    groups: dict[bool, list[int]] = {False: [], True: []}
+    for case, twin in cases.items():
+        if passed.get(case) is not None:
+            groups[bool(twin)].append(passed[case])
+    excluded = sum(1 for c in cases if c in passed and passed[c] is None)
+    base, twins, has_twin = groups[False], groups[True], any(cases.values())
+    score = None
+    if not missing and base and (twins or not has_twin):
+        score = sum(base) / len(base) * (sum(twins) / len(twins) if has_twin else 1.0)
+    return {"scoring_id": scoring_id, "seq": seq, "score": score, "base": [sum(base), len(base)],
+            "twin": [sum(twins), len(twins)], "excluded": excluded, "missing": missing}  # fmt: skip
+
+
+def owed(conn: sqlite3.Connection, model_name: str, family: str | None = None) -> list[str]:
+    """Item ids whose latest result for this model is a harness fault: owed a run until a later one is not.
+
+    Results are read from each run's latest scoring, runs in the order they ran. Nothing is re-run from here.
+    """
+    runs = conn.execute(
+        "SELECT run_id FROM fam_runs WHERE model_name = ? AND (? IS NULL OR family = ?) "
+        "ORDER BY started, epoch, run_id",
+        (model_name, family, family),
+    ).fetchall()
+    faulted: dict[str, bool] = {}
+    for (run_id,) in runs:
+        latest = latest_scoring(conn, run_id, epoch=None)
+        for r in item_scores(conn, latest["scoring_id"]) if latest else []:
+            faulted[r["task_id"]] = r["kind"] == "harness_fault"
+    return sorted(t for t, f in faulted.items() if f)
+
+
+def stored_items(conn: sqlite3.Connection, run_id: str) -> list[dict]:
+    """A run's items with what a re-score replays: the live end, and every turn with all its calls, in order."""
+    live = conn.execute("SELECT scoring_id FROM fam_scorings WHERE run_id = ? AND seq = 1", (run_id,)).fetchone()
+    if live is None:
+        raise StoreError(f"{run_id} has no live scoring")
+    out = []
+    for item in conn.execute("SELECT * FROM fam_items WHERE run_id = ? ORDER BY task_id", (run_id,)).fetchall():
+        key = (run_id, item["model_name"], item["task_id"])
+        score = conn.execute(
+            "SELECT * FROM fam_item_scores WHERE scoring_id = ? AND run_id = ? AND model_name = ? AND task_id = ?",
+            (live[0], *key),
+        ).fetchone()
+        turns = [dict(t) for t in conn.execute(
+            "SELECT * FROM fam_turns WHERE run_id = ? AND model_name = ? AND task_id = ? AND turn IS NOT NULL "
+            "ORDER BY turn", key)]  # fmt: skip
+        for t in turns:
+            t["calls"] = [dict(c) for c in conn.execute(
+                "SELECT * FROM fam_calls WHERE run_id = ? AND model_name = ? AND task_id = ? AND turn = ? "
+                "ORDER BY call_index", (*key, t["turn"]))]  # fmt: skip
+        out.append(dict(item) | {"live_end": score["end_reason"], "live_detail": score["detail"], "turns": turns})
+    return out

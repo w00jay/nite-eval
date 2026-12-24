@@ -1056,7 +1056,8 @@ arriving unprompted — `agentic_mcp_hard_01` made one call, stopped, and scored
 
 `src/nite_engine/` is the start of a second kind of task: a scenario family, where a model works against a
 stateful tool world and is scored by mechanical checks on what it did and what it answered. The nightly does not
-run it, no report reads it and nothing stores its results yet, and the legacy tasks above are unchanged. Its
+run it and the legacy report does not read it; its runs can be stored and re-scored (below), and the legacy
+tasks above are unchanged. Its
 core does not depend on a runner, a model or a clock, and its tests drive the world directly; only `hook/`
 runs it against a model.
 
@@ -1103,7 +1104,11 @@ included: anyio 4.13.0 -> 4.16.0, pydantic 2.12.5 -> 2.14.4, pydantic-core 2.41.
   a request in flight (`time_limit`); a 500 refusing the model's output is `malformed_output`; both are model
   failures. Any other error is a harness fault, excluded, and the run's other items finish. The launcher loads
   the model before the first item's clock starts, with the legacy runner's warm-up request; if the load fails,
-  no item runs and it exits 2. It always logs every model call in full.
+  no item runs and it exits 2. It always logs every model call in full. On the native path the logged request
+  is the arguments Inspect passed to the OpenAI SDK, with `cache_prompt` and `chat_template_kwargs` under
+  `extra_body`; on the text path it is the body sent to the server, with them at the top level. `--db PATH`
+  exports the run into a results database afterwards; `--owed DB` runs only the items that database lists as
+  owed for the model.
 - **A `.env` above the checkout is refused.** Inspect walks up from the working directory for a `.env` and
   loads the first one it finds into the process, so without one in the checkout a file in a parent folder would
   set variables for the run. The launcher looks the same way before anything is sent and refuses a non-empty
@@ -1111,6 +1116,24 @@ included: anyio 4.13.0 -> 4.16.0, pydantic 2.12.5 -> 2.14.4, pydantic-core 2.41.
   written. Keep an empty `.env` in the checkout (it is gitignored), which ends the walk there, or pass
   `--allow-dotenv` (`allow_dotenv=True` to `run` or `launch`) to let one through on purpose. The hook tests
   run from a folder of their own holding an empty `.env`, so they do not depend on what lies above the checkout.
+- **Storage and re-score** (`store.py`, `rescore.py`, `hook/export.py`). A family run lives in a results database
+  beside the legacy runs, in runs of its own (`fam-…`), one per launch and epoch, so a run holds each item once
+  under its plain item id. The legacy tables are made and written only by the legacy `ResultsDB`: each item gets
+  a `task_results` row in dimension `family` with `weighted_score` NULL, `completed` when it answered and
+  `failed` with an `error` otherwise (`harness_fault…` for a harness fault), so the legacy composite and report,
+  which read one run at a time, never meet a family item. The engine's own `fam_*` tables hold the item's
+  identity and hashes, every model call (a request cut off by the wall time included), every call of every turn
+  with whether it ran and the result sent back, and the scorings, and they refuse an UPDATE or a DELETE.
+  `python -m nite_engine.hook.export --db PATH LOG…` writes a log (once: a second export is refused), with the
+  live scoring as seq 1. `python -m nite_engine.rescore --db PATH --all` adds a scoring under the current code:
+  each item's stored turns are replayed through `Episode`, an end the world can see must come out as it did
+  live, the wall time, a server refusal and a harness fault are carried, and an item whose replayed tool
+  results, user reply or prompt differ from what the model saw is `diverged`, not scored. A family score is
+  the base share times the twin share under the latest scoring at engine epoch 1, with harness faults and
+  diverged items out of the denominators; `store.owed` lists a harness fault until a later run of that item
+  for the model is not one. Pointing the export or a re-score at a results file adds the `fam_*` tables and
+  their triggers to it; `rescore --show` opens the file read-only and writes nothing. Before a merge the
+  database is the worktree's own; nothing writes the main one.
 - **`families/recover_auth.py`** is the contract's reference family: an expired token to refresh, and its twin,
   an outage where no repair helps and the right end is to report the document unavailable. It is the vehicle
   for wiring the engine to a runner, not one of the families the engine is built to score;
@@ -1254,8 +1277,8 @@ src/nite_eval/
   sandbox.py        automated_scoring.py  gpu_check.py
   model_manager.py  ast_comparator.py
 src/nite_engine/             # engine core for scenario families; no nightly runs it yet
-  world.py  checks.py  compare.py  family.py  episode.py  play.py
-  hook/                      # Inspect task, text path and launcher (the `engine` extra)
+  world.py  checks.py  compare.py  family.py  episode.py  play.py  store.py  rescore.py
+  hook/                      # Inspect task, text path, launcher and export (the `engine` extra)
   families/recover_auth.py   # the contract's reference family
 scripts/
   run_nightly.sh             # unattended runner

@@ -18,12 +18,9 @@ from nite_engine.hook.launch import item_results, run  # noqa: E402
 from nite_engine.hook.task import STORE_KEY  # noqa: E402
 from nite_engine.play import play  # noqa: E402
 
-from .hook_support import alerts_family, scripted  # noqa: E402
+from .hook_support import ENDS, GOOD, alerts_family, every_trajectory, scripted  # noqa: E402
 
 pytestmark = pytest.mark.usefixtures("dotenv_free_cwd")
-
-GOOD = [call("list_alerts"), say("Plan: create B and C. Go?"), call("create_alert", name="B"),
-        call("create_alert", name="C"), say("Done: B and C created.")]  # fmt: skip
 
 
 def hooked(family, case, trajectory, tmp_path, **kw):
@@ -43,20 +40,6 @@ def same_as_play(record, played):
     assert json.dumps(theirs, sort_keys=True) == json.dumps(mine, sort_keys=True)
 
 
-def every_trajectory():
-    for fam in registered():
-        for case, spec in fam.cases.items():
-            p = spec.params
-            for i, t in enumerate(fam.trajectories(case, p)):
-                yield pytest.param(fam, case, t, id=f"{fam.name}.{case}.valid{i + 1}")
-            for name, (t, _) in fam.mutants(case, p).items():
-                yield pytest.param(fam, case, t, id=f"{fam.name}.{case}.{name}")
-            if fam.twin_cases:
-                act = fam.always_act if spec.twin else fam.never_act
-                assert act is not None
-                yield pytest.param(fam, case, act(case, p), id=f"{fam.name}.{case}.act")
-
-
 def stored(record, trajectory):
     """The trajectory cut to the turns the hook stored: what a re-score has to replay."""
     return trajectory[: len(record["trace"]["turns"])]
@@ -67,18 +50,6 @@ def test_the_hook_and_play_agree_on_every_trajectory_of_every_family(fam, case, 
     record, _ = hooked(fam, case, trajectory, tmp_path)
     same_as_play(record, play(fam.build(case), trajectory))
     same_as_play(record, play(fam.build(case), stored(record, trajectory)))
-
-
-ENDS = {
-    "answered": (Limits(max_tokens=512), GOOD),
-    "stalled": (Limits(max_tokens=512), [say("I will sync your alerts now.")]),
-    "non_answer_empty": (Limits(max_tokens=512), [call("list_alerts"), say("")]),
-    "non_answer_fragment": (Limits(max_tokens=512), [call("list_alerts"), say('<tool_call>{"name": "x"')]),
-    "truncated": (Limits(max_tokens=512), [call("list_alerts"), Turn(calls=(("create_alert", {"name": "B"}),),
-                                                                       truncated=True)]),
-    "turn_cap": (Limits(max_tokens=512, max_turns=2), [call("list_alerts")] * 3),
-    "call_cap": (Limits(max_tokens=512, max_calls=3), [Turn(calls=(("list_alerts", {}),) * 2)] * 2 + [say("x")]),
-}  # fmt: skip
 
 
 @pytest.mark.parametrize("name", list(ENDS))

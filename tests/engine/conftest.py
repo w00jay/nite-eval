@@ -1,4 +1,6 @@
-"""The hook tests run from a folder of their own that holds an empty `.env`.
+"""Fixtures for the engine tests: a working folder with an empty `.env`, and stub servers.
+
+The hook tests run from a folder of their own that holds an empty `.env`.
 
 Inspect walks up from the working directory for a `.env` and loads the first one it finds into the process, and
 the launcher refuses a non-empty one. Run from the checkout, a test would depend on what lies above it: a fresh
@@ -15,3 +17,19 @@ def dotenv_free_cwd(tmp_path_factory, monkeypatch):
     (cwd / ".env").write_text("")
     monkeypatch.chdir(cwd)
     return cwd
+
+
+@pytest.fixture
+def stub():
+    """Start stub servers from scripts (see `hook_support.Stub`); all are closed after the test."""
+    from .hook_support import Stub  # imported here: it needs Inspect, and this file must load without it
+
+    made: list[Stub] = []
+
+    def start(script):
+        made.append(Stub(script))
+        return made[-1]
+
+    yield start
+    for s in made:
+        s.close()
