@@ -155,3 +155,10 @@ def test_a_harness_fault_is_not_caught_by_the_player():
     case.world.tools["list_alerts"] = (lambda s, a: 1 / 0, case.world.tools["list_alerts"][1])
     with pytest.raises(WorldError):
         play(case, [call("list_alerts"), say("x")])
+
+
+def test_a_trajectory_of_exactly_max_turns_ends_at_the_turn_cap_as_the_live_item_did():
+    case = alerts_case(Limits(max_turns=2))
+    p = play(case, [call("list_alerts")] * 2)  # the live item stops here: the model is never asked for turn 3
+    assert p.end == "turn_cap" and len(p.trace.turns) == 2
+    assert play(alerts_case(Limits(max_turns=3)), [call("list_alerts")] * 2).end == "incomplete"

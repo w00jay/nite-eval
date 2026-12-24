@@ -55,10 +55,12 @@ class Reply:
 
 @dataclass(frozen=True)
 class Turn:
-    """One assistant turn of a trajectory: the calls it makes, then its text."""
+    """One assistant turn of a trajectory: the calls it makes, then its text. `truncated` marks a turn cut off
+    at the output-token limit."""
 
     calls: tuple[tuple[str, object], ...] = ()
     text: str = ""
+    truncated: bool = False
 
 
 def call(tool: str, **args: object) -> Turn:

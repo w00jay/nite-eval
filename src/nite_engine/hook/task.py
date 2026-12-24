@@ -1,0 +1,172 @@
+"""A family as an Inspect task: one sample per case, each run through the same `Episode` as `play()`.
+
+The loop asks the model for one turn at a time, hands the turn to the episode, and sends back what the episode
+returns: a result per call that ran, each with its call's id, or a released user reply. So the end rule is the
+episode's: replaying an item's stored turns through `play()` gives the same end for every end the world can
+see. Three ends come from outside the world, and cannot be reproduced by replaying turns, so a re-score has to
+carry them from the record:
+
+- the case's wall time, cut through a request in flight: `time_limit`, a model failure;
+- the server refusing the model's output (llama-server's 500 naming the format the output did not match):
+  `malformed_output`, a model failure;
+- a `WorldError` or `CheckError`: a harness fault, recorded with its kind and excluded from scoring.
+
+Any other error is left to Inspect as a sample error. The launcher runs with errors not failing the run, so the
+other samples finish, and `launch.item_results()` reports the sample as a harness fault, excluded.
+"""
+
+from __future__ import annotations
+
+import json
+from typing import TYPE_CHECKING
+
+from inspect_ai import Task
+from inspect_ai.dataset import Sample
+from inspect_ai.model import ChatMessageSystem, ChatMessageTool, ChatMessageUser, GenerateConfig, get_model
+from inspect_ai.scorer import Score, scorer
+from inspect_ai.solver import solver
+from inspect_ai.tool import ToolInfo, ToolParams
+from inspect_ai.util import LimitExceededError, time_limit
+
+from nite_engine.checks import evaluate
+from nite_engine.episode import Episode, kind_of
+from nite_engine.world import HarnessError
+
+if TYPE_CHECKING:
+    from inspect_ai.solver import Generate, TaskState
+
+    from nite_engine.family import Family
+
+STORE_KEY = "nite_engine"
+TRUNCATED = ("max_tokens", "model_length")
+REJECTIONS = ("model produced output that does not match",)
+
+
+def tool_infos(schemas: list[dict]) -> list[ToolInfo]:
+    return [
+        ToolInfo(
+            name=s["function"]["name"],
+            description=s["function"]["description"],
+            parameters=ToolParams.model_validate(s["function"]["parameters"]),
+        )
+        for s in schemas
+    ]
+
+
+def rejection_kind(exc: BaseException) -> str | None:
+    """`malformed_output` when the server refused the model's output, else None.
+
+    A refusal is a 500 whose body names the format the output did not match. Inspect wraps the provider's error
+    in its retry error, so the whole chain is searched: causes, contexts and a retry's last attempt.
+    """
+    seen: set[int] = set()
+    stack: list[BaseException | None] = [exc]
+    while stack:
+        e = stack.pop()
+        if e is None or id(e) in seen:
+            continue
+        seen.add(id(e))
+        status = getattr(e, "status_code", None) or getattr(getattr(e, "response", None), "status_code", None)
+        if status == 500 and any(r in str(e) for r in REJECTIONS):
+            return "malformed_output"
+        last = getattr(e, "last_attempt", None)
+        if last is not None and last.failed:
+            stack.append(last.exception())
+        stack += [e.__cause__, e.__context__]
+    return None
+
+
+@solver
+def family_loop(family: Family, wall_seconds: float | None = None):
+    async def solve(state: TaskState, generate: Generate) -> TaskState:
+        case = family.build(state.metadata["case"], state.metadata["paramset"])
+        episode, model = Episode(case), get_model()
+        tools, config = tool_infos(case.world.schemas), GenerateConfig(max_tokens=case.limits.max_tokens)
+        state.messages = [ChatMessageSystem(content=case.system_prompt), ChatMessageUser(content=case.ask)]
+        fault: str | None = None
+        try:
+            with time_limit(wall_seconds or case.limits.wall_seconds):
+                while episode.next_turn():
+                    try:
+                        out = await model.generate(state.messages, tools=tools, config=config)
+                    except Exception as e:
+                        kind = rejection_kind(e)
+                        if kind is None:
+                            raise
+                        episode.stop(kind)
+                        fault = str(e)
+                        break
+                    msg = out.message
+                    state.messages.append(msg)
+                    tcs = msg.tool_calls or []
+                    calls = [(tc.function, None if tc.parse_error else tc.arguments) for tc in tcs]
+                    step = episode.turn(calls, msg.text, truncated=out.stop_reason in TRUNCATED)
+                    for tc, result in zip(tcs, step.results, strict=False):
+                        state.messages.append(
+                            ChatMessageTool(content=json.dumps(result), tool_call_id=tc.id, function=tc.function)
+                        )
+                    if step.reply is not None:
+                        state.messages.append(ChatMessageUser(content=step.reply))
+        except LimitExceededError as e:
+            if e.type != "time":
+                raise
+            episode.stop("time_limit")
+        except HarnessError as e:
+            episode.stop(e.kind)
+            fault = str(e)
+        state.store.set(STORE_KEY, _record(case, episode, fault))
+        return state
+
+    return solve
+
+
+def _record(case, episode: Episode, fault: str | None) -> dict:
+    """The item as stored: its end, kind, trace and check rows; a check that raises makes it a harness fault."""
+    end = episode.end or "harness_fault"
+    trace, result = episode.trace(), None
+    if kind_of(end) != "harness_fault":
+        try:
+            result = evaluate(case.checks, trace)
+        except HarnessError as e:
+            end, fault = e.kind, str(e)
+    kind = kind_of(end)
+    return {
+        "item_id": case.item_id,
+        "twin": case.twin,
+        "end": end,
+        "kind": kind,
+        "passed": bool(kind == "answered" and result and result["passed"]),
+        "fault": fault,
+        "result": result,
+        "trace": {"events": trace.events, "state": trace.state, "answer": trace.answer, "turns": trace.turns},
+    }
+
+
+@scorer(metrics=[])
+def family_scorer():
+    """1 for a passed item, 0 for a failed one; a harness fault is "excluded", never 0."""
+
+    async def score(state: TaskState, target: object) -> Score:
+        r = state.store.get(STORE_KEY)
+        value = "excluded" if r["kind"] == "harness_fault" else int(r["passed"])
+        return Score(value=value, answer=r["end"], explanation=r["fault"], metadata={"kind": r["kind"]})
+
+    return score
+
+
+def family_task(
+    family: Family, cases: list[str] | None = None, epochs: int = 1, wall_seconds: float | None = None
+) -> Task:
+    """One sample per case (all of them by default), id `<family>.<case>.p1`. `wall_seconds` overrides every
+    case's own wall time."""
+    samples = []
+    for name in cases or list(family.cases):
+        built = family.build(name)
+        samples.append(Sample(input=built.ask, id=built.item_id, metadata={"case": name, "paramset": built.paramset}))
+    return Task(
+        dataset=samples,
+        solver=family_loop(family, wall_seconds),
+        scorer=family_scorer(),
+        epochs=epochs,
+        name=family.name,
+    )

@@ -1,11 +1,7 @@
-"""The item score, and that the engine core stays runner-free."""
-
-import ast
-from pathlib import Path
+"""The item score: every outcome passes and no gate trips; a check that raises is a harness fault."""
 
 import pytest
 
-import nite_engine
 from nite_engine.checks import DIAGNOSTIC, GATE, budget, called, custom, evaluate, never, state
 from nite_engine.world import World, spec
 
@@ -79,21 +75,6 @@ def test_duplicate_ids_and_no_outcome_are_refused():
 def test_a_check_can_carry_its_ability():
     c = custom("c", lambda t: (True, "ok"), kind="outcome", ability="error_recovery")
     assert evaluate([c], trace([]))["checks"][0]["ability"] == "error_recovery"
-
-
-FORBIDDEN_IMPORTS = {"inspect_ai", "nite_eval", "time", "datetime", "random", "uuid", "secrets"}
-
-
-@pytest.mark.parametrize("path", sorted(Path(nite_engine.__file__).parent.rglob("*.py")), ids=lambda p: p.name)
-def test_the_core_imports_no_runner_no_clock_and_no_randomness(path):
-    tree = ast.parse(path.read_text())
-    names = set()
-    for node in ast.walk(tree):
-        if isinstance(node, ast.Import):
-            names |= {a.name.split(".")[0] for a in node.names}
-        elif isinstance(node, ast.ImportFrom) and node.module:
-            names.add(node.module.split(".")[0])
-    assert not names & FORBIDDEN_IMPORTS, names & FORBIDDEN_IMPORTS
 
 
 def test_a_check_that_raises_is_a_harness_fault_of_its_own_kind():

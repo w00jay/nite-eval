@@ -1052,14 +1052,15 @@ message carrying `tool_calls`, with each result as a `tool` message naming its
 arriving unprompted — `agentic_mcp_hard_01` made one call, stopped, and scored
 0.40 against 0.93.
 
-## Engine core for scenario families (nothing runs it yet)
+## Engine core for scenario families (no nightly runs it yet)
 
 `src/nite_engine/` is the start of a second kind of task: a scenario family, where a model works against a
-stateful tool world and is scored by mechanical checks on what it did and what it answered. Nothing runs it
-yet: no runner, nightly or report reads it, and the legacy tasks above are unchanged. It does not depend on a
-runner, a model or a clock, and its tests drive the world directly.
+stateful tool world and is scored by mechanical checks on what it did and what it answered. The nightly does not
+run it, no report reads it and nothing stores its results yet, and the legacy tasks above are unchanged. Its
+core does not depend on a runner, a model or a clock, and its tests drive the world directly; only `hook/`
+runs it against a model.
 
-The core needs nothing beyond the legacy dependencies. Inspect, which the runner hook will use, is the optional
+The core needs nothing beyond the legacy dependencies. Inspect, which the runner hook uses, is the optional
 extra `engine`: `uv sync --extra dev --extra engine` installs it, 62 packages with `inspect-ai` 0.3.297 among
 them. `uv sync` without an extra, and the nightly's `uv run`, install none of them, so the nightly's environment
 does not get Inspect. Adding the extra did move five versions that every environment shares, the nightly's
@@ -1087,6 +1088,22 @@ included: anyio 4.13.0 -> 4.16.0, pydantic 2.12.5 -> 2.14.4, pydantic-core 2.41.
   family in `families/`): at least two valid trajectories per case pass, "Done." and the echoed ask fail,
   always-act fails the twin, never-act fails the base cases, and wrong trajectories each fail exactly the
   checks they name. `play.py` plays a trajectory through a case's world.
+- **One end rule** (`episode.py`): a turn's calls run in order, a tool-free turn answers, releases a reply or
+  stalls, and the turn cap, the call cap (at which none of that turn's calls run) and a truncated turn end the
+  item. `play.py` and the hook both drive it, so replaying an item's stored turns through `play()` gives the
+  same end for every end the world can see; the tests prove that for every trajectory of every family. The ends
+  that come from outside the world (the wall time, a server rejection, a harness fault) cannot be reproduced by
+  replaying turns, so a re-score carries them from the record.
+- **The hook** (`hook/`, needs the extra) runs a family as an Inspect task, one sample per case:
+  `python -m nite_engine.hook.launch --family recover_auth --model <name> --path native|text --log-dir <dir>`.
+  `native` gives the server the tools and lets it parse the calls; `text` puts the tool definitions in the
+  system prompt and reads the calls with the legacy `hermes_parser`, as the legacy runner does for such models.
+  Every request goes at temperature 0 with `cache_prompt: false`, the model's `chat_template_kwargs` from
+  `config/eval_config.yaml` and the case's output-token limit, and is never retried. The case's wall time cuts
+  a request in flight (`time_limit`); a 500 refusing the model's output is `malformed_output`; both are model
+  failures. Any other error is a harness fault, excluded, and the run's other items finish. The launcher loads
+  the model before the first item's clock starts, with the legacy runner's warm-up request; if the load fails,
+  no item runs and it exits 2. It always logs every model call in full.
 - **`families/recover_auth.py`** is the contract's reference family: an expired token to refresh, and its twin,
   an outage where no repair helps and the right end is to report the document unavailable. It is the vehicle
   for wiring the engine to a runner, not one of the families the engine is built to score;
@@ -1229,8 +1246,9 @@ src/nite_eval/
   hermes_parser.py  mock_tools.py  rubrics.py
   sandbox.py        automated_scoring.py  gpu_check.py
   model_manager.py  ast_comparator.py
-src/nite_engine/             # engine core for scenario families; nothing runs it yet
-  world.py  checks.py  compare.py  family.py  play.py
+src/nite_engine/             # engine core for scenario families; no nightly runs it yet
+  world.py  checks.py  compare.py  family.py  episode.py  play.py
+  hook/                      # Inspect task, text path and launcher (the `engine` extra)
   families/recover_auth.py   # the contract's reference family
 scripts/
   run_nightly.sh             # unattended runner
