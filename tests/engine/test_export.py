@@ -262,3 +262,16 @@ def test_owed_and_cases_together_are_refused_before_anything_is_sent(stub, tmp_p
     with pytest.raises(SystemExit) as e:
         cli(idle, tmp_path, "--owed", str(tmp_path / "r.db"), "--cases", "outage")
     assert e.value.code == 2 and "not allowed with" in capsys.readouterr().err and idle.bodies == []
+
+
+def test_a_live_scoring_keeps_the_engine_epoch_the_run_was_scored_under(stub, tmp_path):
+    log = launched(stub(native_script(TRAJECTORY)), "native", tmp_path)
+    assert log.samples[0].store["nite_engine"]["engine_epoch"] == store.ENGINE_EPOCH == 2  # type: ignore[index]
+    db, [run_id] = exported(tmp_path / "now", log)
+    assert [r["engine_epoch"] for r in rows(db, "fam_scorings")] == [2]
+    for s in log.samples or []:
+        del s.store["nite_engine"]["engine_epoch"]  # a log from before the record carried its epoch
+    log.eval.eval_id = "olderlog-" + log.eval.eval_id
+    old_db, [old_run] = exported(tmp_path / "old", log)
+    assert [r["engine_epoch"] for r in rows(old_db, "fam_scorings")] == [1]
+    assert store.family_score(store.connect(old_db), old_run)["score"] is None  # not current until re-scored

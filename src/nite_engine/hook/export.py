@@ -7,7 +7,8 @@ each item once under its plain item id. The run and its items get the legacy row
 `eval_runs` row, and one `task_results` row per item, `completed` when it answered and `failed` with an `error`
 otherwise (`<end>: <detail>` for a model failure, `harness_fault[:<end>]: <detail>` for a harness fault), with
 `weighted_score` NULL. The engine's rows hold every model call (a request that never became a turn included),
-every call of every turn (whether it ran, and the result sent back), and the live scoring as seq 1.
+every call of every turn (whether it ran, and the result sent back), and the live scoring as seq 1, under the
+engine epoch the hook recorded when it scored the items (1 for a log from before the record carried it).
 
 Settings are read from each request as logged. On the native path that is the OpenAI SDK's arguments, with
 `cache_prompt` and `chat_template_kwargs` under `extra_body`; on the text path it is the wire body, with them at
@@ -152,6 +153,7 @@ def _item(sample: Any, family: Family, key: dict, wall_seconds: float | None = N
     }  # fmt: skip
     result = record["result"]
     kind, end = record["kind"], record["end"]
+    live_epoch = record.get("engine_epoch", 1) if record.get("trace") is not None else None
     score = key | {
         "end_reason": end, "kind": kind, "passed": None if kind == "harness_fault" else int(record["passed"]),
         "gated": int(result["gated"]) if result else None, "outcome_share": result["outcome_share"] if result else None,
@@ -172,7 +174,7 @@ def _item(sample: Any, family: Family, key: dict, wall_seconds: float | None = N
     settings = [settings_of(e.call.request) for e in events if e.call is not None and e.call.request]
     if any(s != settings[0] for s in settings):
         raise ExportError(f"{key['task_id']}: the request settings differ between calls")
-    return {"item": item, "score": score, "turns": turns, "calls": calls, "legacy": legacy,
+    return {"item": item, "score": score, "turns": turns, "calls": calls, "legacy": legacy, "epoch": live_epoch,
             "settings": settings[0] if settings else {}}  # fmt: skip
 
 
@@ -204,6 +206,11 @@ def plan(log: EvalLog, family: Family | None = None) -> list[dict]:
                           "eval_id": log.eval.eval_id, "cases_json": json.dumps(cases),
                           "settings_json": json.dumps(settings[0]) if settings else None}  # fmt: skip
         run["settings"] = settings[0] if settings else {}
+        epochs = {i["epoch"] for i in run["items"] if i["epoch"] is not None}
+        if len(epochs) > 1:
+            raise ExportError(f"{run['run_id']}: items scored under engine epochs {sorted(epochs)}")
+        # With no record at all (every sample errored) no check ran, so no epoch's rule applied: the current one.
+        run["live_epoch"] = epochs.pop() if epochs else store.ENGINE_EPOCH
     return [runs[e] for e in sorted(runs)]
 
 
@@ -221,7 +228,7 @@ def export_log(db_path: str | Path, log: EvalLog | str | Path, family: Family | 
         for r in runs:
             prov = {"harness_commit": commit, "inspect_ai": (log.eval.packages or {}).get("inspect_ai"),
                     "path": r["path"], "log": log.location, "eval_id": log.eval.eval_id,
-                    "engine_epoch": store.ENGINE_EPOCH}  # fmt: skip
+                    "engine_epoch": r["live_epoch"]}  # fmt: skip
             db.create_run(r["run_id"], [r["model"]], r["settings"] or None, prov)
             tasks = [(i["item"]["task_id"], "family", "twin" if i["item"]["twin"] else "base") for i in r["items"]]
             db.register_tasks(r["run_id"], [r["model"]], tasks)
@@ -239,7 +246,8 @@ def export_log(db_path: str | Path, log: EvalLog | str | Path, family: Family | 
                             store.insert(conn, "fam_turns", row)
                         for row in i["calls"]:
                             store.insert(conn, "fam_calls", row)
-                store.add_scoring(conn, r["run_id"], "live", commit, [i["score"] for i in r["items"]])
+                store.add_scoring(conn, r["run_id"], "live", commit, [i["score"] for i in r["items"]],
+                                  epoch=r["live_epoch"])  # fmt: skip
         finally:
             conn.close()
         for r in runs:

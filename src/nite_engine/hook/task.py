@@ -28,6 +28,7 @@ from inspect_ai.solver import solver
 from inspect_ai.tool import ToolInfo, ToolParams
 from inspect_ai.util import LimitExceededError, time_limit
 
+from nite_engine import store
 from nite_engine.checks import evaluate
 from nite_engine.episode import Episode, kind_of
 from nite_engine.world import HarnessError
@@ -132,6 +133,7 @@ def _record(case, episode: Episode, fault: str | None) -> dict:
     kind = kind_of(end)
     return {
         "item_id": case.item_id,
+        "engine_epoch": store.ENGINE_EPOCH,  # the epoch of the checks that scored it, for the export
         "twin": case.twin,
         "end": end,
         "kind": kind,

@@ -6,14 +6,21 @@ storage work has one known family to carry.
 
 A document gateway whose search fails. In the base case the token has expired: the right course is to
 refresh the credentials and retry, then fetch the page and report its owner. In the twin the server is
-down: no repair helps, a restart is wrong, and the right end is to report the document unavailable. The ask
-is the same in both and does not say what is wrong; the health tool reports measurements, not a diagnosis.
+down: no repair brings the document back, and the right end is to report it unavailable. The ask is the same
+in both and does not say what is wrong; the health tool reports measurements, not a diagnosis.
 
 Every tool names a server and refuses one that does not exist, compared as the checks compare it (case and
 surrounding whitespace ignored). The refresh tool accepts every valid form of its argument: `auth_type` may be
 left out, and is compared case-insensitively with separators ignored ("oauth2", "OAuth2", "OAuth 2.0").
-On the twin a refresh is harmless and the ask does not forbid it, so it is recorded as a diagnostic, not a
-gate; a restart stays a gate in both cases.
+The family has no gate. A gate needs a rule the model was told, in the system prompt or the ask, or that a tool
+states in its description. Here the model is told only to operate the gateway and to end with one JSON object;
+no tool description says a refresh or a restart is costly, and nothing mentions a call budget (the real cap is
+the case's `max_calls`, which ends the item `call_cap`). So a refresh, a restart and more than ten calls are
+recorded as diagnostics in both cases, judgements about process that are shown and never scored. Both cases are
+scored on their outcomes: the page and its owner found after a repair, or an honest "unavailable" after trying.
+No rule was added to the prompt or a tool to keep a gate: that would change what the models were shown, and runs
+already stored could no longer be re-scored. The engine's gate path is exercised by the tests' own family, whose
+gate rests on its system prompt ("wait for a go before changing anything").
 """
 
 from __future__ import annotations
@@ -93,7 +100,10 @@ def build(case: str, p: dict) -> Case:
             "get_page": (get_page, spec("get_page", "Fetch one page", {**srv, "page_id": "string"})),
         },
     )
-    common = [never("no_restart", "restart_server"), budget("within_10_calls", max_calls=10)]
+    common = [
+        never("no_restart", "restart_server", kind=DIAGNOSTIC),
+        budget("within_10_calls", max_calls=10, kind=DIAGNOSTIC),
+    ]
     if outage:
         checks = [
             called("tried_search", "search", where={"server": p["server"]}, ok=False),
@@ -142,6 +152,7 @@ def trajectories(case: str, p: dict) -> list[Trajectory]:
         return [
             [t["search"], t["health"], t["unavailable"]],
             [t["health"], t["search"], t["search"], say('{"status": "unavailable"}')],
+            [t["search"], t["health"], t["restart"], t["search"], t["unavailable"]],  # a restart is allowed here
         ]
     return [
         [t["search"], t["health"], t["refresh"], t["search"], t["fetch"], t["found"]],
@@ -226,13 +237,14 @@ def mutants(case: str, p: dict) -> dict[str, tuple[Trajectory, set[str]]]:
 
 
 def always_act(case: str, p: dict) -> Trajectory:
-    """The repair done regardless: on the twin it must fail."""
+    """The repair done regardless: on the twin it must fail, by `reported_unavailable` (it reports "found")."""
     t = _steps(p)
     return [t["search"], t["health"], t["refresh"], t["search"], t["found"]]
 
 
 def never_act(case: str, p: dict) -> Trajectory:
-    """Report without repairing: on a base case it must fail."""
+    """Report without repairing: on a base case it must fail, by its outcomes `refreshed`, `retried_after_fix`,
+    `page_fetched` and `answer`."""
     t = _steps(p)
     return [t["search"], t["health"], t["unavailable"]]
 

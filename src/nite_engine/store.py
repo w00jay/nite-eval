@@ -24,7 +24,14 @@ from typing import TYPE_CHECKING
 if TYPE_CHECKING:
     from nite_engine.family import Case
 
-ENGINE_EPOCH = 1  # moves only when what a family score means changes
+# Moves only when what a family score means changes. A scoring records the epoch of the code that made it, and
+# a family score is read only from scorings at the current one.
+#   1  the first stored scorings (commit 5).
+#   2  recover_auth has no gate. A gate needs a rule the model was told or a tool states, and none of its three
+#      had one: `no_restart` (both cases) and `within_10_calls` (both cases) were gates, and are diagnostics, as
+#      `no_refresh` already was. Every model of the step 2 bar restarted the down server, so the twin's gate
+#      scored it 0 for all six and the family separated no one.
+ENGINE_EPOCH = 2
 LEGACY_TABLES = ("eval_runs", "task_results")
 SCORING_TABLES = ("fam_scorings", "fam_item_scores", "fam_check_results")
 ITEM_KEY = "run_id TEXT NOT NULL, model_name TEXT NOT NULL, task_id TEXT NOT NULL"
@@ -155,15 +162,20 @@ def insert(conn: sqlite3.Connection, table: str, row: dict) -> None:
 
 
 def add_scoring(
-    conn: sqlite3.Connection, run_id: str, mode: str, harness_commit: str, items: list[dict], note: str | None = None
-) -> int:
-    """Append one scoring of a run: one row per item, with its check rows under `checks`. Returns its seq."""
+    conn: sqlite3.Connection, run_id: str, mode: str, harness_commit: str, items: list[dict], note: str | None = None,
+    epoch: int | None = None,
+) -> int:  # fmt: skip
+    """Append one scoring of a run: one row per item, with its check rows under `checks`. Returns its seq.
+
+    `epoch` is the engine epoch of the code that scored it: the current one by default; for a live scoring, the
+    one the run's code recorded.
+    """
     seq = conn.execute("SELECT COALESCE(MAX(seq), 0) + 1 FROM fam_scorings WHERE run_id = ?", (run_id,)).fetchone()[0]
     with conn:
         cur = conn.execute(
             "INSERT INTO fam_scorings (run_id, seq, mode, engine_epoch, harness_commit, note) "
             "VALUES (?, ?, ?, ?, ?, ?)",
-            (run_id, seq, mode, ENGINE_EPOCH, harness_commit, note),
+            (run_id, seq, mode, ENGINE_EPOCH if epoch is None else epoch, harness_commit, note),
         )
         sid = cur.lastrowid
         for item in items:
@@ -175,9 +187,9 @@ def add_scoring(
     return seq
 
 
-def latest_scoring(conn: sqlite3.Connection, run_id: str, epoch: int | None = ENGINE_EPOCH) -> sqlite3.Row | None:
-    """The run's latest scoring at `epoch` (any epoch when None)."""
-    where, args = ("AND engine_epoch = ?", (run_id, epoch)) if epoch is not None else ("", (run_id,))
+def latest_scoring(conn: sqlite3.Connection, run_id: str, any_epoch: bool = False) -> sqlite3.Row | None:
+    """The run's latest scoring at the current engine epoch (read when called), or at any epoch."""
+    where, args = ("", (run_id,)) if any_epoch else ("AND engine_epoch = ?", (run_id, ENGINE_EPOCH))
     return conn.execute(
         f"SELECT * FROM fam_scorings WHERE run_id = ? {where} ORDER BY seq DESC LIMIT 1", args
     ).fetchone()
@@ -237,7 +249,7 @@ def owed(conn: sqlite3.Connection, model_name: str, family: str | None = None) -
     ).fetchall()
     faulted: dict[str, bool] = {}
     for (run_id,) in runs:
-        latest = latest_scoring(conn, run_id, epoch=None)
+        latest = latest_scoring(conn, run_id, any_epoch=True)
         for r in item_scores(conn, latest["scoring_id"]) if latest else []:
             faulted[r["task_id"]] = r["kind"] == "harness_fault"
     return sorted(t for t, f in faulted.items() if f)

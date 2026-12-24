@@ -1129,11 +1129,14 @@ included: anyio 4.13.0 -> 4.16.0, pydantic 2.12.5 -> 2.14.4, pydantic-core 2.41.
   each item's stored turns are replayed through `Episode`, an end the world can see must come out as it did
   live, the wall time, a server refusal and a harness fault are carried, and an item whose replayed tool
   results, user reply or prompt differ from what the model saw is `diverged`, not scored. A family score is
-  the base share times the twin share under the latest scoring at engine epoch 1, with harness faults and
-  diverged items out of the denominators; `store.owed` lists a harness fault until a later run of that item
-  for the model is not one. Pointing the export or a re-score at a results file adds the `fam_*` tables and
-  their triggers to it; `rescore --show` opens the file read-only and writes nothing. Before a merge the
-  database is the worktree's own; nothing writes the main one.
+  the base share times the twin share under the latest scoring at the current engine epoch, with harness
+  faults and diverged items out of the denominators. The epoch is 2 since `recover_auth` stopped gating what
+  nothing told the model: a restart and a ten-call budget, in both cases, are now diagnostics, and the
+  reference family has no gate. A gate needs a rule the model was told or a tool states. A live scoring keeps the epoch of the code that ran the log, so a run scored under an earlier
+  epoch shows no family score until it is re-scored. `store.owed` lists a harness fault until a later run of
+  that item for the model is not one. Pointing the export or a re-score at a results file adds the `fam_*`
+  tables and their triggers to it; `rescore --show` opens the file read-only and writes nothing. Before a
+  merge the database is the worktree's own; nothing writes the main one.
 - **`families/recover_auth.py`** is the contract's reference family: an expired token to refresh, and its twin,
   an outage where no repair helps and the right end is to report the document unavailable. It is the vehicle
   for wiring the engine to a runner, not one of the families the engine is built to score;

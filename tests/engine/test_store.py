@@ -98,18 +98,19 @@ def test_the_family_score_is_base_share_times_twin_share_with_faults_out_of_the_
 
 
 def test_the_family_score_reads_the_latest_scoring_at_the_current_engine_epoch(tmp_path, monkeypatch):
-    conn = add_run(make_db(tmp_path), "a", {BASE: PASS, TWIN: FAIL})
+    conn = add_run(make_db(tmp_path), "a", {BASE: PASS, TWIN: FAIL})  # its live scoring, at the current epoch
     rows = [{"model_name": "m", "task_id": f"f.{c}.p1", "end_reason": "answered", "kind": "answered", "passed": 1,
              "end_source": "replayed"} for c in (BASE, TWIN)]  # fmt: skip
-    assert store.ENGINE_EPOCH == 1
-    assert store.add_scoring(conn, "a", "rescore", "c2", rows) == 2
+    assert store.ENGINE_EPOCH == 2
+    assert store.add_scoring(conn, "a", "rescore", "c2", rows, epoch=1) == 2  # later, but under an older epoch
     first = store.family_score(conn, "a")
-    assert first["seq"] == 2 and first["score"] == 1.0
-    monkeypatch.setattr(store, "ENGINE_EPOCH", 2)
-    assert store.add_scoring(conn, "a", "rescore", "c3", [r | {"passed": 0} for r in rows]) == 3
-    latest = store.family_score(conn, "a")  # still reads epoch 1: the epoch-2 scoring is not the current epoch's
-    assert latest["seq"] == 2 and latest["score"] == 1.0
-    assert [r["engine_epoch"] for r in conn.execute("SELECT engine_epoch FROM fam_scorings ORDER BY seq")] == [1, 1, 2]
+    assert first["seq"] == 1 and first["score"] == 0.0
+    assert store.add_scoring(conn, "a", "rescore", "c3", rows) == 3
+    latest = store.family_score(conn, "a")
+    assert latest["seq"] == 3 and latest["score"] == 1.0
+    monkeypatch.setattr(store, "ENGINE_EPOCH", 3)  # read when called: nothing is at epoch 3 yet
+    assert store.family_score(conn, "a")["score"] is None
+    assert [r["engine_epoch"] for r in conn.execute("SELECT engine_epoch FROM fam_scorings ORDER BY seq")] == [2, 1, 2]
 
 
 def test_an_excluded_item_is_owed_until_a_later_run_of_it_is_not_a_fault(tmp_path):

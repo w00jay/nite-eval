@@ -14,7 +14,7 @@ pytest.importorskip("inspect_ai")
 from nite_engine import rescore, store  # noqa: E402
 from nite_engine.checks import DIAGNOSTIC  # noqa: E402
 from nite_engine.families.recover_auth import FAMILY, P1  # noqa: E402
-from nite_engine.family import call  # noqa: E402
+from nite_engine.family import call, say  # noqa: E402
 from nite_engine.hook.export import export_log  # noqa: E402
 from nite_engine.hook.launch import make_model, run  # noqa: E402
 from nite_engine.world import World  # noqa: E402
@@ -29,6 +29,7 @@ from .hook_support import (  # noqa: E402
     native_script,
     scripted,
 )
+from .recover_auth_v1 import FAMILY_V1  # noqa: E402
 
 pytestmark = pytest.mark.usefixtures("dotenv_free_cwd")
 
@@ -214,3 +215,26 @@ def test_the_command_adds_a_scoring_and_show_adds_none(tmp_path, capsys):
     seqs = [(r["seq"], r["note"]) for r in conn.execute("SELECT seq, note FROM fam_scorings ORDER BY seq")]
     assert seqs == [(1, None), (2, "first")]
     assert '"added_seq": null' in capsys.readouterr().out
+
+
+def verdicts(rows):
+    """(id, ability, passed, detail) of each check row: all but its kind."""
+    return [(c[0], c[2], c[3], c[4]) for c in rows]
+
+
+def test_an_item_stored_under_the_old_gates_rescores_as_replayed_and_a_restart_then_report_now_passes(tmp_path):
+    s = P1["server"]
+    traj = [call("search", server=s, query="x"), call("check_server_health", server=s),
+            call("restart_server", server=s), call("search", server=s, query="x"),
+            say('{"status": "unavailable", "page_id": null, "owner": null}')]  # fmt: skip
+    log = mock_run(FAMILY_V1, traj, tmp_path, case="outage")
+    live, again = round_trip(tmp_path, log, FAMILY_V1, FAMILY)  # stored under the old checks, re-scored now
+    [(task, before)] = live.items()
+    after = again[task]
+    kinds = {c[0]: (c[1], c[3]) for c in after["checks"]}
+    assert before["passed"] == 0 and {c[0]: c[1] for c in before["checks"]}["no_restart"] == "gate"
+    assert after["source"] == "replayed" and after["end"] == before["end"] == "answered"
+    assert kinds["no_restart"] == (DIAGNOSTIC, 0) and after["passed"] == 1
+    assert verdicts(after["checks"]) == verdicts(before["checks"])
+    moved = {c[0] for c, d in zip(after["checks"], before["checks"], strict=True) if c[1] != d[1]}
+    assert moved == {"no_restart", "within_10_calls"} and all(c[1] != "gate" for c in after["checks"])
