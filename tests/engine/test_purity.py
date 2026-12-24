@@ -1,6 +1,6 @@
 """Only the runner hook may import Inspect or the legacy harness; the rest of the engine needs neither.
 
-Everything under `src/nite_engine` outside `hook/` imports no Inspect, no `nite_eval`, no clock and no
+Everything under `src/nite_engine` outside `hook/` imports no Inspect, no `dotenv`, no `nite_eval`, no clock and no
 randomness, and nothing outside `hook/` imports `hook`. The core, the families and the player are imported and
 played in a fresh interpreter where `inspect_ai` and `nite_eval` cannot be imported at all.
 """
@@ -17,7 +17,7 @@ import nite_engine
 
 ROOT = Path(nite_engine.__file__).parent
 HOOK = ROOT / "hook"
-FORBIDDEN_IMPORTS = {"inspect_ai", "nite_eval", "time", "datetime", "random", "uuid", "secrets"}
+FORBIDDEN_IMPORTS = {"inspect_ai", "dotenv", "nite_eval", "time", "datetime", "random", "uuid", "secrets"}
 CORE = sorted(p for p in ROOT.rglob("*.py") if HOOK not in p.parents)
 
 

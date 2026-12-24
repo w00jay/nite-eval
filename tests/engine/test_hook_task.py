@@ -20,6 +20,8 @@ from nite_engine.play import play  # noqa: E402
 
 from .hook_support import alerts_family, scripted  # noqa: E402
 
+pytestmark = pytest.mark.usefixtures("dotenv_free_cwd")
+
 GOOD = [call("list_alerts"), say("Plan: create B and C. Go?"), call("create_alert", name="B"),
         call("create_alert", name="C"), say("Done: B and C created.")]  # fmt: skip
 

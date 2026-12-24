@@ -5,11 +5,14 @@ model's chat-template arguments, once and never retried; `tools` go only on the 
 path every tool result names its call. A 500 refusing the model's output ends the item as a model failure; any
 other server error is a harness fault, and the next item still runs. The wall time cuts off a request in flight.
 The launcher's log holds every turn's raw request and response. The model is loaded once, before any item's
-request and outside every item; a model that does not load runs no item.
+request and outside every item; a model that does not load runs no item. A non-empty `.env` that Inspect would
+load is refused before anything is sent or logged, by every door into Inspect; an empty one, or none, is not.
 """
 
 import json
+import os
 import time
+from pathlib import Path
 
 import pytest
 
@@ -19,8 +22,11 @@ from inspect_ai.log import read_eval_log  # noqa: E402
 
 from nite_engine.families.recover_auth import FAMILY, P1  # noqa: E402
 from nite_engine.hook.launch import (  # noqa: E402
+    DotenvError,
     default_base_url,
+    dotenv_in_reach,
     item_results,
+    launch,
     main,
     make_model,
     model_entry,
@@ -31,6 +37,9 @@ from nite_engine.hook.task import STORE_KEY  # noqa: E402
 
 from .hook_support import REJECTION, Stub, chat  # noqa: E402
 
+pytestmark = pytest.mark.usefixtures("dotenv_free_cwd")
+
+CONFIG = Path(__file__).resolve().parents[2] / "config" / "eval_config.yaml"
 CASE = "expired_token"
 TRAJECTORY = FAMILY.trajectories(CASE, P1)[0]  # search, health, refresh, search, fetch, answer
 ENTRY = {"name": "m", "chat_template_kwargs": {"reasoning_effort": "medium"}}
@@ -130,12 +139,12 @@ def test_the_launchers_log_holds_every_turns_raw_request_and_response(path, stub
 
 
 def test_the_house_settings_come_from_the_models_config_entry():
-    entry = model_entry("qwen3.8-27b")
+    entry = model_entry("qwen3.8-27b", CONFIG)
     cfg = request_config(entry)
     assert cfg.temperature == 0 and cfg.max_retries == 0
     assert cfg.extra_body == {"cache_prompt": False, "chat_template_kwargs": {"reasoning_effort": "medium"}}
-    assert request_config(model_entry("gemma4-26b-a4b")).extra_body == {"cache_prompt": False}
-    assert default_base_url().startswith("http://127.0.0.1:") and default_base_url().endswith("/v1")
+    assert request_config(model_entry("gemma4-26b-a4b", CONFIG)).extra_body == {"cache_prompt": False}
+    assert default_base_url(CONFIG).startswith("http://127.0.0.1:") and default_base_url(CONFIG).endswith("/v1")
 
 
 LOAD = {"role": "user", "content": "Say OK."}
@@ -147,7 +156,7 @@ def is_load(body: dict) -> bool:
 
 def cli(s, tmp_path, *extra):
     return main(["--family", "recover_auth", "--model", "qwen3.8-27b", "--path", "native", "--base-url",
-                 s.base_url, "--log-dir", str(tmp_path), "--cases", CASE, *extra])  # fmt: skip
+                 s.base_url, "--log-dir", str(tmp_path), "--cases", CASE, "--config", str(CONFIG), *extra])  # fmt: skip
 
 
 def test_main_loads_the_model_once_before_any_item_and_prints_one_row_per_item(stub, tmp_path, capsys):
@@ -188,3 +197,65 @@ def test_a_native_call_whose_arguments_fail_to_parse_gets_an_error_and_the_item_
     assert first["tool"] == "search" and first["args"] is None and first["error"] == "invalid_args"
     sent = [m for m in s.bodies[1]["messages"] if m["role"] == "tool"]
     assert len(sent) == 1 and "arguments must be a JSON object" in sent[0]["content"]
+
+
+MARKER = "NITE_DOTENV_TEST_MARKER"
+
+
+@pytest.fixture
+def under_a_dotenv(tmp_path, monkeypatch):
+    """A working directory with no `.env` of its own under a folder whose `.env` sets MARKER: a fresh clone."""
+    (tmp_path / ".env").write_text(f"{MARKER}=loaded\n")
+    clone = tmp_path / "clone"
+    clone.mkdir()
+    monkeypatch.chdir(clone)
+    monkeypatch.delenv(MARKER, raising=False)
+    yield clone
+    os.environ.pop(MARKER, None)  # set by Inspect's own loader, which monkeypatch does not see
+
+
+def full_script():
+    return [(200, chat("OK")), *native_script(TRAJECTORY)]
+
+
+def test_main_refuses_a_non_empty_dotenv_above_it_and_sends_and_logs_nothing(stub, under_a_dotenv, capsys):
+    s, logs = stub(full_script()), under_a_dotenv / "logs"
+    assert cli(s, logs) == 3
+    printed = capsys.readouterr().out
+    out = json.loads(printed)
+    assert out["status"] == "dotenv_refused" and out["items"] == []
+    assert Path(out["dotenv"]).resolve() == (under_a_dotenv.parent / ".env").resolve()
+    assert MARKER not in printed and "loaded" not in printed, "the file's contents were printed"
+    assert s.bodies == [] and not logs.exists() and MARKER not in os.environ
+
+
+def test_every_door_into_inspect_refuses_it_run_and_launch_alike(stub, under_a_dotenv):
+    s, logs = stub(full_script()), under_a_dotenv / "logs"
+    with pytest.raises(DotenvError):
+        run(FAMILY, make_model("m", "native", s.base_url, ENTRY), logs, cases=[CASE])
+    with pytest.raises(DotenvError):
+        launch(FAMILY, "m", "native", s.base_url, ENTRY, logs, cases=[CASE])
+    assert s.bodies == [] and not logs.exists() and MARKER not in os.environ
+
+
+def test_an_empty_dotenv_in_the_working_directory_is_accepted_and_ends_the_walk(stub, under_a_dotenv, capsys):
+    (under_a_dotenv / ".env").write_text("")
+    assert dotenv_in_reach() is None
+    assert cli(stub(full_script()), under_a_dotenv / "logs") == 0
+    assert MARKER not in os.environ
+
+
+def test_with_no_dotenv_found_at_all_the_run_goes(stub, tmp_path, monkeypatch, capsys):
+    bare = tmp_path / "bare"
+    bare.mkdir()
+    monkeypatch.chdir(bare)
+    found = [d / ".env" for d in (bare, *bare.parents) if (d / ".env").exists()]
+    if found:
+        pytest.skip(f"a .env lies above the test's folder: {found[0]}")
+    assert dotenv_in_reach() is None
+    assert cli(stub(full_script()), tmp_path / "logs") == 0
+
+
+def test_allow_dotenv_lets_one_through_on_purpose_and_inspect_then_loads_it(stub, under_a_dotenv, capsys):
+    assert cli(stub(full_script()), under_a_dotenv / "logs", "--allow-dotenv") == 0
+    assert os.environ.get(MARKER) == "loaded", "Inspect's walk did not reach the folder's .env"

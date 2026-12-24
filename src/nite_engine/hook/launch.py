@@ -16,6 +16,12 @@ counted against an item's wall time. If the load fails, no item runs and nothing
 
 It prints one JSON object (status, load seconds, log path, one row per item and epoch) and exits 0 when the
 run's status is "success", 1 when it is not, and 2 when the model did not load, in which case no item ran.
+
+Inspect walks up from the working directory for a `.env` and loads the first one it finds into the process, so a
+file above the checkout could set variables for a run. Every path into Inspect through this module goes through
+`run`, and `run` and `launch` refuse when that walk would find a non-empty `.env`, before any request or log; an
+empty one, or none, is accepted. `allow_dotenv=True` (`--allow-dotenv`) lets one through on purpose. `main()`
+exits 3 on a refusal and prints the file's path, never its contents.
 """
 
 from __future__ import annotations
@@ -28,6 +34,7 @@ from typing import TYPE_CHECKING, Any
 
 import httpx
 import yaml
+from dotenv import find_dotenv  # inspect-ai's own dependency, and the loader Inspect itself calls
 from inspect_ai import eval as inspect_eval
 from inspect_ai.model import GenerateConfig, Model, get_model
 
@@ -47,6 +54,26 @@ LOAD_TIMEOUT = 600.0
 
 class LoadError(RuntimeError):
     """The server did not load the model; no item has run."""
+
+
+class DotenvError(RuntimeError):
+    """Inspect would load a non-empty `.env` into the process; nothing has been sent or logged."""
+
+    def __init__(self, path: str):
+        super().__init__(f"Inspect would load {path}; make an empty .env in the working directory, or allow it")
+        self.path = path
+
+
+def dotenv_in_reach() -> str | None:
+    """The non-empty `.env` Inspect would load from the working directory, by Inspect's own walk; None if none."""
+    path = find_dotenv(usecwd=True)
+    return path if path and Path(path).stat().st_size > 0 else None
+
+
+def refuse_dotenv(allow: bool = False) -> None:
+    path = None if allow else dotenv_in_reach()
+    if path:
+        raise DotenvError(path)
 
 
 def model_entry(name: str, config_path: str | Path = "config/eval_config.yaml") -> dict:
@@ -95,6 +122,7 @@ def load(name: str, base_url: str, timeout: float = LOAD_TIMEOUT) -> float:
 
 def launch(family: Family, name: str, path: str, base_url: str, entry: dict, log_dir: str | Path, **kw: Any):
     """Load the model, then run the family against it. A failed load raises `LoadError` before any item runs."""
+    refuse_dotenv(kw.get("allow_dotenv", False))
     seconds = load(name, base_url, kw.pop("load_timeout", LOAD_TIMEOUT))
     return seconds, run(family, make_model(name, path, base_url, entry), log_dir, **kw)
 
@@ -106,9 +134,11 @@ def run(
     epochs: int = 1,
     cases: list[str] | None = None,
     wall_seconds: float | None = None,
+    allow_dotenv: bool = False,
     **model_args: Any,
 ) -> EvalLog:
     """One family, one model, one sample at a time. `model_args` go to `get_model` for a model named by string."""
+    refuse_dotenv(allow_dotenv)
     return inspect_eval(
         family_task(family, cases=cases, epochs=epochs, wall_seconds=wall_seconds),
         model=model,
@@ -152,12 +182,17 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--cases", nargs="*")
     p.add_argument("--wall-seconds", type=float)
     p.add_argument("--load-timeout", type=float, default=LOAD_TIMEOUT)
+    p.add_argument("--allow-dotenv", action="store_true", help="let Inspect load a non-empty .env it finds")
     a = p.parse_args(argv)
     family = next(f for f in registered() if f.name == a.family)
     entry, url = model_entry(a.model, a.config), a.base_url or default_base_url(a.config)
     try:
         seconds, log = launch(family, a.model, a.path, url, entry, a.log_dir, epochs=a.epochs, cases=a.cases,
-                              wall_seconds=a.wall_seconds, load_timeout=a.load_timeout)  # fmt: skip
+                              wall_seconds=a.wall_seconds, load_timeout=a.load_timeout,
+                              allow_dotenv=a.allow_dotenv)  # fmt: skip
+    except DotenvError as e:
+        print(json.dumps({"status": "dotenv_refused", "model": a.model, "dotenv": e.path, "items": []}, indent=1))
+        return 3
     except LoadError as e:
         print(json.dumps({"status": "load_failed", "model": a.model, "error": str(e), "items": []}, indent=1))
         return 2

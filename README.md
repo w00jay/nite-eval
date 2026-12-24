@@ -1104,6 +1104,13 @@ included: anyio 4.13.0 -> 4.16.0, pydantic 2.12.5 -> 2.14.4, pydantic-core 2.41.
   failures. Any other error is a harness fault, excluded, and the run's other items finish. The launcher loads
   the model before the first item's clock starts, with the legacy runner's warm-up request; if the load fails,
   no item runs and it exits 2. It always logs every model call in full.
+- **A `.env` above the checkout is refused.** Inspect walks up from the working directory for a `.env` and
+  loads the first one it finds into the process, so without one in the checkout a file in a parent folder would
+  set variables for the run. The launcher looks the same way before anything is sent and refuses a non-empty
+  file: `main()` exits 3 and prints the file's path, never its contents, and no request goes out and no log is
+  written. Keep an empty `.env` in the checkout (it is gitignored), which ends the walk there, or pass
+  `--allow-dotenv` (`allow_dotenv=True` to `run` or `launch`) to let one through on purpose. The hook tests
+  run from a folder of their own holding an empty `.env`, so they do not depend on what lies above the checkout.
 - **`families/recover_auth.py`** is the contract's reference family: an expired token to refresh, and its twin,
   an outage where no repair helps and the right end is to report the document unavailable. It is the vehicle
   for wiring the engine to a runner, not one of the families the engine is built to score;
