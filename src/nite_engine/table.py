@@ -1,4 +1,5 @@
-"""Print the family table of a set of runs (PLAN.md B.7). It writes nothing: the file is opened read-only.
+"""Print the family table of a set of runs, the redesign plan's first table. It writes nothing: the file is opened
+read-only.
 
     python -m nite_engine.table --db PATH [--run RUN ...] [--family F ...] [--model M ...] [--scoring SEQ]
                                 [--form auto|wide|narrow] [--width N]
@@ -187,7 +188,7 @@ def _render(t: dict, form: str, a: argparse.Namespace) -> list[str]:
                                   for lab, cells in rows]  # fmt: skip
 
     nf, nm = len(t["families"]), len(models)
-    out = [f"Family table (PLAN.md B.7): {nf} famil{'y' if nf == 1 else 'ies'} by {nm} model{'' if nm == 1 else 's'}",
+    out = [f"Family table: {nf} famil{'y' if nf == 1 else 'ies'} by {nm} model{'' if nm == 1 else 's'}",
            ""]  # fmt: skip
     if form == "narrow":
         out += ["models:", *[f"  {name[m]}  {m} ({', '.join(t['paths'][m])})" for m in models], ""]

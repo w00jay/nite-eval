@@ -1,4 +1,5 @@
-"""The family table (PLAN.md B.7), on databases built through the hook and the stub server, with no model.
+"""The family table (the redesign plan's first table), on databases built through the hook and the stub server,
+with no model.
 
 The first database holds the three families by three models (two native, one text):
 - passed items, a failed outcome, a failed gate and a model failure (non-answers);
@@ -124,7 +125,7 @@ def row(text, label):
 @pytest.mark.parametrize("form", ["auto", "wide", "narrow"])
 def test_every_form_prints_every_family_by_every_model_and_writes_nothing(db, form):
     rc, out, err = table(db[0], "--form", form)
-    assert rc == 0 and err == ""
+    assert rc == 0 and err == "" and out.splitlines()[0] == "Family table: 3 families by 3 models"
     for fam in (RECOVER, GATED, MISSING):
         assert f"== {fam.name}" in out
     keys = ["m1", "m2", "m3"] if form == "narrow" else list(MODELS)  # auto: the wide form fits 80 columns here

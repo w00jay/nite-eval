@@ -1204,8 +1204,9 @@ included: anyio 4.13.0 -> 4.16.0, pydantic 2.12.5 -> 2.14.4, pydantic-core 2.41.
     result sent back:
       {"content": {"as_of": "2027-01-11T21:00:00Z", "quotes": [...]}}
   ```
-- **The family table** (`table.py`, PLAN.md B.7). `python -m nite_engine.table --db PATH` prints one table for
-  a set of runs (every family run by default; `--run`, `--family`, `--model` narrow it). Families are blocks and
+- **The family table** (`table.py`, the redesign plan's first table). `python -m nite_engine.table --db PATH`
+  prints one table for a set of runs (every family run by default; `--run`, `--family`, `--model` narrow it).
+  Families are blocks and
   models are columns. Each block shows the family score with its base and twin counts, then passed over all
   items and over the items the model completed, read from `store.item_counts`, as the view's run header is.
   Below that, each case shows PASS, the kinds of the failed checks that decide (gate, outcome) or the model
@@ -1223,7 +1224,7 @@ included: anyio 4.13.0 -> 4.16.0, pydantic 2.12.5 -> 2.14.4, pydantic-core 2.41.
 
   ```
   $ python -m nite_engine.table --db r.db --form narrow
-  Family table (PLAN.md B.7): 3 families by 3 models
+  Family table: 3 families by 3 models
 
   models:
     m1  m-a (native)
