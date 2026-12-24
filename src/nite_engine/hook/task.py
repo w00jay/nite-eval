@@ -17,6 +17,7 @@ other samples finish, and `launch.item_results()` reports the sample as a harnes
 
 from __future__ import annotations
 
+import dataclasses
 import json
 from typing import TYPE_CHECKING
 
@@ -156,6 +157,13 @@ def family_scorer():
     return score
 
 
+def as_run(case) -> dict:
+    """What a sample's metadata keeps of its item as it runs: the item and prompt hashes and the limits. The export
+    stores these, not ones from the code exporting it. A log written before they were kept has none of the three."""
+    item_hash, prompt_hash = store.case_hashes(case)
+    return {"item_hash": item_hash, "prompt_hash": prompt_hash, "limits": dataclasses.asdict(case.limits)}
+
+
 def family_task(
     family: Family, cases: list[str] | None = None, epochs: int = 1, wall_seconds: float | None = None
 ) -> Task:
@@ -164,7 +172,8 @@ def family_task(
     samples = []
     for name in cases or list(family.cases):
         built = family.build(name)
-        samples.append(Sample(input=built.ask, id=built.item_id, metadata={"case": name, "paramset": built.paramset}))
+        meta = {"case": name, "paramset": built.paramset} | as_run(built)
+        samples.append(Sample(input=built.ask, id=built.item_id, metadata=meta))
     return Task(
         dataset=samples,
         solver=family_loop(family, wall_seconds),

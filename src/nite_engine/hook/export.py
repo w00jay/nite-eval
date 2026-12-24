@@ -15,6 +15,12 @@ Settings are read from each request as logged. On the native path that is the Op
 the top level. A log already exported is refused before anything is written. The whole log is read and checked
 before the first write; a failure while writing leaves the run's `eval_runs.status` at `running`, and a
 re-score refuses such a run.
+
+The log is always read from its file, so the launcher's `--db` stores what an export of the file stores. An
+item's hashes and limits are the ones its sample's metadata kept when it ran. A log from before they were kept
+gets this tree's, only when its system prompt as sent, ask and tools equal this tree's case; otherwise the
+export is refused, naming the item, what differs and the commit the log ran at. The run's provenance says
+which (`item_hashes`).
 """
 
 from __future__ import annotations
@@ -29,7 +35,7 @@ from inspect_ai.log import EvalLog, read_eval_log
 
 from nite_engine import store
 from nite_engine.families import registered
-from nite_engine.hook.task import STORE_KEY, TRUNCATED
+from nite_engine.hook.task import STORE_KEY, TRUNCATED, tool_infos
 from nite_eval.results_db import ResultsDB
 
 if TYPE_CHECKING:
@@ -39,6 +45,11 @@ if TYPE_CHECKING:
 
 TIMINGS = ("prompt_n", "prompt_ms", "predicted_n", "predicted_ms", "cache_n")
 NOT_SETTINGS = ("messages", "tools", "model", "extra_headers", "extra_body")
+
+
+HASHES = {True: "logged: as the item ran",
+          False: "stamped at export from this tree; the system prompt, ask and tools as sent were checked equal, the "
+                 "limits, user replies and checks are not in the log and were not"}  # fmt: skip
 
 
 class ExportError(RuntimeError):
@@ -104,9 +115,32 @@ def _conversation(messages: list) -> list[dict]:
     return turns
 
 
-def _item(sample: Any, family: Family, key: dict, wall_seconds: float | None = None) -> dict:
-    """One sample's rows: the item, its live score, its model calls, its tool calls, its legacy result, settings."""
+def _shown(sample: Any, events: list, case: Any, path: str) -> list[str]:
+    """What the log shows the model was sent that this tree's case would not send: the system prompt as sent (on
+    the text path, the end of the system message, after the tool definitions), the ask, the tools. Raises when
+    the log shows no request to check against."""
+    first = next((e for e in events if e.call is not None and e.call.request), None)
+    if first is None:
+        raise ExportError(f"{sample.id}: the log has no hashes and no request to check this tree's case against")
+    msgs = first.call.request.get("messages") or [{}, {}]
+    system, ask = _text(msgs[0].get("content")), _text(msgs[1].get("content")) if len(msgs) > 1 else None
+    same_system = system == case.system_prompt if path != "text" else (
+        isinstance(system, str) and system.endswith("\n\n" + case.system_prompt.rstrip()))  # fmt: skip
+    sent = [t.model_dump() for t in first.tools or []]
+    differ = [name for name, same in (("system prompt", same_system), ("ask", ask == case.ask),
+                                      ("tools", sent == [t.model_dump() for t in tool_infos(case.world.schemas)]))
+              if not same]  # fmt: skip
+    return differ
+
+
+def _item(sample: Any, family: Family, key: dict, wall_seconds: float | None, path: str, commit: str) -> dict:
+    """One sample's rows: the item, its live score, its model calls, its tool calls, its legacy result, settings.
+
+    The item and prompt hashes and the limits are the ones the log kept when the item ran. A log written before
+    they were kept gets this tree's, and only when what the log shows was sent equals what this tree's case sends;
+    otherwise the export is refused, naming the commit the log was run at."""
     case = family.build(sample.metadata["case"], sample.metadata["paramset"])
+    logged = "item_hash" in (sample.metadata or {})
     record = sample.store.get(STORE_KEY) if sample.error is None else None
     if record is None:
         record = {"end": "harness_fault", "kind": "harness_fault", "fault": sample.error.message if sample.error
@@ -142,14 +176,20 @@ def _item(sample: Any, family: Family, key: dict, wall_seconds: float | None = N
     first = next((e for e in events if e.call is not None), None)
     req = first.call.request if first else {}
     msgs = req.get("messages") or [{"content": m.text} for m in sample.messages[:2]]
-    item_hash, prompt_hash = store.case_hashes(case)
+    if logged:
+        item_hash, prompt_hash, limits = (sample.metadata[k] for k in ("item_hash", "prompt_hash", "limits"))
+    else:
+        if differ := _shown(sample, events, case, path):
+            raise ExportError(f"{key['task_id']}: the log was sent another {', '.join(differ)} than this tree's "
+                              f"case; export it with the tree it ran at, {commit}")  # fmt: skip
+        (item_hash, prompt_hash), limits = store.case_hashes(case), dataclasses.asdict(case.limits)
     item = key | {
         "family": family.name, "case_name": case.case, "paramset": case.paramset, "ability": case.ability,
         "twin": int(case.twin), "item_hash": item_hash, "prompt_hash": prompt_hash,
         "system_prompt": _text(msgs[0].get("content")), "ask": _text(msgs[1].get("content")),
         "tools_json": json.dumps(req["tools"]) if req.get("tools") else None,
-        "limits_json": json.dumps(dataclasses.asdict(case.limits) | ({"wall_seconds": wall_seconds} if wall_seconds
-                                                                     else {})), "sample_uuid": sample.uuid,
+        "limits_json": json.dumps(limits | ({"wall_seconds": wall_seconds} if wall_seconds else {})),
+        "sample_uuid": sample.uuid,
     }  # fmt: skip
     result = record["result"]
     kind, end = record["kind"], record["end"]
@@ -175,7 +215,7 @@ def _item(sample: Any, family: Family, key: dict, wall_seconds: float | None = N
     if any(s != settings[0] for s in settings):
         raise ExportError(f"{key['task_id']}: the request settings differ between calls")
     return {"item": item, "score": score, "turns": turns, "calls": calls, "legacy": legacy, "epoch": live_epoch,
-            "settings": settings[0] if settings else {}}  # fmt: skip
+            "settings": settings[0] if settings else {}, "logged": logged}  # fmt: skip
 
 
 def _sum(rows: list[dict], col: str) -> Any:
@@ -195,7 +235,8 @@ def plan(log: EvalLog, family: Family | None = None) -> list[dict]:
     for s in log.samples or []:
         run_id = run_id_of(log, s.epoch)
         run = runs.setdefault(s.epoch, {"run_id": run_id, "model": model, "path": path, "items": []})
-        run["items"].append(_item(s, family, {"run_id": run_id, "model_name": model, "task_id": str(s.id)}, wall))
+        key = {"run_id": run_id, "model_name": model, "task_id": str(s.id)}
+        run["items"].append(_item(s, family, key, wall, path, commit_of(log)))
     cases = {c: spec.twin for c, spec in family.cases.items()}
     for epoch, run in runs.items():
         settings = [i["settings"] for i in run["items"] if i["settings"]]
@@ -215,9 +256,15 @@ def plan(log: EvalLog, family: Family | None = None) -> list[dict]:
 
 
 def export_log(db_path: str | Path, log: EvalLog | str | Path, family: Family | None = None) -> list[str]:
-    """Write a log's runs into the database; returns their run ids. Refuses a log already exported."""
-    if not isinstance(log, EvalLog):
-        log = read_eval_log(str(log), resolve_attachments=True)
+    """Write a log's runs into the database; returns their run ids. Refuses a log already exported.
+
+    The log is always read from its file, attachments resolved: a log passed in memory (the launcher's `--db`)
+    is read again from where it was written, so the two routes store the same rows. In memory, Inspect keeps the
+    prompt, ask and tools as attachment references."""
+    location = log.location if isinstance(log, EvalLog) else str(log)
+    if not location:
+        raise ExportError("the log has no file to read; it was never written")
+    log = read_eval_log(location, resolve_attachments=True)
     runs = plan(log, family)
     db = ResultsDB(db_path)  # the legacy code makes and migrates the legacy tables
     try:
@@ -228,7 +275,8 @@ def export_log(db_path: str | Path, log: EvalLog | str | Path, family: Family | 
         for r in runs:
             prov = {"harness_commit": commit, "inspect_ai": (log.eval.packages or {}).get("inspect_ai"),
                     "path": r["path"], "log": log.location, "eval_id": log.eval.eval_id,
-                    "engine_epoch": r["live_epoch"]}  # fmt: skip
+                    "engine_epoch": r["live_epoch"],
+                    "item_hashes": HASHES[all(i["logged"] for i in r["items"])]}  # fmt: skip
             db.create_run(r["run_id"], [r["model"]], r["settings"] or None, prov)
             tasks = [(i["item"]["task_id"], "family", "twin" if i["item"]["twin"] else "base") for i in r["items"]]
             db.register_tasks(r["run_id"], [r["model"]], tasks)

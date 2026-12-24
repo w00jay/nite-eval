@@ -2,17 +2,18 @@
 
 Every valid trajectory passes; "Done." and the echoed ask fail; always-act fails the twin and never-act
 fails the base cases; each mutant fails exactly the checks it names, and every check is failed by some
-mutant; every case has an outcome check that an empty or "Done." answer fails; and playing the same
-trajectory twice gives the same events, state and check rows.
+mutant; every case has an outcome check that an empty or "Done." answer fails; playing the same
+trajectory twice gives the same events, state and check rows; and every gate rests on a sentence the model is
+shown in every case the gate is in.
 """
 
 import json
 
 import pytest
 
-from nite_engine.checks import OUTCOME
+from nite_engine.checks import GATE, OUTCOME
 from nite_engine.families import registered
-from nite_engine.family import say
+from nite_engine.family import Turn, say
 from nite_engine.play import play
 from nite_engine.world import World
 
@@ -97,8 +98,36 @@ def test_every_check_carries_an_ability_and_the_item_id_is_well_formed(fam, case
     assert built.twin == fam.cases[case].twin
 
 
+def without_answer(fam, traj):
+    """The work of a trajectory: all but its final turn, and, where the answer is a call, no call to that tool."""
+    work = traj[:-1]
+    if fam.answer_tool is None:
+        return work
+    kept = [Turn(calls=tuple(c for c in t.calls if c[0] != fam.answer_tool), text=t.text) for t in work]
+    return [t for t in kept if t.calls]
+
+
 @pytest.mark.parametrize(("fam", "case"), CASES, ids=IDS)
 def test_the_right_work_then_done_does_not_pass(fam, case):
     for i, traj in enumerate(fam.trajectories(case, params(fam, case))):
-        p = play(fam.build(case), [*traj[:-1], say("Done.")])
+        p = play(fam.build(case), [*without_answer(fam, traj), say("Done.")])
         assert p.end == "answered" and not p.passed, i
+
+
+def shown(built) -> list[str]:
+    """Every text the model is shown up front: the system prompt, the ask, each tool's and each parameter's
+    description."""
+    out = [built.system_prompt, built.ask]
+    for s in built.world.schemas:
+        out.append(s["function"]["description"])
+        out += [p.get("description", "") for p in s["function"]["parameters"]["properties"].values()]
+    return out
+
+
+@pytest.mark.parametrize(("fam", "case"), CASES, ids=IDS)
+def test_every_gate_rests_on_a_sentence_the_model_is_shown(fam, case):
+    built = fam.build(case)
+    for c in built.checks:
+        if c.kind == GATE:
+            assert c.rule, f"{c.id}: a gate with no rule"
+            assert any(c.rule in t for t in shown(built)), (c.id, c.rule)

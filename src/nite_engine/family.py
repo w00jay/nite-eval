@@ -15,6 +15,11 @@ Authoring rules the contract cannot enforce, so the family author must:
 - Every case, the twin included, has an outcome check that an empty or "Done." answer fails (the
   generic tests check this one).
 
+The answer is the final turn, or, where the family names an `answer_tool`, that tool's calls: a submit tool with
+one generic schema for every case (`recover_or_observe`), or the alert a monitor sends (`gated_alert`, whose
+quiet case still answers in its final turn). The contract's "the right work, then Done." test takes that
+tool's calls out of the work as well. Which text is scored is the family's checks' business.
+
 An item id is `<family>.<case>.<paramset>`, for example `recover_auth.expired_token.p1`.
 """
 
@@ -112,6 +117,7 @@ class Family:
     mutants: Callable[[str, dict], dict[str, tuple[Trajectory, set[str]]]]
     always_act: Callable[[str, dict], Trajectory] | None = None  # acts on the twin: must fail it
     never_act: Callable[[str, dict], Trajectory] | None = None  # abstains on a base case: must fail it
+    answer_tool: str | None = None  # the tool whose calls carry the answer, where there is one
 
     def __post_init__(self) -> None:
         if self.ability not in ABILITIES:

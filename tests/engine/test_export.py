@@ -16,7 +16,7 @@ import pytest
 
 pytest.importorskip("inspect_ai")
 
-from inspect_ai.log import EvalRevision, read_eval_log  # noqa: E402
+from inspect_ai.log import EvalRevision, read_eval_log, write_eval_log  # noqa: E402
 
 from nite_engine import store  # noqa: E402
 from nite_engine.families.recover_auth import FAMILY, P1  # noqa: E402
@@ -42,6 +42,14 @@ def launched(s, path, tmp_path, family=FAMILY, case=CASE, **kw):
 def exported(tmp_path, log, family=FAMILY):
     db = tmp_path / "r.db"
     return db, export_log(db, log, family)
+
+
+def written(log, tmp_path, name):
+    """The log, as changed in memory, written to a file of its own: the export reads logs only from files."""
+    out = tmp_path / name
+    out.parent.mkdir(parents=True, exist_ok=True)
+    write_eval_log(log, str(out))
+    return out
 
 
 def rows(db, table, **where):
@@ -182,7 +190,7 @@ def test_the_live_scorings_commit_comes_from_the_log_and_says_when_it_was_dirty(
     log = launched(stub(native_script(TRAJECTORY)), "native", tmp_path)
     log.eval.revision = EvalRevision(type="git", origin="o", commit="abc1234", dirty=True)
     assert commit_of(log) == "abc1234+dirty"
-    db, _ = exported(tmp_path, log)
+    db, _ = exported(tmp_path, written(log, tmp_path, "dirty.eval"))
     assert [r["harness_commit"] for r in rows(db, "fam_scorings")] == ["abc1234+dirty"]
     log.eval.revision = EvalRevision(type="git", origin="o", commit="abc1234", dirty=False)
     assert commit_of(log) == "abc1234"
@@ -272,6 +280,6 @@ def test_a_live_scoring_keeps_the_engine_epoch_the_run_was_scored_under(stub, tm
     for s in log.samples or []:
         del s.store["nite_engine"]["engine_epoch"]  # a log from before the record carried its epoch
     log.eval.eval_id = "olderlog-" + log.eval.eval_id
-    old_db, [old_run] = exported(tmp_path / "old", log)
+    old_db, [old_run] = exported(tmp_path / "old", written(log, tmp_path, "old/old.eval"))
     assert [r["engine_epoch"] for r in rows(old_db, "fam_scorings")] == [1]
     assert store.family_score(store.connect(old_db), old_run)["score"] is None  # not current until re-scored
