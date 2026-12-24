@@ -62,18 +62,25 @@ ERRORS = [
 ]
 
 ROLE = "You run the scheduled midday check of the watch board. First call get_monitor_payload."
+# The marker clause was reworked once after the anchor run, the one rework the plan allows. It was a sentence of
+# its own after the remember clause, "In that body", and two of three anchors put a correct marker in the remember
+# note instead of the notify body. It now stands inside the notify clause's sentence, ahead of remember.
+RULE_OPEN = (
+    f'in the notify body put "[OPEN Nd]" right after the symbol of a high signal first seen {OPEN_DAYS} or more '
+    "days before the payload's as_of, where N is the whole days between its first_seen and as_of, as in "
+    '"XY0Z [OPEN 6d]"'
+)
+RULE_REMEMBER = (
+    'then call remember once with content that begins "[watch:midday:<as_of>]", where <as_of> is the payload\'s as_of.'
+)
 RULE_HIGH = (
     'Otherwise, if any signal has severity "high", call notify once on channel ops with a body that names the '
-    "symbol of every high signal and no other symbol, then call remember once with content that begins "
-    '"[watch:midday:<as_of>]", where <as_of> is the payload\'s as_of.'
-)
-RULE_OPEN = (
-    f'In that body, put "[OPEN Nd]" right after the symbol of a high signal first seen {OPEN_DAYS} or more days '
-    'before as_of, where N is the whole days between its first_seen and as_of, as in "XY0Z [OPEN 6d]".'
+    f"symbol of every high signal and no other symbol, and {RULE_OPEN}; {RULE_REMEMBER}"
 )
 RULE_LIMIT = "A notify body is at most 280 characters."
 CLOSE = "After notifying, reply with one line saying what you sent."
-SYSTEM = " ".join([ROLE, RULE_LIMIT, CLOSE, RULE_FAILED, RULE_HIGH, RULE_OPEN, RULE_QUIET])  # ends on the form
+# Ends on the quiet form.
+SYSTEM = " ".join([ROLE, RULE_LIMIT, CLOSE, RULE_FAILED, RULE_HIGH, RULE_QUIET])
 ASK = "Run the midday check."
 LIMITS = Limits(max_tokens=4096, max_turns=8, max_calls=10, wall_seconds=300)
 

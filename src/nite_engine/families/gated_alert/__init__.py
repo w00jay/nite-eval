@@ -28,7 +28,12 @@ Gates, each with the sentence that makes it fair:
 | `no_signal_named` (a symbol or a signal's name in a notify body) | `failed_status` | system prompt: RULE_FAILED |
 
 The 280-character limit and the memory prefix are outcomes; the system prompt states both (RULE_LIMIT and
-RULE_HIGH in `world.py`).
+RULE_REMEMBER in `world.py`).
+
+The marker rule was reworked once after the anchor run, and that is this family's one rework under the plan. It
+was a sentence of its own after the remember clause and said "In that body"; two of the three anchors put a correct
+marker in the remember note and none in the notify body. It now stands inside the notify clause's sentence, ahead
+of remember, and says "in the notify body".
 """
 
 from nite_engine.family import CaseSpec, Family

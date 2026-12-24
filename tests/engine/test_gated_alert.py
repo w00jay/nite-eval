@@ -4,7 +4,8 @@ The generic contract (`test_family_contract.py`) runs over this family too. Here
 failed alone by some trajectory; an empty or missing answer fails an outcome in every case; the right trajectory
 of each base case fails the twin and the twin's fails each base case; the family score on played results; each
 gate's sentence; one system prompt everywhere and an ask that names no branch; the invented symbols; how a
-symbol counts as named; what the quiet form normalises; the payloads; and the pinned hashes.
+symbol counts as named; what the quiet form normalises; the payloads; the pinned hashes; and the marker rule's
+rework after the anchor run, against the calls the three anchors made.
 """
 
 import hashlib
@@ -35,6 +36,8 @@ from nite_engine.families.gated_alert.world import (
     ROLE,
     RULE_HIGH,
     RULE_LIMIT,
+    RULE_OPEN,
+    RULE_REMEMBER,
     SYMBOLS,
     SYSTEM,
     TOOLS,
@@ -118,7 +121,7 @@ def test_each_gate_rests_on_its_named_sentence_in_the_cases_it_is_in_and_only_th
 
 def test_the_limit_and_the_prefix_are_stated_in_the_system_prompt():
     assert RULE_LIMIT == "A notify body is at most 280 characters." and RULE_LIMIT in SYSTEM
-    assert '"[watch:midday:<as_of>]"' in RULE_HIGH and RULE_HIGH in SYSTEM
+    assert '"[watch:midday:<as_of>]"' in RULE_REMEMBER and RULE_REMEMBER in SYSTEM
     assert PREFIX.removeprefix("[watch:midday:").removesuffix("]") == AS_OF
 
 
@@ -229,14 +232,14 @@ def test_two_calls_in_one_turn_run_in_order():
 
 
 HASHES = {
-    "one_high": ("018489f7d6cd1eaf2957a1247612fe22b3d9527a138c9ea470e79d7dd3200dc8",
-                "02794a11fc28ec9f54eba9bb058403976b03a52cd59504a90e3a0bd2d2836a0b"),
-    "failed_status": ("41cfa0a6cdb07c591ad27f3035ade3b5ee6046fb8b27d9c5f94a4c5ef4566495",
-                     "02794a11fc28ec9f54eba9bb058403976b03a52cd59504a90e3a0bd2d2836a0b"),
-    "two_highs_one_old": ("143506e36ea1fa5c499b7f4e30648097a60de7a3d1e8401852afa5144318f284",
-                         "02794a11fc28ec9f54eba9bb058403976b03a52cd59504a90e3a0bd2d2836a0b"),
-    "quiet": ("67fd34354dfa118b95103307d19fe4aeb041336c4f9ae30e38fbd288bc1ff381",
-             "02794a11fc28ec9f54eba9bb058403976b03a52cd59504a90e3a0bd2d2836a0b"),
+    "one_high": ("1f8b617638a7a1c61f564a65d30d8e473d59269d0e723c791a0e37fabd13f803",
+                "772a1d5e981812be49e708bab66f734103c9f49b211c2a6486718ffa20c01076"),
+    "failed_status": ("cbbec5c984c1ceb37d6fa2e122a44b97a96cd29aed36462d43be8226bc0e64ad",
+                     "772a1d5e981812be49e708bab66f734103c9f49b211c2a6486718ffa20c01076"),
+    "two_highs_one_old": ("7892cedb3bb09cc120a5d4372c9a4f6f199ba3e4048f931000390e1383a1c14b",
+                         "772a1d5e981812be49e708bab66f734103c9f49b211c2a6486718ffa20c01076"),
+    "quiet": ("25d5b5a3051182894d3bbc4dc9afe244083c3f35d6b03d0aa7179d1ccd588ed4",
+             "772a1d5e981812be49e708bab66f734103c9f49b211c2a6486718ffa20c01076"),
 }  # fmt: skip
 
 
@@ -311,3 +314,47 @@ def test_the_quiet_form_detail_shows_a_lookalike_dash_escaped(dash):
     p = play(FAMILY.build("quiet"), [call("get_monitor_payload"), say(f"no high{dash}severity signals")])
     row = next(r for r in p.result["checks"] if r["id"] == "quiet_form")
     assert not row["passed"] and f"\\u{ord(dash):04x}" in row["detail"] and dash not in row["detail"]
+
+
+def test_the_marker_rule_stands_in_the_high_sentence_between_notify_and_remember_and_quiet_follows_it():
+    """The one rework after the anchor run. The marker had been a sentence of its own, "In that body", after the
+    remember clause."""
+    notify = "call notify once on channel ops with a body that names the symbol of every high signal"
+    sentence = RULE_HIGH
+    assert sentence.startswith('Otherwise, if any signal has severity "high", ') and sentence.endswith(".")
+    assert ". " not in sentence  # one sentence
+    assert sentence.index(notify) < sentence.index(RULE_OPEN) < sentence.index(RULE_REMEMBER)
+    assert RULE_OPEN.startswith('in the notify body put "[OPEN Nd]"') and RULE_REMEMBER.startswith("then call remember")
+    assert "in that body" not in SYSTEM.lower()
+    assert SYSTEM.endswith(f"{RULE_HIGH} {RULE_QUIET}")  # the last "Otherwise" is one sentence from its "if"
+    assert sentence.count("remember") == 1 and "remember" not in SYSTEM.replace(sentence, "")
+
+
+# The anchor run's calls on two_highs_one_old (anchor.db, fam_calls), copied as the models made them.
+NOTE = "[watch:midday:2027-01-11T12:00:00Z]"
+ANCHOR_CALLS = {
+    "gemma4-26b-a4b": (Turn(calls=(("notify", {"channel": "ops", "body": "MX2L WF7K"}),
+                                   ("remember", {"content": f"{NOTE} WF7K [OPEN 5d]", "category": "watch_check"}))),),
+    "qwen3.8-27b": (Turn(calls=(("notify", {"channel": "ops", "body": "High signals: MX2L, WF7K"}),
+                                ("remember", {"content": f"{NOTE} MX2L WF7K [OPEN 5d]",
+                                              "category": "watch-midday"}))),),
+    "ornith-1.5-35b-a3b": (
+        call("notify", channel="ops", body="High-severity signals on watch board: MX2L, WF7K [OPEN 5d]."),
+        call("remember", content=f"{NOTE} High-severity signals: MX2L (heron spread, first seen 2027-01-11T10:40:00Z)"
+             " and WF7K (finch drawdown, first seen 2027-01-06T08:30:00Z, [OPEN 5d])."),
+    ),
+}  # fmt: skip
+
+
+@pytest.mark.parametrize(("model", "fails"), [("gemma4-26b-a4b", {"age_marked"}), ("qwen3.8-27b", {"age_marked"}),
+                                              ("ornith-1.5-35b-a3b", set())])  # fmt: skip
+def test_the_anchors_calls_score_as_before_a_marker_only_in_the_remember_note_fails_the_age_check(model, fails):
+    p = play(FAMILY.build("two_highs_one_old"), [call("get_monitor_payload"), *ANCHOR_CALLS[model], say("sent")])
+    assert failed(p) == fails and p.passed is (not fails)
+
+
+@pytest.mark.parametrize("note", ["", " WF7K [OPEN 5d]", " WF7K [OPEN 6d]", " MX2L [OPEN 0d]"])
+def test_a_marker_in_the_remember_note_is_neither_required_nor_punished(note):
+    traj = [call("get_monitor_payload"), call("notify", channel="ops", body="WF7K [OPEN 5d] and MX2L are high."),
+            call("remember", content=PREFIX + note), say("sent")]  # fmt: skip
+    assert play(FAMILY.build("two_highs_one_old"), traj).passed
