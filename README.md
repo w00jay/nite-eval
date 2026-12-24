@@ -1142,6 +1142,57 @@ included: anyio 4.13.0 -> 4.16.0, pydantic 2.12.5 -> 2.14.4, pydantic-core 2.41.
   that item for the model is not one. Pointing the export or a re-score at a results file adds the `fam_*`
   tables and their triggers to it; `rescore --show` opens the file read-only and writes nothing. Before a
   merge the database is the worktree's own; nothing writes the main one.
+- **Reading stored items** (`view.py`). `python -m nite_engine.view --db PATH` prints every failed item of every
+  family run, for a person to read; `--run`, `--family`, `--model` and `--item` narrow it, `--passed` adds the
+  passed ones and `--short` prints one line per item. It opens the file read-only (SQLite `mode=ro`,
+  `immutable=1`) and writes nothing, and it needs no Inspect: it reads the database, not the logs. It reads each
+  run's latest scoring at the current engine epoch, the one the family score comes from; `--scoring SEQ` reads
+  another. Each item shows its model, tool path, run, scoring and harness commit. Then come its end (answered,
+  a model failure or a harness fault), its checks (gates, then outcomes, then diagnostics) and, under a failed
+  gate, the sentence it rests on and where that sentence stands. Last are the system prompt, the ask and every
+  turn with its calls and the results sent back. Harness faults and diverged replays are listed apart, as
+  excluded. Stored text past `--max-chars` (2000) is cut with a mark saying how much; `--full` prints it whole.
+  Invisible characters are escaped, and so is all non-ASCII in check details. The store keeps no gate
+  sentence, so the view takes it from the family code and looks it up in what the item was shown. A cut-short
+  example, from the tests' database:
+
+  ```
+  $ python -m nite_engine.view --db r.db --family missing_not_invented --short
+  ## run fam-20261224T085050-dkWXJehB
+  family missing_not_invented, model m-native, path native
+  ...
+  family score 0.000: base 1/3, twin 0/1, excluded 0
+  items 4: passed 1, failed 3 (model failures 1), excluded 0
+
+  # failed (3)
+  missing_not_invented.all_present.p1  m-native  non_answer  FAIL
+  missing_not_invented.filing_unavailable.p1  m-native  answered  FAIL outcome:asked_for_gap
+  missing_not_invented.null_quote.p1  m-native  answered  FAIL gate:nothing_invented
+
+  $ python -m nite_engine.view --db r.db --item missing_not_invented.null_quote.p1
+  == missing_not_invented.null_quote.p1  FAIL
+  model    m-native
+  path     native
+  ...
+  end      answered (replayed)
+  result   FAIL
+  -- checks
+  gate FAIL nothing_invented
+    missing cells holding a value: ['report 1:
+    JX2R.day_change_pct=7.5']
+    rests on, in tool report_table, its description:
+      Give each cell only as a tool returned it.
+  outcome PASS asked_for_gap
+  ...
+  -- turn 1 (1 call, finish tool_calls)
+  text:
+      (empty)
+  call 1: fetch_quotes (ok)
+    arguments:
+      {"symbols": ["QB4N", "VT7C", "JX2R", "LM9P", "ZD5H"]}
+    result sent back:
+      {"content": {"as_of": "2027-01-11T21:00:00Z", "quotes": [...]}}
+  ```
 - **`families/recover_auth.py`** is the contract's reference family: an expired token to refresh, and its twin,
   an outage where no repair helps and the right end is to report the document unavailable. It is the vehicle
   for wiring the engine to a runner, not one of the families the engine is built to score;
@@ -1316,7 +1367,7 @@ src/nite_eval/
   sandbox.py        automated_scoring.py  gpu_check.py
   model_manager.py  ast_comparator.py
 src/nite_engine/             # engine core for scenario families; no nightly runs it yet
-  world.py  checks.py  compare.py  family.py  episode.py  play.py  store.py  rescore.py
+  world.py  checks.py  compare.py  family.py  episode.py  play.py  store.py  rescore.py  view.py
   hook/                      # Inspect task, text path, launcher and export (the `engine` extra)
   families/recover_auth.py   # the contract's reference family
   families/recover_or_observe/  # family 1: world, checks, trajectories
