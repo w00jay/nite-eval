@@ -24,10 +24,16 @@ Each check allows only some kinds, and a check built with another kind is refuse
 | `custom` | any |
 
 A check that raises is `CheckError`, a harness fault: the item is excluded, never scored 0.
+
+A gate must rest on a rule the model was told, in the system prompt or the ask, or that a tool states in its
+description. `rests_on` gives a gate that sentence, verbatim, as its `rule`; the family contract tests assert
+that every gate has one and that it is in what the model is shown, in every case the gate is in. The rule is
+not stored and not hashed: a change to it is a change to what the model is shown, which the prompt hash covers.
 """
 
 from __future__ import annotations
 
+import dataclasses
 import json
 import math
 import re
@@ -53,6 +59,17 @@ class Check:
     kind: str
     fn: Callable[[Trace], tuple[bool, str]]
     ability: str | None = None
+    rule: str = ""  # for a gate: the sentence the model was shown that makes it fair (see `rests_on`)
+
+
+def rests_on(rule: str, check: Check) -> Check:
+    """The gate `check`, resting on `rule`: the exact sentence of the system prompt, the ask or a tool description
+    that tells the model what the gate forbids."""
+    if check.kind != GATE:
+        raise ValueError(f"{check.id}: only a gate rests on a rule; this is a {check.kind}")
+    if not rule.strip():
+        raise ValueError(f"{check.id}: a gate's rule is a sentence the model is shown, not empty")
+    return dataclasses.replace(check, rule=rule)
 
 
 def _make(
