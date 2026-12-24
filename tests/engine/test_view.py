@@ -7,6 +7,7 @@ text path.
 """
 
 import hashlib
+import sqlite3
 import subprocess
 import sys
 
@@ -280,8 +281,10 @@ def test_plain_text_no_colour_and_harness_lines_fit_a_narrow_screen(db):
 
 
 def test_a_prompt_stored_as_an_attachment_reference_is_said_to_be_one(tmp_path, dotenv_free_cwd):
-    """An in-memory log keeps long request text as `attachment://` references; exported from it, the item holds
-    those, and the view says so rather than print them as the prompt."""
+    """A database the launcher's `--db` filled before the export read every log from its file can hold
+    `attachment://` references where the prompt should be (Inspect's in-memory log keeps them). The export no
+    longer writes one, so the test makes such a row in a copy of its own; the view says what it is rather than
+    print it as the prompt."""
     s = Stub(native_script(trajectory(MISSING, "all_present", "valid")))
     try:
         log = run(MISSING, make_model("m", "native", s.base_url, {"name": "m"}), tmp_path / "logs",
@@ -289,6 +292,11 @@ def test_a_prompt_stored_as_an_attachment_reference_is_said_to_be_one(tmp_path, 
     finally:
         s.close()
     export_log(tmp_path / "mem.db", log, MISSING)
+    conn = sqlite3.connect(tmp_path / "mem.db")
+    with conn:
+        conn.execute("DROP TRIGGER fam_items_no_update")
+        conn.execute("UPDATE fam_items SET system_prompt = 'attachment://3f2a9c'")
+    conn.close()
     rc, out, _ = show(tmp_path / "mem.db", "--passed")
     block = out[out.index("-- system prompt") : out.index("-- turn 1")]
     assert rc == 0 and "    attachment://" in block and "(an Inspect attachment reference, not the text:" in block

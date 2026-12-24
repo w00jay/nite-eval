@@ -8,8 +8,9 @@ Each block shows, per model: the family score with its base and twin counts; pas
 items the model completed (`store.item_counts`, as the view's run header); and per case PASS or the failure:
 the kinds of the failed checks that decide (gate, outcome), or the model failure's end. The check ids are the
 view's. Harness faults and diverged replays are listed under the table and are in no count; a family whose
-every item was excluded is "not measured". A family whose runs carry different stored item hashes says so; the
-exporter stamps that hash from the code doing the export, not from the log (README), so it can miss a change.
+every item was excluded is "not measured". A family whose runs carry different stored item hashes says so. A new
+log carries its items' hashes; an old one is stamped only when it shows the prompt, ask and tools the exporting
+tree sends (README), so only a change to its limits, user replies or checks can go unmarked.
 
 When a model has more than one run of a family in the set, the latest is shown and each other one is named under
 the table. Each run is read under its latest scoring at the current engine epoch, or under `--scoring SEQ`. No tier,

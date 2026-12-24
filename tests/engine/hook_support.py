@@ -5,6 +5,8 @@ Imported only by test modules that have already skipped themselves when Inspect 
 
 from __future__ import annotations
 
+import copy
+import dataclasses
 import json
 import threading
 import time
@@ -189,3 +191,21 @@ def every_trajectory():
                 act = fam.always_act if case_spec.twin else fam.never_act
                 assert act is not None
                 yield pytest.param(fam, case, act(case, p), id=f"{fam.name}.{case}.act")
+
+
+def variant(fam: Family, system: str = "", ask: str = "", tool_note: str = "") -> Family:
+    """The family with words added to every case's system prompt, ask or first tool's description: other items,
+    the same checks."""
+
+    def builder(case: str, params: dict) -> Case:
+        c = fam.builder(case, params)
+        world = c.world
+        if tool_note:
+            name, (fn, schema) = next(iter(world.tools.items()))
+            changed = copy.deepcopy(schema)
+            changed["function"]["description"] += f" {tool_note}"
+            world = dataclasses.replace(world, tools={**world.tools, name: (fn, changed)})
+        return dataclasses.replace(c, system_prompt=f"{c.system_prompt} {system}" if system else c.system_prompt,
+                                   ask=f"{c.ask} {ask}" if ask else c.ask, world=world)  # fmt: skip
+
+    return dataclasses.replace(fam, builder=builder)

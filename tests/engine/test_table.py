@@ -10,7 +10,6 @@ The second holds gated_alert by eight models, one of whose runs was shown other 
 the narrow form and for a family whose runs differ in their items.
 """
 
-import dataclasses
 import hashlib
 import subprocess
 import sys
@@ -27,7 +26,7 @@ from nite_engine.family import say  # noqa: E402
 from nite_engine.hook.export import export_log  # noqa: E402
 from nite_engine.hook.launch import make_model, run  # noqa: E402
 
-from .hook_support import Stub, native_script, text_script  # noqa: E402
+from .hook_support import Stub, native_script, text_script, variant  # noqa: E402
 
 FAULT = [(400, {"error": {"message": "refused by the stub"}})]  # a request the server refuses: a harness fault
 VALID = "valid"
@@ -89,16 +88,6 @@ def db(tmp_path_factory):
     return path, runs
 
 
-def renamed(fam, extra):
-    """The family with one more sentence in every case's system prompt: other items, the same checks."""
-
-    def builder(case, params):
-        c = fam.builder(case, params)
-        return dataclasses.replace(c, system_prompt=f"{c.system_prompt} {extra}")
-
-    return dataclasses.replace(fam, builder=builder)
-
-
 EIGHT = [f"model-{k}-with-a-long-name" for k in range(1, 9)]
 
 
@@ -106,7 +95,7 @@ EIGHT = [f"model-{k}-with-a-long-name" for k in range(1, 9)]
 def eight(tmp_path_factory):
     plans = [{}, {"quiet": "non_answer"}, {"failed_status": "broadcasts_too"}, {}, {"two_highs_one_old": "marks_both"},
              {"one_high": "fault"}, {}, {}]  # fmt: skip
-    fams = [GATED] * 7 + [renamed(GATED, "Keep the body short.")]
+    fams = [GATED] * 7 + [variant(GATED, system="Keep the body short.")]
     return built(tmp_path_factory, "eight", [(f, m, "native", p) for f, m, p in zip(fams, EIGHT, plans, strict=True)])
 
 

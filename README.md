@@ -1130,7 +1130,18 @@ included: anyio 4.13.0 -> 4.16.0, pydantic 2.12.5 -> 2.14.4, pydantic-core 2.41.
   identity and hashes, every model call (a request cut off by the wall time included), every call of every turn
   with whether it ran and the result sent back, and the scorings, and they refuse an UPDATE or a DELETE.
   `python -m nite_engine.hook.export --db PATH LOG…` writes a log (once: a second export is refused), with the
-  live scoring as seq 1. `python -m nite_engine.rescore --db PATH --all` adds a scoring under the current code:
+  live scoring as seq 1. It always reads the log from its file, so the launcher's `--db` stores the same rows as
+  an export of the log file (in memory, Inspect keeps the prompt, ask and tools as attachment references). An
+  item's hashes are the ones it ran under: the task keeps the item hash, the prompt hash and the limits in each
+  sample's metadata (`item_hash`, `prompt_hash`, `limits`), and the export stores those, whichever tree exports
+  the log. A log written before they were kept has none of the three. For it, the export builds the case with
+  its own code and stamps that case's hashes only when the log shows the same system prompt as sent (on the
+  text path, at the end of the system message), the same ask and the same tools. Otherwise it refuses, in one
+  line naming the item, what differs and the commit the log ran at, and writes nothing; export that log with
+  the tree that ran it. The check cannot see the limits, the user replies or the checks, which the item hash
+  also covers. So a stamped run's provenance (`eval_runs.provenance`, key `item_hashes`) says the hashes were
+  stamped and what was not checked; a logged run's says "logged". `python -m nite_engine.rescore --db PATH --all`
+  adds a scoring under the current code:
   each item's stored turns are replayed through `Episode`, an end the world can see must come out as it did
   live, the wall time, a server refusal and a harness fault are carried, and an item whose replayed tool
   results, user reply or prompt differ from what the model saw is `diverged`, not scored. A family score is
@@ -1202,8 +1213,9 @@ included: anyio 4.13.0 -> 4.16.0, pydantic 2.12.5 -> 2.14.4, pydantic-core 2.41.
   whose every item was excluded is "not measured". When a model has more than one run of a family, the latest
   is shown and each other one is named under the table, with the run shown instead. A family whose runs were
   shown different items (another item hash) says so and numbers the versions, in its block and in the score
-  grid. That marking rests on the stored item hash, and the exporter stamps it from the code doing the export,
-  not from the log, so runs exported after a family changed are not marked; not fixed here. It prints no tier,
+  grid. That marking rests on the stored item hash: a new log carries its own, and an old log is stamped only
+  when it shows the prompt, ask and tools this tree sends, and refused otherwise; a change only to the limits,
+  user replies or checks is not visible in an old log. It prints no tier,
   interval, ranking or average. The legacy section is one line: a family database holds no legacy composite, and
   computing one needs the legacy scorer, which the engine does not import. `--form narrow` names the models
   m1, m2, ... and fits eight in 80 columns; the default, `auto`, prints the wide form when it fits `--width`
