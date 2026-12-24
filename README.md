@@ -1059,6 +1059,13 @@ stateful tool world and is scored by mechanical checks on what it did and what i
 yet: no runner, nightly or report reads it, and the legacy tasks above are unchanged. It does not depend on a
 runner, a model or a clock, and its tests drive the world directly.
 
+The core needs nothing beyond the legacy dependencies. Inspect, which the runner hook will use, is the optional
+extra `engine`: `uv sync --extra dev --extra engine` installs it, 62 packages with `inspect-ai` 0.3.297 among
+them. `uv sync` without an extra, and the nightly's `uv run`, install none of them, so the nightly's environment
+does not get Inspect. Adding the extra did move five versions that every environment shares, the nightly's
+included: anyio 4.13.0 -> 4.16.0, pydantic 2.12.5 -> 2.14.4, pydantic-core 2.41.5 -> 2.50.5, typing-extensions
+4.15.0 -> 4.16.0 and typing-inspection 0.4.2 -> 0.4.5.
+
 - **The world** (`world.py`) is one JSON-serialisable state dict and tools that are functions over it. Every
   call is logged with what was sent and whether it succeeded. Arguments that are not a JSON object, a missing
   required argument, or the tool's own `ToolError` are error results to the model; an unknown tool gets the

@@ -27,6 +27,9 @@ dev = [
     "ruff>=0.8",
     "pyright>=1.1",
 ]
+engine = [
+    "inspect-ai==0.3.297",
+]
 
 [tool.ruff]
 line-length = 120
@@ -43,7 +46,7 @@ typeCheckingMode = "standard"
 testpaths = ["tests"]
 
 [tool.hatch.build.targets.wheel]
-packages = ["src/nite_eval"]
+packages = ["src/nite_eval", "src/nite_engine"]
 
 [build-system]
 requires = ["hatchling"]

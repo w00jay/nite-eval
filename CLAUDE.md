@@ -599,6 +599,9 @@ cd .claude/worktrees/<name>
 uv sync --all-extras --dev     # a fresh worktree has no .venv
 ```
 
+`--all-extras` includes `engine`, the scenario-family engine's Inspect dependency (62 packages). Legacy work
+needs only `uv sync --extra dev`; neither choice changes the shared versions, which the lock fixes.
+
 **A running eval is immune to anything you merge.** The orchestrator imports its
 code at launch, so edits to `main` — even merged ones — do not reach a run in
 flight. That is the point: no mid-run behaviour change, and the run stays
