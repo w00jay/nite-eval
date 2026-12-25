@@ -6,7 +6,9 @@
 Each item's case is built fresh, and its stored turns, each with every call it made, are replayed through the
 same `Episode` as `play()`. The replay must meet the world the model met: when a replayed tool result or user
 reply differs from the one sent back live, or the prompt, ask or tools changed, the model's later turns answered
-a different world, and the item is `diverged`: not scored, excluded. Otherwise:
+a different world, and the item is `diverged`: not scored, excluded. So is an item whose case the family no longer
+has (a family reworked under other case names): there is no case to build, and it is never scored by the checks
+of another. Otherwise:
 
 - an end the world can see (answered, stalled, non_answer, truncated, turn_cap, call_cap) is `replayed`, and
   must come out as it did live, else the item is `diverged`;
@@ -116,6 +118,14 @@ def _replay(case: Case, item: dict) -> dict:
     return _score(live, source, result)
 
 
+def _retired(item: dict) -> dict:
+    """An item of a case the family no longer has: a harness fault is carried, as ever; anything else diverged."""
+    live = item["live_end"]
+    if live in HARNESS_FAULTS:
+        return _score(live, "carried", detail=item["live_detail"])
+    return _score(live, "diverged", detail="the case is no longer in the family")
+
+
 def rescore_run(
     conn: sqlite3.Connection, run_id: str, family: Family | None = None, note: str | None = None,
     commit: str | None = None,
@@ -133,8 +143,12 @@ def rescore_run(
             raise store.StoreError(f"{run_id}: family {run['family']!r} is not registered")
     scores = []
     for item in store.stored_items(conn, run_id):
+        who = {"model_name": item["model_name"], "task_id": item["task_id"]}
+        if item["case_name"] not in family.cases:
+            scores.append(who | _retired(item))
+            continue
         case = family.build(item["case_name"], item["paramset"])
-        scores.append({"model_name": item["model_name"], "task_id": item["task_id"]} | _replay(case, item))
+        scores.append(who | _replay(case, item))
     return store.add_scoring(conn, run_id, "rescore", commit or harness_commit(), scores, note)
 
 

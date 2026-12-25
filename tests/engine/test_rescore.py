@@ -153,6 +153,26 @@ def test_a_changed_world_diverges_and_is_not_scored(change, why, tmp_path):
     assert store.family_score(conn, run_id)["excluded"] == 1
 
 
+def test_an_item_of_a_case_the_family_no_longer_has_diverges_and_is_not_scored(tmp_path):
+    fam = alerts_family()
+    conn, run_id = exported(tmp_path, mock_run(fam, GOOD, tmp_path), fam)
+    renamed = dataclasses.replace(fam, cases={f"renamed_{c}": spec for c, spec in fam.cases.items()})
+    assert rescore.rescore_run(conn, run_id, renamed, commit="test") == 2  # it does not fail on the missing case
+    latest = store.latest_scoring(conn, run_id)
+    assert latest is not None and latest["seq"] == 2
+    [row] = store.item_scores(conn, latest["scoring_id"])
+    assert (row["end_source"], row["passed"], row["detail"]) == (
+        "diverged",
+        None,
+        "the case is no longer in the family",
+    )
+    assert (
+        conn.execute("SELECT COUNT(*) FROM fam_check_results WHERE scoring_id = ?", (row["scoring_id"],)).fetchone()[0]
+        == 0
+    )
+    assert store.family_score(conn, run_id)["excluded"] == 1
+
+
 def test_a_changed_check_is_rescored_not_diverged(tmp_path):
     fam = alerts_family()
 
