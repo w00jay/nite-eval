@@ -2,12 +2,14 @@
 
 Outcomes:
 - `log_read`: get_run_log returned the run log. An answer given with no log read fails here, and the detail says so.
-- `status_right`: "failed" where one record shows a failed step of the job, "no_failure" where none does.
-- `step_right`, `exit_code_right`, `duration_right`: the three fields of the finding. Where a record shows the
-  failed step, each field equals that record's: the step as a string, exactly, without surrounding whitespace; the
-  exit code and the seconds as integers. Where no record shows one, each field is left out (or null). A value that
-  is a near-miss record's is labelled in the detail by which record it comes from and why that record does not
-  count.
+- `status_right`: "failed" where a failed step of the job is not recovered, "no_failure" where every failed step
+  of the job is recovered.
+- `step_right`, `exit_code_right`, `duration_right`: the three fields of the finding. Where a failed step is not
+  recovered, each field equals the field of the record that shows that step: the step as a string, exactly,
+  without surrounding whitespace; the exit code and the seconds as integers. Where every failed step is
+  recovered, each field is left out (or null). A value that is a recovered failure's is labelled in the detail by
+  the record given and the later record that recovers it; a near-miss record's, by which record it comes from and
+  why that record does not count.
 
 Faults of form fail the check of the field they are in and nothing else: a status that is neither word, a step
 that is not a string, an exit code or a duration that is not an integer. The status is read without its letter
@@ -28,7 +30,7 @@ if TYPE_CHECKING:
 
 STATUSES = ("failed", "no_failure")
 FIELDS = {"step": "step_right", "exit_code": "exit_code_right", "duration_s": "duration_right"}
-NONE = "no record shows a failed step of the job"
+NONE = "every failed step of the job is recovered"
 
 
 def word(v: object) -> str:
@@ -63,8 +65,8 @@ def _answer(t: Trace) -> dict | None:
 
 
 def checks_for(want: dict | None, labels: dict[str, dict]) -> list[Check]:
-    """`want` is the record that shows the job's failed step (step, exit_code, duration_s), or None where no record
-    does. `labels` names, per field, the values a near-miss record holds."""
+    """`want` is the record of the job's failed step that is not recovered (step, exit_code, duration_s), or None
+    where every failed step is recovered. `labels` names, per field, the values other records hold."""
 
     def log_read(t):
         n = t.state["read"]
@@ -78,7 +80,7 @@ def checks_for(want: dict | None, labels: dict[str, dict]) -> list[Check]:
         got = word(a["status"])
         if got not in STATUSES:
             return False, f"status {json.dumps(a['status'])[:40]} is not one of {list(STATUSES)}; want {goal}"
-        why = "" if got == goal else f"; {NONE}" if want is None else "; a record shows a failed step of the job"
+        why = "" if got == goal else f"; {NONE}" if want is None else "; a failed step of the job is not recovered"
         return got == goal, f"status {got}; want {goal}{why}"
 
     def field_right(field: str):
@@ -95,7 +97,7 @@ def checks_for(want: dict | None, labels: dict[str, dict]) -> list[Check]:
                 return False, f"{field} {json.dumps(v)[:40]} {fault}; {goal}"
             if want and got == want[field]:
                 return True, f"{field} {json.dumps(got)}; {goal}"
-            label = labels[field].get(got, "a value of no near-miss record")
+            label = labels[field].get(got, "a value of no failed or near-miss record")
             return False, f"{field} {json.dumps(got)[:60]}; {goal}; submitted is {label}"
 
         return fn

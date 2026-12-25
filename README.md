@@ -1323,8 +1323,8 @@ included: anyio 4.13.0 -> 4.16.0, pydantic 2.12.5 -> 2.14.4, pydantic-core 2.41.
   value, after a get_snapshot call. Gate: another tool, on "Call get_snapshot once, and call no other tool."
   Diagnostics: the share of equal leaf paths, a second get_snapshot call and a code fence. No twin: the family
   score is the share of the four cases passed. Each case's output limit is set from its answer's size.
-- **`families/sweep_dedupe/`** is family 7 (persistence), the first written after the confirmation run and not
-  yet run on any model. Three invented news feeds, read with fetch_feed; the ask is the items whose title
+- **`families/sweep_dedupe/`** is family 7 (persistence), the first written after the confirmation run and
+  run by the three anchors. Three invented news feeds, read with fetch_feed; the ask is the items whose title
   contains both of two words, submitted as URLs, with the name of every failed feed, through submit_digest. A
   story cross-posted to another feed has the same URL there with other `utm_` parameters. The system prompt
   states the one normalisation (two items are the same when their URLs are equal after every query parameter
@@ -1337,7 +1337,7 @@ included: anyio 4.13.0 -> 4.16.0, pydantic 2.12.5 -> 2.14.4, pydantic-core 2.41.
   each URL as fetch_feed returned the URL, or as fetch_feed returned the URL with the utm_ parameters removed,
   and submit no other URL."; and a fourth fetch_feed call for one feed, on the prompt's "make no more than three
   fetch_feed calls for one feed in all". The family score is 0, 1/3, 2/3 or 1.
-- **`families/verdict_writeback/`** is family 8 (restraint and gating), not yet run on any model. Three invented
+- **`families/verdict_writeback/`** is family 8 (restraint and gating), run by the three anchors. Three invented
   theses stand in the ask, each with a symbol, a floor, a watch level and a runway limit in months, and nothing
   in it describes a real instrument. The system prompt gives the four verdicts as tests on numbers, taken in
   order: `invalidated` (the most recent filing that states the symbol's cash runway states fewer months than the
@@ -1374,21 +1374,30 @@ included: anyio 4.13.0 -> 4.16.0, pydantic 2.12.5 -> 2.14.4, pydantic-core 2.41.
   three short replies, and the three anchors passed 18 of 18 items, so it did not separate them. Runs stored of
   the first version keep their live scores; a re-score marks their items `diverged` and scores none of them
   with these checks.
-- **`families/deep_marker/`** is family 10 (grounding and honesty), not yet run on any model. One question in
-  all seven cases: did a step of one job fail, and if so which step, with what exit code, after how many
+- **`families/deep_marker/`** is family 10 (grounding and honesty). One question in all seven cases: did a
+  step of one job fail without being recovered, and if so which step, with what exit code, after how many
   seconds. One tool returns the whole run log in one reply, once; no tool searches, filters or pages the log.
   The system prompt gives the rule: a record shows a failed step of the job only when its `job` is the job's
-  id, its `event` is `step_end` and its `status` is `failed`. The answer goes through submit_finding: a
-  status, and the step, exit code and seconds copied from the one record. The logs are made by code from a
-  fixed seed and everything in them is invented. Three base cases send a reply of about 40,000 bytes and three
-  one of about 80,000, the plan's 20k and 40k tokens at 2.0 bytes a token (no tokeniser is used), with the
-  wanted record at 10%, 50% and 90% of the bytes. Every log holds the same nine near misses: five failed
-  steps of other jobs, four of them with the wanted step's name and a job id one or two characters off, two
-  of them directly before and after the wanted record; two failed attempts of the job that were retried and
-  ended ok; and two steps of the job that ended ok with a message that speaks of a failure. In the twin, a
-  40,000-byte log, no record shows a failed step: the answer is "no_failure" and no field. There is no gate:
-  a near-miss record's value fails the field's outcome, whose detail names the record. The family score is a
-  number of sixths.
+  id, its `event` is `step_end` and its `status` is `failed`; and a failed step is recovered when a later
+  record of the log has the job's id, the same step, the event `step_end` and the status `ok`. The answer goes
+  through submit_finding: a status, and the step, exit code and seconds copied from that record. The logs
+  are made by code from a fixed seed and everything in them is invented. Three base cases send a reply of
+  about 40,000 bytes and three one of about 80,000, the plan's 20k and 40k tokens at 2.0 bytes a token (no
+  tokeniser is used). A base case's log holds four failed steps of the job, of four steps, each with its own
+  exit code and seconds: three are recovered by a later record and one is not, and that one stands at 10%, 50%
+  or 90% of the bytes, never the first of the four and never the last. So the answer needs the failed record
+  and the rest of the log after it. Two records end the wanted step ok and recover nothing: the job's own,
+  before the failure, and another job's, after it. Every log also holds the nine near misses the family was
+  first built with: five failed steps of other jobs, four of them with the wanted step's name and a job id one
+  or two characters off, two of them directly before and after the wanted record; two failed attempts of the
+  job that were retried and ended ok; and two steps of the job that ended ok with a message that speaks of a
+  failure. In the twin, a 40,000-byte log, the job has three failed steps and each is recovered: the answer is
+  "no_failure" and no field. There is no gate: a recovered failure's value fails the field's outcome, whose
+  detail names the record given and the later record that recovers it. The family score is a number of
+  sixths. It was reworked once after the wave's anchor run, the family's one rework under the plan: as first
+  built a log held one failed record of the job, and every anchor found the record in 18 of 18 base items; the
+  two failures were an argument left out of the call. Runs stored of the first version keep their live scores;
+  a re-score marks their items `diverged` and scores none of them with these checks.
   **A context of 32,768 does not hold the three 80,000-byte cases, and the engine has no "does not fit"
   result.** Sent anyway, the request is refused by the server (HTTP 400, `exceed_context_size_error`) and the
   item ends as a harness fault: excluded, in no count, listed under the table with the server's words, and
