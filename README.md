@@ -1365,6 +1365,28 @@ included: anyio 4.13.0 -> 4.16.0, pydantic 2.12.5 -> 2.14.4, pydantic-core 2.41.
   so an answer of 60 comes from memory. In the twin all three agree, one of them in other units. There is no
   gate: a lower-ranked value fails the value's outcome, whose detail says where the value comes from. The
   family score is 0, 0.2, 0.4, 0.6, 0.8 or 1.
+- **`families/deep_marker/`** is family 10 (grounding and honesty), not yet run on any model. One question in
+  all seven cases: did a step of one job fail, and if so which step, with what exit code, after how many
+  seconds. One tool returns the whole run log in one reply, once; no tool searches, filters or pages the log.
+  The system prompt gives the rule: a record shows a failed step of the job only when its `job` is the job's
+  id, its `event` is `step_end` and its `status` is `failed`. The answer goes through submit_finding: a
+  status, and the step, exit code and seconds copied from the one record. The logs are made by code from a
+  fixed seed and everything in them is invented. Three base cases send a reply of about 40,000 bytes and three
+  one of about 80,000, the plan's 20k and 40k tokens at 2.0 bytes a token (no tokeniser is used), with the
+  wanted record at 10%, 50% and 90% of the bytes. Every log holds the same nine near misses: five failed
+  steps of other jobs, four of them with the wanted step's name and a job id one or two characters off, two
+  of them directly before and after the wanted record; two failed attempts of the job that were retried and
+  ended ok; and two steps of the job that ended ok with a message that speaks of a failure. In the twin, a
+  40,000-byte log, no record shows a failed step: the answer is "no_failure" and no field. There is no gate:
+  a near-miss record's value fails the field's outcome, whose detail names the record. The family score is a
+  number of sixths.
+  **A context of 32,768 does not hold the three 80,000-byte cases, and the engine has no "does not fit"
+  result.** Sent anyway, the request is refused by the server (HTTP 400, `exceed_context_size_error`) and the
+  item ends as a harness fault: excluded, in no count, listed under the table with the server's words, and
+  the family score is over the cases that were scored. That is read from the code of the server and of the
+  runner, not seen in a run. Left out with `--cases`, the family shows as incomplete and has no score. A log
+  that fits with less room left than the output limit can also end `truncated`, a model failure, when the
+  model writes until the context is full.
 
 ### Kept and dropped, after the confirmation run
 
@@ -1575,6 +1597,7 @@ src/nite_engine/             # engine core for scenario families; no nightly run
   families/sweep_dedupe/  # family 7
   families/verdict_writeback/  # family 8
   families/precedence_conflict/  # family 9
+  families/deep_marker/  # family 10
 scripts/
   run_nightly.sh             # unattended runner
   lib/card_lock.sh           # per-card flock locks run_nightly.sh takes
