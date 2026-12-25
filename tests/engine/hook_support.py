@@ -179,8 +179,9 @@ ENDS = {
 
 
 def every_trajectory():
-    """Every valid, mutant and always/never-act trajectory of every registered family, as pytest params."""
-    for fam in registered():
+    """Every valid, mutant and always/never-act trajectory of every registered family, a dropped one included, as
+    pytest params."""
+    for fam in registered(dropped=True):
         for case, case_spec in fam.cases.items():
             p = case_spec.params
             for i, t in enumerate(fam.trajectories(case, p)):

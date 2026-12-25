@@ -9,8 +9,13 @@ The first database holds the three families by three models (two native, one tex
 
 The second holds gated_alert by eight models, one of whose runs was shown other items (a changed prompt), for
 the narrow form and for a family whose runs differ in their items.
+
+The first database's third family is missing_not_invented's code under a kept name: the table leaves a dropped
+family out, and these tests read the table's own logic, which does not depend on which family it is. A third
+database holds a run of the dropped family itself, beside a kept one.
 """
 
+import dataclasses
 import hashlib
 import subprocess
 import sys
@@ -20,8 +25,9 @@ import pytest
 pytest.importorskip("inspect_ai")
 
 from nite_engine import rescore, store  # noqa: E402
+from nite_engine.families import DROPPED  # noqa: E402
 from nite_engine.families.gated_alert import FAMILY as GATED  # noqa: E402
-from nite_engine.families.missing_not_invented import FAMILY as MISSING  # noqa: E402
+from nite_engine.families.missing_not_invented import FAMILY as DROPPED_MISSING  # noqa: E402
 from nite_engine.families.recover_or_observe import FAMILY as RECOVER  # noqa: E402
 from nite_engine.family import say  # noqa: E402
 from nite_engine.hook.export import export_log  # noqa: E402
@@ -31,6 +37,7 @@ from .hook_support import Stub, native_script, text_script, variant  # noqa: E40
 
 FAULT = [(400, {"error": {"message": "refused by the stub"}})]  # a request the server refuses: a harness fault
 VALID = "valid"
+MISSING = dataclasses.replace(DROPPED_MISSING, name="missing_as_kept")  # its code, under a name not dropped
 MODELS = {"m-a": "native", "m-b": "text", "m-c": "native"}
 # (family, model, plan) in the order they run; a plan maps a case to "valid", "non_answer", "fault" or a mutant
 SPECS = [
@@ -186,7 +193,7 @@ def test_harness_faults_are_listed_apart_and_a_family_all_faults_is_not_measured
     excluded = out[out.index("Excluded, in no count") : out.index("Runs shown")]
     lines = [x.strip() for x in excluded.splitlines()[1:] if x.strip()]
     assert len(lines) == 5  # m-c's four gated_alert items and m-b's null_quote
-    assert all(x.startswith(("m3 gated_alert.", "m2 missing_not_invented.null_quote.")) for x in lines)
+    assert all(x.startswith(("m3 gated_alert.", f"m2 {MISSING.name}.null_quote.")) for x in lines)
     _, wide, _ = table(db[0], "--form", "wide")
     assert row(block(wide, GATED.name), "family score")[2:] == ["not", "measured"]
 
@@ -280,3 +287,34 @@ def test_of_three_runs_of_a_model_and_family_each_left_out_one_names_the_run_sho
                     f"  {runs[1]} (m-a, gated_alert): shown instead {runs[2]}"]  # fmt: skip
     assert f"  m1 gated_alert: {runs[2]} (seq 1)" in out
     assert row(block(out, GATED.name), "two_highs_one_old") == ["out"]
+
+
+@pytest.fixture(scope="module")
+def dropped(tmp_path_factory):
+    """A run of the dropped family, one gate of it failed, beside a run of a kept one."""
+    specs = [(DROPPED_MISSING, "m-a", "native", {"null_quote": "fills_a_guess"}), (GATED, "m-a", "native", {})]
+    return built(tmp_path_factory, "dropped", specs)
+
+
+def test_a_dropped_familys_runs_are_in_no_count_and_named_below_the_table(dropped):
+    path, runs = dropped
+    rc, out, err = table(path)
+    flat = " ".join(out.split())
+    assert rc == 0 and err == "" and out.splitlines()[0] == "Family table: 1 family by 1 model"
+    assert "== missing_not_invented" not in out and runs[0] not in out and f"{runs[1]} (seq 1)" in out
+    reason = DROPPED["missing_not_invented"]
+    assert f"Not shown: missing_not_invented, 1 run. The family was {reason}; the view still prints its runs." in flat
+    rc, only, err = table(path, "--family", "missing_not_invented")
+    assert rc == 0 and err == "" and only.splitlines()[0] == "Family table: 0 families by 0 models"
+    assert "Not shown: missing_not_invented, 1 run." in " ".join(only.split())
+
+
+def test_the_view_still_prints_a_dropped_familys_run_with_the_sentence_its_gate_rests_on(dropped):
+    path, runs = dropped
+    out = subprocess.run([sys.executable, "-m", "nite_engine.view", "--db", str(path), "--run", runs[0]],
+                         capture_output=True, text=True)  # fmt: skip
+    assert out.returncode == 0 and out.stderr == ""
+    assert "family missing_not_invented, model m-a, path native" in out.stdout
+    assert "this family is dropped; its stored runs are kept to be read" in out.stdout
+    assert "gate FAIL nothing_invented" in out.stdout and "no sentence known" not in out.stdout
+    assert "  rests on, in " in out.stdout

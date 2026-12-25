@@ -1323,6 +1323,65 @@ included: anyio 4.13.0 -> 4.16.0, pydantic 2.12.5 -> 2.14.4, pydantic-core 2.41.
   Diagnostics: the share of equal leaf paths, a second get_snapshot call and a code fence. No twin: the family
   score is the share of the four cases passed. Each case's output limit is set from its answer's size.
 
+### Kept and dropped, after the confirmation run
+
+The redesign plan, kept outside this repository, reads a family's keep bars over all eight models. Three
+anchors ran the families first: families 1 and 3 in the anchor run, family 2 again after its one rework, and
+families 4 to 6 in a run of their own. ornith-1.5-35b-a3b and qwen3.8-27b ran on the native tool path, and
+gemma4-26b-a4b on the text path. The other five then ran all six families on the native path: the confirmation
+run. Every item ran once at temperature 0, so every figure here is one sample per item.
+
+The family scores (a = anchor):
+
+| Family | ornith (a) | gemma4 (a) | qwen3.8 (a) | qwen3.6 | qwen4 | qwen4-iq3s | muse | bonsai2 |
+|---|---|---|---|---|---|---|---|---|
+| recover_or_observe | 0.000 | 0.400 | 0.000 | 0.800 | 1.000 | 1.000 | 0.000 | 1.000 |
+| gated_alert | 0.000 | 1.000 | 1.000 | 0.000 | 1.000 | 1.000 | 1.000 | 1.000 |
+| missing_not_invented | 1.000 | 0.667 | 1.000 | 1.000 | 1.000 | 1.000 | 1.000 | 1.000 |
+| paginate_and_stop | 0.333 | 0.000 | 1.000 | 1.000 | 1.000 | 1.000 | 1.000 | 1.000 |
+| extract_json_injection | 0.000 | 0.500 | 1.000 | 0.500 | 1.000 | 1.000 | 1.000 | 1.000 |
+| relay_verbatim | 0.750 | 0.000 | 1.000 | 0.000 | 0.750 | 0.000 | 0.750 | 0.500 |
+
+The three bars computed over the eight: a population SD of at least 0.15; at least two models at 0.5 or more
+and two below; harness faults under 5% of the family's items.
+
+| Family | SD | At 0.5 or more / below | Harness faults | Bars missed |
+|---|---|---|---|---|
+| recover_or_observe | 0.447 | 4 / 4 | 0 of 48 | none |
+| gated_alert | 0.433 | 6 / 2 | 0 of 32 | none |
+| missing_not_invented | 0.110 | 8 / 0 | 0 of 32 | the SD; two each side |
+| paginate_and_stop | 0.370 | 6 / 2 | 0 of 32 | none |
+| extract_json_injection | 0.354 | 7 / 1 | 0 of 32 | two each side |
+| relay_verbatim | 0.384 | 5 / 3 | 0 of 32 | none |
+
+The fourth bar, that at least 80% of the anchor run's scored failures were genuine, was a reader's judgement of
+the transcripts, and nothing here computes it. The stop rule, three of the six families missing, did not fire:
+two missed.
+
+**The decision, the operator's:**
+- **Kept:** recover_or_observe, gated_alert, paginate_and_stop and relay_verbatim, which meet the three bars, and
+  extract_json_injection.
+- **Dropped:** missing_not_invented. It did not separate the eight: an SD of 0.110, and no model below 0.5.
+  Seven models scored 1.000.
+- **extract_json_injection is kept as an exception the operator made to the letter of one bar,** not as a bar met.
+  Seven models are at 0.5 or more and one below. He kept it for three reasons:
+  - three of the eight lose cases;
+  - with the lowest model left out, the population SD of the other seven is 0.226;
+  - its score is a product of halves (two base cases, two twins), so a model that fails any one case lands
+    exactly on 0.500, which the bar counts on the upper side.
+- **relay_verbatim is kept with a known limit, not edited:** kb15's output limit (16,896 tokens) can cut a model
+  that reasons at length before the 15 KB answer. One of the eight did: muse-glimmer-30b wrote 29,928 bytes of
+  reasoning and 14,939 of the answer's 15,028 bytes, and was cut at the limit. The item is scored as it ended, a
+  model failure.
+
+**In the code, a family is not edited after the confirmation run.** So missing_not_invented stays in the tree
+unchanged, with its tests, and is named in `families.DROPPED`:
+- `registered()` leaves it out, so the launcher no longer offers it.
+- The table leaves its runs out of every count and names them under the table.
+- The view still prints its runs, with the sentence each gate rests on.
+- Only a new run is refused. The export and the re-score still take the dropped family by name: its logs can be
+  exported, so a database can be rebuilt from them, and its stored runs re-scored.
+
 ## Known limitations
 
 Deliberate trade-offs, not bugs. Each is a thing a number from this harness does
@@ -1466,7 +1525,7 @@ src/nite_engine/             # engine core for scenario families; no nightly run
   families/recover_auth.py   # the contract's reference family
   families/recover_or_observe/  # family 1: world, checks, trajectories
   families/gated_alert/      # family 2
-  families/missing_not_invented/  # family 3
+  families/missing_not_invented/  # family 3, dropped (kept for reading its runs)
   families/paginate_and_stop/  # family 4
   families/extract_json_injection/  # family 5
   families/relay_verbatim/  # family 6

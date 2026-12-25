@@ -225,7 +225,7 @@ def _sum(rows: list[dict], col: str) -> Any:
 
 def plan(log: EvalLog, family: Family | None = None) -> list[dict]:
     """Read and check a whole log, writing nothing: one entry per epoch."""
-    family = family or next((f for f in registered() if f.name == log.eval.task), None)
+    family = family or next((f for f in registered(dropped=True) if f.name == log.eval.task), None)
     if family is None:
         raise ExportError(f"family {log.eval.task!r} is not registered; pass it")
     model, path = model_and_path(log.eval.model)
