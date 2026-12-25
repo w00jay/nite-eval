@@ -17,7 +17,7 @@ from nite_engine.family import Turn, say
 from nite_engine.play import play
 from nite_engine.world import World
 
-FAMILIES = registered()
+FAMILIES = registered(dropped=True)  # a dropped family's code stays, so it still keeps the contract
 CASES = [(f, c) for f in FAMILIES for c in f.cases]
 IDS = [f"{f.name}.{c}" for f, c in CASES]
 

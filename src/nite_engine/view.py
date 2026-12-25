@@ -32,7 +32,7 @@ from typing import TYPE_CHECKING
 
 from nite_engine import store
 from nite_engine.checks import DIAGNOSTIC, GATE, OUTCOME
-from nite_engine.families import registered
+from nite_engine.families import DROPPED, registered
 
 if TYPE_CHECKING:
     import sqlite3
@@ -90,7 +90,7 @@ class Printer:
 
 
 def _rules(family: str, case: str, paramset: str) -> dict[str, str] | None:
-    fam = next((f for f in registered() if f.name == family), None)
+    fam = next((f for f in registered(dropped=True) if f.name == family), None)
     if fam is None or case not in fam.cases:
         return None
     return {c.id: c.rule for c in fam.build(case, paramset).checks if c.rule}
@@ -241,6 +241,8 @@ def run_header(p: Printer, conn: sqlite3.Connection, run: sqlite3.Row, sc: sqlit
                rows: list[sqlite3.Row]) -> None:  # fmt: skip
     p.say(f"## run {run['run_id']}")
     p.say(f"family {run['family']}, model {run['model_name']}, path {run['path']}")
+    if run["family"] in DROPPED:
+        p.say("this family is dropped; its stored runs are kept to be read")
     p.say("log:")
     p.say(f"{INDENT}{run['log_path']}")
     p.say(f"scoring {_scoring_line(sc, n, chosen)}")

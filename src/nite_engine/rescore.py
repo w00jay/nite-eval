@@ -128,7 +128,7 @@ def rescore_run(
     if run["status"] != "completed":
         raise store.StoreError(f"{run_id} was not fully exported (status {run['status']!r})")
     if family is None:
-        family = next((f for f in registered() if f.name == run["family"]), None)
+        family = next((f for f in registered(dropped=True) if f.name == run["family"]), None)
         if family is None:
             raise store.StoreError(f"{run_id}: family {run['family']!r} is not registered")
     scores = []

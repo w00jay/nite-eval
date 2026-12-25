@@ -28,7 +28,7 @@ from typing import TYPE_CHECKING
 
 from nite_engine import store
 from nite_engine.checks import GATE, OUTCOME
-from nite_engine.families import registered
+from nite_engine.families import DROPPED, registered
 
 if TYPE_CHECKING:
     import sqlite3
@@ -100,6 +100,8 @@ def _case(conn: sqlite3.Connection, sid: int, r: sqlite3.Row, words: dict) -> tu
 def collect(conn: sqlite3.Connection, a: argparse.Namespace, words: dict) -> dict:
     """Everything the table prints, read once: models, families, cells, exclusions and the runs left out."""
     runs = _runs(conn, a)
+    dropped = [r for r in runs if r["family"] in DROPPED]  # stored, readable in the view, in no count here
+    runs = [r for r in runs if r["family"] not in DROPPED]
     kept: dict[tuple[str, str], sqlite3.Row] = {}
     for run in runs:  # in the order they ran: a later run of a model and family replaces the earlier
         kept[(run["family"], run["model_name"])] = run
@@ -139,7 +141,7 @@ def collect(conn: sqlite3.Connection, a: argparse.Namespace, words: dict) -> dic
         version = {m: distinct.index(v) + 1 for m, v in versions.items()} if len(distinct) > 1 else {}
         blocks[fam] = {"cases": cases, "cols": cols, "version": version, "differ": differ}
     return {"models": models, "paths": paths, "families": families, "blocks": blocks, "excluded": excluded,
-            "left_out": left_out}  # fmt: skip
+            "left_out": left_out, "dropped": dropped}  # fmt: skip
 
 
 def _score(col: dict | None, words: dict) -> str:
@@ -231,6 +233,10 @@ def _render(t: dict, form: str, a: argparse.Namespace) -> list[str]:
         foot += ["Runs left out (a later run of the same model and family is shown):"]
         foot += [f"  {old['run_id']} ({old['model_name']}, {old['family']}): shown instead {new['run_id']}"
                  for old, new in t["left_out"]]  # fmt: skip
+    for f in dict.fromkeys(r["family"] for r in t["dropped"]):
+        n = sum(r["family"] == f for r in t["dropped"])
+        foot += ["", f"Not shown: {f}, {n} run{'' if n == 1 else 's'}. The family was {DROPPED[f]}; the view "
+                 "still prints its runs."]  # fmt: skip
     foot += ["", LEGEND if form == "narrow" else WIDE_LEGEND, "", LEGACY]
     return out + [w for line in foot for w in _wrap(line, a.width)]
 

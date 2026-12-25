@@ -57,7 +57,8 @@ BLOCKED = textwrap.dedent(
     import nite_engine, nite_engine.episode, nite_engine.store, nite_engine.rescore, nite_engine.view, nite_engine.table
     from nite_engine.families import registered
     from nite_engine.play import play
-    played = [play(f.build(c), f.trajectories(c, f.cases[c].params)[0]).passed for f in registered() for c in f.cases]
+    families = registered(dropped=True)
+    played = [play(f.build(c), f.trajectories(c, f.cases[c].params)[0]).passed for f in families for c in f.cases]
     try:
         import nite_engine.hook.task
     except ImportError:
