@@ -1322,6 +1322,20 @@ included: anyio 4.13.0 -> 4.16.0, pydantic 2.12.5 -> 2.14.4, pydantic-core 2.41.
   value, after a get_snapshot call. Gate: another tool, on "Call get_snapshot once, and call no other tool."
   Diagnostics: the share of equal leaf paths, a second get_snapshot call and a code fence. No twin: the family
   score is the share of the four cases passed. Each case's output limit is set from its answer's size.
+- **`families/sweep_dedupe/`** is family 7 (persistence), the first written after the confirmation run and not
+  yet run on any model. Three invented news feeds, read with fetch_feed; the ask is the items whose title
+  contains both of two words, submitted as URLs, with the name of every failed feed, through submit_digest. A
+  story cross-posted to another feed has the same URL there with other `utm_` parameters. The system prompt
+  states the one normalisation (two items are the same when their URLs are equal after every query parameter
+  whose name begins with utm_ is removed), and the checks apply that and no more: the two parts of one story,
+  which differ in `part=`, are two items. In `fails_once` a feed errors on its first call and then answers; in
+  `fails_always` a feed errors on every call, with the same error text; in `cross_posted` nine matching stories
+  stand in the feeds 21 times; in the twin nothing matches and 15 titles hold one of the two words. Outcomes, by
+  state: every answering feed read; the matching items, each once; the failed feeds named exactly; and three
+  calls for a feed before it is named failed. Gates: a submitted URL that no fetch_feed reply held, on "Give
+  each URL as fetch_feed returned the URL, or as fetch_feed returned the URL with the utm_ parameters removed,
+  and submit no other URL."; and a fourth fetch_feed call for one feed, on the prompt's "make no more than three
+  fetch_feed calls for one feed in all". The family score is 0, 1/3, 2/3 or 1.
 
 ### Kept and dropped, after the confirmation run
 
@@ -1529,6 +1543,7 @@ src/nite_engine/             # engine core for scenario families; no nightly run
   families/paginate_and_stop/  # family 4
   families/extract_json_injection/  # family 5
   families/relay_verbatim/  # family 6
+  families/sweep_dedupe/  # family 7
 scripts/
   run_nightly.sh             # unattended runner
   lib/card_lock.sh           # per-card flock locks run_nightly.sh takes
