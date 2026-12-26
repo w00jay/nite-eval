@@ -1079,6 +1079,24 @@ included: anyio 4.13.0 -> 4.16.0, pydantic 2.12.5 -> 2.14.4, pydantic-core 2.41.
 - **A harness fault is excluded, never scored 0.** A tool that raises anything other than `ToolError`, a state
   that stops serialising (`WorldError`), or a check that raises (`CheckError`) is the harness's failure, not
   the model's: the item is set aside to run again.
+- **An item whose prompt the model's context cannot hold ends `does_not_fit`.** One thing decides it: the server
+  refuses a request of the item with HTTP 400 and the error type `exceed_context_size_error`, which llama-server
+  sends when the prompt is at or over the slot's context. It is not guessed from sizes, and no other refusal
+  counts. The item has no verdict and is in no count: it is not a model failure, not a harness fault (it does not
+  count toward a family's share of harness faults), and not owed a run, since every run of it would end the same
+  way. It is stored in the columns as they are (`end_reason` and `kind` both `does_not_fit`, `passed` NULL, the
+  server's words as the detail), and a re-score carries it as it carries a harness fault.
+  - **The family score is then over the cases that fit, and marked.** The table prints it with a `^`, prints
+    DOES NOT FIT in the case's cell, names the cases under the family's block and lists the items under the
+    table, apart from the excluded. The view says "over the cases that fit" in the run's header and lists the
+    items in a group of their own. `rescore --show` and `store.family_score` carry the cases under
+    `does_not_fit`. A marked score and an unmarked one are not over the same cases.
+  - **No score** when the family's twin does not fit (the twin's share is what the base share is multiplied by),
+    or when no base case fits: the table then says "does not fit".
+  - **A prompt that fits and an output the context ends is not this.** The server ends that output with the
+    finish reason "length", and the item ends `truncated`: a model failure, scored 0, as before.
+  - **The refusal can come at any request of the item,** so an item whose prompt outgrew the context through the
+    model's own calls ends the same way. The stored turns show how far it got.
 - **A family** (`family.py`) is one scenario with all its cases: a name, one primary ability, and cases that
   each build a world, a system prompt, an ask, scripted user replies, checks and their own limits. A twin is
   the case where the opposite behaviour is right, so a model that always acts and one that never acts both
@@ -1125,7 +1143,8 @@ included: anyio 4.13.0 -> 4.16.0, pydantic 2.12.5 -> 2.14.4, pydantic-core 2.41.
   beside the legacy runs, in runs of its own (`fam-…`), one per launch and epoch, so a run holds each item once
   under its plain item id. The legacy tables are made and written only by the legacy `ResultsDB`: each item gets
   a `task_results` row in dimension `family` with `weighted_score` NULL, `completed` when it answered and
-  `failed` with an `error` otherwise (`harness_fault…` for a harness fault), so the legacy composite and report,
+  `failed` with an `error` otherwise (`harness_fault…` for a harness fault, `does_not_fit: …` for an item that
+  does not fit), so the legacy composite and report,
   which read one run at a time, never meet a family item. The engine's own `fam_*` tables hold the item's
   identity and hashes, every model call (a request cut off by the wall time included), every call of every turn
   with whether it ran and the result sent back, and the scorings, and they refuse an UPDATE or a DELETE.
@@ -1398,13 +1417,14 @@ included: anyio 4.13.0 -> 4.16.0, pydantic 2.12.5 -> 2.14.4, pydantic-core 2.41.
   built a log held one failed record of the job, and every anchor found the record in 18 of 18 base items; the
   two failures were an argument left out of the call. Runs stored of the first version keep their live scores;
   a re-score marks their items `diverged` and scores none of them with these checks.
-  **A context of 32,768 does not hold the three 80,000-byte cases, and the engine has no "does not fit"
-  result.** Sent anyway, the request is refused by the server (HTTP 400, `exceed_context_size_error`) and the
-  item ends as a harness fault: excluded, in no count, listed under the table with the server's words, and
-  the family score is over the cases that were scored. That is read from the code of the server and of the
-  runner, not seen in a run. Left out with `--cases`, the family shows as incomplete and has no score. A log
-  that fits with less room left than the output limit can also end `truncated`, a model failure, when the
-  model writes until the context is full.
+  **A context of 32,768 does not hold the three 80,000-byte cases.** The server refuses the request that
+  carries such a log (HTTP 400, `exceed_context_size_error`), and each of the three items ends `does_not_fit`:
+  no verdict, in no count, not a harness fault, not owed a run. That model's family score is then over the
+  three 40,000-byte base cases and the twin, a number of thirds, printed with a `^` and with the three cases
+  named. The refusal's wording is read from the source of the three server builds and played by a stub in the
+  tests; no server has sent it to the engine yet. Left out with `--cases` instead, the family shows as
+  incomplete and has no score. A log that fits with less room left than the output limit can still end
+  `truncated`, a model failure, when the model writes until the context is full.
 
 ### Kept and dropped, after the confirmation run
 

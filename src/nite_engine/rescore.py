@@ -14,7 +14,8 @@ of another. Otherwise:
   must come out as it did live, else the item is `diverged`;
 - an end set from outside the world (time_limit, malformed_output) is `carried` from the record after the
   stored turns replay; the checks are evaluated on the replayed trace, and the item cannot pass;
-- a harness fault is `carried` with no check rows, excluded, and stays owed (`store.owed`).
+- a harness fault is `carried` with no check rows, excluded, and stays owed (`store.owed`);
+- an item that does not fit (`does_not_fit`) is `carried` the same way, with no check rows; it is not owed a run.
 
 A check that raises in the re-score makes the item a harness fault in that scoring. The scoring row records the
 engine epoch and the harness commit, with `+dirty` when the checkout had uncommitted changes. A re-score adds the
@@ -33,7 +34,7 @@ from typing import TYPE_CHECKING
 
 from nite_engine import store
 from nite_engine.checks import evaluate
-from nite_engine.episode import HARNESS_FAULTS, Episode, kind_of
+from nite_engine.episode import DOES_NOT_FIT, HARNESS_FAULTS, UNSCORED, Episode, kind_of
 from nite_engine.families import registered
 from nite_engine.world import HarnessError
 
@@ -43,6 +44,7 @@ if TYPE_CHECKING:
     from nite_engine.family import Case, Family
 
 STOPPED = frozenset({"time_limit", "malformed_output"})  # set by Episode.stop(), from outside the world
+CARRIED = HARNESS_FAULTS | {DOES_NOT_FIT}  # ends with no verdict: carried as they are, never replayed
 REPO = Path(__file__).resolve().parents[2]
 
 
@@ -68,7 +70,7 @@ def harness_commit(repo: Path = REPO) -> str:
 
 def _score(end: str, source: str, result: dict | None = None, detail: str | None = None) -> dict:
     kind = kind_of(end)
-    scored = result is not None and kind != "harness_fault" and source != "diverged"
+    scored = result is not None and kind not in UNSCORED and source != "diverged"
     return {
         "end_reason": end,
         "kind": kind,
@@ -83,7 +85,7 @@ def _score(end: str, source: str, result: dict | None = None, detail: str | None
 
 def _replay(case: Case, item: dict) -> dict:
     live = item["live_end"]
-    if live in HARNESS_FAULTS:
+    if live in CARRIED:
         return _score(live, "carried", detail=item["live_detail"])
     if store.case_hashes(case)[1] != item["prompt_hash"]:
         return _score(live, "diverged", detail="the system prompt, ask or tools changed")
@@ -119,9 +121,10 @@ def _replay(case: Case, item: dict) -> dict:
 
 
 def _retired(item: dict) -> dict:
-    """An item of a case the family no longer has: a harness fault is carried, as ever; anything else diverged."""
+    """An item of a case the family no longer has: a harness fault, or an item that did not fit, is carried, as
+    ever; anything else diverged."""
     live = item["live_end"]
-    if live in HARNESS_FAULTS:
+    if live in CARRIED:
         return _score(live, "carried", detail=item["live_detail"])
     return _score(live, "diverged", detail="the case is no longer in the family")
 

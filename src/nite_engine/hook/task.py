@@ -9,6 +9,8 @@ carry them from the record:
 - the case's wall time, cut through a request in flight: `time_limit`, a model failure;
 - the server refusing the model's output (llama-server's 500 naming the format the output did not match):
   `malformed_output`, a model failure;
+- the server refusing a request because its prompt is larger than the model's context (llama-server's 400 of
+  type `exceed_context_size_error`): `does_not_fit`, with no verdict, in no count;
 - a `WorldError` or `CheckError`: a harness fault, recorded with its kind and excluded from scoring.
 
 Any other error is left to Inspect as a sample error. The launcher runs with errors not failing the run, so the
@@ -31,7 +33,7 @@ from inspect_ai.util import LimitExceededError, time_limit
 
 from nite_engine import store
 from nite_engine.checks import evaluate
-from nite_engine.episode import Episode, kind_of
+from nite_engine.episode import DOES_NOT_FIT, UNSCORED, Episode, kind_of
 from nite_engine.world import HarnessError
 
 if TYPE_CHECKING:
@@ -42,6 +44,7 @@ if TYPE_CHECKING:
 STORE_KEY = "nite_engine"
 TRUNCATED = ("max_tokens", "model_length")
 REJECTIONS = ("model produced output that does not match",)
+TOO_LONG = "exceed_context_size_error"  # llama-server's error type for a prompt at or over the slot's context
 
 
 def tool_infos(schemas: list[dict]) -> list[ToolInfo]:
@@ -55,11 +58,29 @@ def tool_infos(schemas: list[dict]) -> list[ToolInfo]:
     ]
 
 
-def rejection_kind(exc: BaseException) -> str | None:
-    """`malformed_output` when the server refused the model's output, else None.
+def does_not_fit(e: BaseException) -> str | None:
+    """The server's words when the error is its refusal of a prompt larger than the context, else None: a 400
+    whose error object has the type `exceed_context_size_error`. The type is read from the body (the OpenAI client
+    keeps the error object as `body`; the text path keeps the body's text), never looked for in the message."""
+    status = getattr(e, "status_code", None) or getattr(getattr(e, "response", None), "status_code", None)
+    body = getattr(e, "body", None)
+    if isinstance(body, str):
+        try:
+            body = json.loads(body)
+        except ValueError:
+            return None
+    error = body.get("error", body) if isinstance(body, dict) else None
+    if status != 400 or not isinstance(error, dict) or error.get("type") != TOO_LONG:
+        return None
+    return f"{TOO_LONG}: {error.get('message') or 'no message'}"
 
-    A refusal is a 500 whose body names the format the output did not match. Inspect wraps the provider's error
-    in its retry error, so the whole chain is searched: causes, contexts and a retry's last attempt.
+
+def rejection(exc: BaseException) -> tuple[str, str] | None:
+    """(`malformed_output`, the error's text) when the server refused the model's output; (`does_not_fit`, the
+    server's words) when it refused the prompt as larger than the context; else None.
+
+    A refused output is a 500 whose body names the format the output did not match. Inspect wraps the provider's
+    error in its retry error, so the whole chain is searched: causes, contexts and a retry's last attempt.
     """
     seen: set[int] = set()
     stack: list[BaseException | None] = [exc]
@@ -70,7 +91,9 @@ def rejection_kind(exc: BaseException) -> str | None:
         seen.add(id(e))
         status = getattr(e, "status_code", None) or getattr(getattr(e, "response", None), "status_code", None)
         if status == 500 and any(r in str(e) for r in REJECTIONS):
-            return "malformed_output"
+            return "malformed_output", str(exc)
+        if words := does_not_fit(e):
+            return DOES_NOT_FIT, words
         last = getattr(e, "last_attempt", None)
         if last is not None and last.failed:
             stack.append(last.exception())
@@ -92,11 +115,11 @@ def family_loop(family: Family, wall_seconds: float | None = None):
                     try:
                         out = await model.generate(state.messages, tools=tools, config=config)
                     except Exception as e:
-                        kind = rejection_kind(e)
-                        if kind is None:
+                        refused = rejection(e)
+                        if refused is None:
                             raise
-                        episode.stop(kind)
-                        fault = str(e)
+                        episode.stop(refused[0])
+                        fault = refused[1]
                         break
                     msg = out.message
                     state.messages.append(msg)
@@ -123,10 +146,11 @@ def family_loop(family: Family, wall_seconds: float | None = None):
 
 
 def _record(case, episode: Episode, fault: str | None) -> dict:
-    """The item as stored: its end, kind, trace and check rows; a check that raises makes it a harness fault."""
+    """The item as stored: its end, kind, trace and check rows; a check that raises makes it a harness fault. An
+    item with no verdict (a harness fault, a prompt the context does not hold) has no check rows."""
     end = episode.end or "harness_fault"
     trace, result = episode.trace(), None
-    if kind_of(end) != "harness_fault":
+    if kind_of(end) not in UNSCORED:
         try:
             result = evaluate(case.checks, trace)
         except HarnessError as e:
@@ -147,11 +171,12 @@ def _record(case, episode: Episode, fault: str | None) -> dict:
 
 @scorer(metrics=[])
 def family_scorer():
-    """1 for a passed item, 0 for a failed one; a harness fault is "excluded", never 0."""
+    """1 for a passed item, 0 for a failed one; a harness fault is "excluded" and an item that does not fit is
+    "does_not_fit", never 0."""
 
     async def score(state: TaskState, target: object) -> Score:
         r = state.store.get(STORE_KEY)
-        value = "excluded" if r["kind"] == "harness_fault" else int(r["passed"])
+        value = {"harness_fault": "excluded", DOES_NOT_FIT: DOES_NOT_FIT}.get(r["kind"], int(r["passed"]))
         return Score(value=value, answer=r["end"], explanation=r["fault"], metadata={"kind": r["kind"]})
 
     return score

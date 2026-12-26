@@ -5,7 +5,7 @@ prompt and no `tools` field, and each tool result as a `tool` message holding `<
 read from the reply by the legacy parser, `nite_eval.hermes_parser`, with its repairs. A call's id is
 `call_<turn>_<index>`, so two runs of one item send the same bytes.
 
-A reply that is not 200 raises `ServerError` with the body, which `task.rejection_kind` reads; it is not retried.
+A reply that is not 200 raises `ServerError` with the body, which `task.rejection` reads; it is not retried.
 """
 
 from __future__ import annotations
@@ -38,7 +38,7 @@ READ_TIMEOUT = 900.0
 class ServerError(Exception):
     def __init__(self, status_code: int, body: str) -> None:
         super().__init__(f"{status_code}: {body}")
-        self.status_code = status_code
+        self.status_code, self.body = status_code, body
 
 
 def schemas_of(tools: list[ToolInfo]) -> list[dict]:

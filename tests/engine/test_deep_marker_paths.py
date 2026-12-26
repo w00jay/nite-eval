@@ -8,8 +8,9 @@ trajectories and their policy: enough to show that a reply of 80,000 bytes reach
 and comes back scored as `play()` scores it. Each case's first valid trajectory is then exported and re-scored,
 and each new log carries the hashes and limits its item ran under.
 
-Two more tests are about a model whose context does not hold a log. They pin what the engine does today, with the
-error body written here from llama-server's source, not recorded from a server.
+What happens when a model's context does not hold a log (the item ends `does_not_fit`) is in
+`test_does_not_fit.py`, on this family's cases. One test here keeps the family score's older rule beside it: an
+item excluded as a harness fault leaves both denominators, and a case with no item leaves no score.
 """
 
 import json
@@ -24,7 +25,7 @@ from nite_engine import rescore, store  # noqa: E402
 from nite_engine.families.deep_marker import FAMILY  # noqa: E402
 from nite_engine.families.deep_marker.world import CASES, log, sent  # noqa: E402
 from nite_engine.hook.export import export_log  # noqa: E402
-from nite_engine.hook.launch import item_results, make_model, run  # noqa: E402
+from nite_engine.hook.launch import make_model, run  # noqa: E402
 from nite_engine.hook.task import STORE_KEY  # noqa: E402
 from nite_engine.play import play  # noqa: E402
 
@@ -36,10 +37,6 @@ SCRIPTS = {"native": native_script, "text": text_script}
 IN_FULL = ("k20_d10", "k20_none")  # every mutant of these two goes through the hook
 LARGE = [c for c in CASES if CASES[c][0] == 80_000]
 LIMITS = {"max_tokens": 12288, "max_turns": 6, "max_calls": 6, "wall_seconds": 930}
-# llama-server's refusal of a prompt longer than the slot, as its source words it
-TOO_LONG = (400, {"error": {"code": 400, "type": "exceed_context_size_error",
-                            "message": "request (41957 tokens) exceeds the available context size (32768 tokens), "
-                                       "try increasing it"}})  # fmt: skip
 
 
 def every_trajectory():
@@ -126,31 +123,7 @@ def per_item(script_for, stub, tmp_path, path, cases=None):
     return logs
 
 
-@pytest.mark.parametrize("path", ["native", "text"])
-def test_today_a_log_the_context_does_not_hold_ends_as_a_harness_fault_excluded_not_a_zero(path, stub, tmp_path):
-    """The server answers the request that carries the log with a 400. The item is a harness fault: no verdict, in
-    no count, and the server's words are kept. The same refusal of a log that fits is the same fault."""
-    for case in (LARGE[0], "k20_d10"):
-        first_turn = SCRIPTS[path](FAMILY.trajectories(case, {})[0])[0]
-        s = stub([first_turn, TOO_LONG])
-        log_ = run(FAMILY, make_model("m", path, s.base_url, {"name": "m"}), tmp_path / case, cases=[case])
-        [row] = item_results(log_)
-        assert (row["end"], row["kind"], row["passed"]) == ("harness_fault", "harness_fault", None)
-        assert "exceeds the available context size (32768 tokens)" in row["fault"]
-        assert len(s.bodies) == 2  # asked once: the refusal is not retried
-        db = tmp_path / f"{case}.db"
-        [run_id] = export_log(db, log_, FAMILY)
-        conn = store.connect(db)
-        latest = store.latest_scoring(conn, run_id)
-        assert latest is not None
-        [item] = store.item_scores(conn, latest["scoring_id"])
-        assert (item["kind"], item["passed"]) == ("harness_fault", None)
-        assert store.item_counts([item]) == {"items": 1, "passed": 0, "failed": 0, "model_failures": 0, "excluded": 1,
-                                             "scored": 0, "completed": 0, "passed_completed": 0}  # fmt: skip
-        assert store.owed(conn, "m", FAMILY.name) == [f"deep_marker.{case}.p1"]  # and the item stays owed a run
-
-
-def test_today_the_family_score_of_such_a_model_is_over_the_cases_scored_and_left_out_it_has_none():
+def test_a_family_score_is_over_the_cases_scored_and_with_a_case_left_out_there_is_none():
     """`store.family_score`'s rule, on this family's cases: excluded items leave both denominators; a case with no
     item leaves no score."""
     twin = {c: int(spec.twin) for c, spec in FAMILY.cases.items()}

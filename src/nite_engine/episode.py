@@ -4,8 +4,8 @@
 `next_turn()` before each assistant turn and `turn()` with what that turn said and called. So the ends the
 world can see (answered, stalled, non_answer, truncated, turn_cap, call_cap) come out the same when an item's
 stored turns are replayed through `play()`. The ends that come through `stop()` (the wall time, a server
-rejection, a harness fault) cannot be reproduced by replaying turns: a re-score has to carry them from the
-record.
+rejection, a prompt the context does not hold, a harness fault) cannot be reproduced by replaying turns:
+a re-score has to carry them from the record.
 
 | The item ends at | End reason | Kind |
 |---|---|---|
@@ -18,8 +18,10 @@ record.
 | One call more than the case allows | `call_cap` | model failure; none of that turn's calls run |
 | The wall time; the server refusing the output | `time_limit`; `malformed_output` | model failure, via `stop()` |
 | A `WorldError` or `CheckError` | its own kind | harness fault: the item is excluded, never scored 0 |
+| The server refusing a prompt larger than the context | `does_not_fit` | does not fit, via `stop()`: no verdict |
 
 A reply is released by its `when(world, turn_text)` condition and by nothing else.
+An item that does not fit is in no count: it is not a model failure, not a harness fault, and not owed a run.
 """
 
 from __future__ import annotations
@@ -37,13 +39,18 @@ MODEL_FAILURES = frozenset(
     {"stalled", "non_answer", "truncated", "turn_cap", "call_cap", "time_limit", "malformed_output"}
 )
 HARNESS_FAULTS = frozenset({"harness_fault", "world_error", "check_error"})
+DOES_NOT_FIT = "does_not_fit"  # an end and a kind: the prompt is larger than the model's context
+UNSCORED = frozenset({"harness_fault", DOES_NOT_FIT})  # the kinds with no verdict
 FRAGMENTS = ("<tool_call>", "<function=")
 
 
 def kind_of(end: str) -> str:
-    """`answered`, `model_failure` or `harness_fault`; any other end (a trajectory that ran out) is `incomplete`."""
+    """`answered`, `model_failure`, `harness_fault` or `does_not_fit`; any other end (a trajectory that ran out) is
+    `incomplete`."""
     if end == "answered":
         return "answered"
+    if end == DOES_NOT_FIT:
+        return DOES_NOT_FIT
     if end in MODEL_FAILURES:
         return "model_failure"
     if end in HARNESS_FAULTS:

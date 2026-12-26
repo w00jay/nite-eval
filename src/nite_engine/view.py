@@ -12,7 +12,9 @@ By default it prints every failed item of the runs asked for (all runs when none
 - the system prompt and the ask as sent, then every turn: its text, each call with its arguments, the result
   sent back, and any user reply, as stored.
 
-Harness faults and diverged replays are not failures: they are listed apart, under "excluded".
+Harness faults and diverged replays are not failures: they are listed apart, under "excluded". An item that
+does not fit (the server refused its prompt as larger than the model's context) is listed in a group of its own;
+the run's header then says its family score is over the cases that fit, and names the ones that do not.
 
 The scoring read is the run's latest at the current engine epoch, the one its family score is read from;
 `--scoring SEQ` reads another. The store keeps no gate sentence, so it comes from the family code here
@@ -38,7 +40,9 @@ if TYPE_CHECKING:
     import sqlite3
 
 KIND_ORDER = {GATE: 0, OUTCOME: 1, DIAGNOSTIC: 2}
-END_KIND = {"answered": "answered", "model_failure": "a model failure", "harness_fault": "a harness fault"}
+END_KIND = {"answered": "answered", "model_failure": "a model failure", "harness_fault": "a harness fault",
+            "does_not_fit": "does not fit"}  # fmt: skip
+NO_FIT = "does not fit, not failed: the prompt is larger than the model's context"
 INDENT = "    "
 INVISIBLE = frozenset({"Cc", "Cf", "Co", "Cn", "Zl", "Zp", "Zs"})
 ATTACHMENT = "attachment://"  # Inspect's reference to text kept in the log, not in this file
@@ -148,6 +152,8 @@ def _end(r: sqlite3.Row) -> str:
 
 
 def _verdict(r: sqlite3.Row) -> str:
+    if r["kind"] == "does_not_fit":
+        return "DOES NOT FIT (the prompt is larger than the model's context)"
     if r["passed"] is None:
         return "EXCLUDED" + (" (replay diverged)" if r["end_source"] == "diverged" else " (harness fault)")
     return "PASS" if r["passed"] else "FAIL"
@@ -230,6 +236,8 @@ def item(p: Printer, conn: sqlite3.Connection, run: sqlite3.Row, sc: sqlite3.Row
 
 
 def short(r: sqlite3.Row, failed: list[sqlite3.Row]) -> str:
+    if r["kind"] == "does_not_fit":
+        return f"{r['task_id']}  {r['model_name']}  {r['end_reason']}  DOES NOT FIT"
     if r["passed"] is None:
         why = "replay diverged" if r["end_source"] == "diverged" else "harness fault"
         return f"{r['task_id']}  {r['model_name']}  {r['end_reason']}  EXCLUDED ({why})"
@@ -253,13 +261,15 @@ def run_header(p: Printer, conn: sqlite3.Connection, run: sqlite3.Row, sc: sqlit
         p.say(f"family score: none ({e})")
     else:
         score = "none" if fs["score"] is None else f"{fs['score']:.3f}"
+        fit = f"; over the cases that fit, does not fit: {', '.join(fs['does_not_fit'])}" if fs["does_not_fit"] else ""
         p.say(f"family score {score}: base {fs['base'][0]}/{fs['base'][1]}, twin {fs['twin'][0]}/{fs['twin'][1]}, "
-              f"excluded {fs['excluded']}")  # fmt: skip
+              f"excluded {fs['excluded']}{fit}")  # fmt: skip
         if fs["missing"]:
             p.wrap(f"no item in this run for cases {', '.join(fs['missing'])}", "")
     k = store.item_counts(rows)
+    no_fit = f", does not fit {k['does_not_fit']}" if k["does_not_fit"] else ""
     p.say(f"items {k['items']}: passed {k['passed']}, failed {k['failed']} (model failures {k['model_failures']}), "
-          f"excluded {k['excluded']}")  # fmt: skip
+          f"excluded {k['excluded']}{no_fit}")  # fmt: skip
     p.say()
 
 
@@ -293,7 +303,8 @@ def render(conn: sqlite3.Connection, a: argparse.Namespace) -> list[str]:
             picked = [r for r in picked if r["passed"] != 1]
         groups = (("failed" if only_failed else "items", [r for r in picked if r["passed"] is not None]),
                   ("excluded, not failed: harness faults, diverged replays",
-                   [r for r in picked if r["passed"] is None]))  # fmt: skip
+                   [r for r in picked if r["passed"] is None and r["kind"] != "does_not_fit"]),
+                  (NO_FIT, [r for r in picked if r["kind"] == "does_not_fit"]))  # fmt: skip
         for title, members in groups:
             if not members:
                 continue

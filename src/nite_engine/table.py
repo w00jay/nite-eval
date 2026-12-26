@@ -13,6 +13,11 @@ every item was excluded is "not measured". A family whose runs carry different s
 log carries its items' hashes; an old one is stamped only when it shows the prompt, ask and tools the exporting
 tree sends (README), so only a change to its limits, user replies or checks can go unmarked.
 
+An item that does not fit (the server refused its prompt as larger than the model's context) is DOES NOT FIT in
+its case's cell, in no count, and listed under the table apart from the excluded. A family score for a model with
+such items is over the cases that fit: it is printed with a `^`, and the cases are named under the family's
+block. With no base case that fits, or no twin, the cell says "does not fit" and there is no score.
+
 When a model has more than one run of a family in the set, the latest is shown and each other one is named under
 the table. Each run is read under its latest scoring at the current engine epoch, or under `--scoring SEQ`. No tier,
 interval, ranking or average over families is printed. The narrow form names the models m1, m2, ... and fits
@@ -39,10 +44,11 @@ LABEL = 20  # wide enough for "missing_not_invented" and "passed of completed"
 CELL = 7  # a narrow column: "12/13", "0.667", "g+o"
 WORDS = {"wide": {"gate": "FAIL gate", "outcome": "FAIL outcome", "both": "FAIL gate+outcome", "fail": "FAIL",
                   "excluded": "EXCLUDED", "missing": "no item", "not_run": "not run", "not_measured": "not measured",
-                  "incomplete": "incomplete", "model": "MODEL {end}"},
+                  "incomplete": "incomplete", "model": "MODEL {end}", "no_fit": "DOES NOT FIT",
+                  "none_fit": "does not fit"},
          "narrow": {"gate": "gate", "outcome": "out", "both": "g+o", "fail": "FAIL", "excluded": "excl",
                     "missing": "-", "not_run": ".", "not_measured": "n/m", "incomplete": "inc",
-                    "model": "mf"}}  # fmt: skip
+                    "model": "mf", "no_fit": "dnf", "none_fit": "dnf"}}  # fmt: skip
 LEGEND = ("PASS; gate, out, g+o: the failed checks that decide; mf: a model failure, its end under its block; excl: a "
           "harness fault or diverged replay, listed above; n/m: not measured; inc: a case with no item; -: no item; "
           ".: not run; *: twin case")  # fmt: skip
@@ -50,6 +56,11 @@ LEGEND = ("PASS; gate, out, g+o: the failed checks that decide; mf: a model fail
 
 WIDE_LEGEND = ("*: twin case; FAIL gate, outcome: the failed checks that decide; MODEL: a model failure and its "
                "end; EXCLUDED: listed above")  # fmt: skip
+NO_FIT_LEGEND = {"wide": "DOES NOT FIT: the prompt is larger than the model's context; ^: a family score over the "
+                         "cases that fit",
+                 "narrow": "dnf: does not fit, the prompt is larger than the model's context; ^: a family score "
+                           "over the cases that fit"}  # fmt: skip
+NO_FIT_HEAD = "Does not fit, in no count (the prompt is larger than the model's context):"
 
 
 class TableError(RuntimeError):
@@ -85,7 +96,7 @@ def _scoring(conn: sqlite3.Connection, run_id: str, seq: int | None) -> sqlite3.
 def _case(conn: sqlite3.Connection, sid: int, r: sqlite3.Row, words: dict) -> tuple[str, str | None]:
     """A case's cell, and for a model failure its end, said under the narrow form's block."""
     if r["passed"] is None:
-        return words["excluded"], None
+        return words["no_fit" if r["kind"] == "does_not_fit" else "excluded"], None
     if r["passed"]:
         return "PASS", None
     if r["kind"] == "model_failure":
@@ -111,7 +122,7 @@ def collect(conn: sqlite3.Connection, a: argparse.Namespace, words: dict) -> dic
     order = [f.name for f in registered()]
     families = sorted({r["family"] for r in runs}, key=lambda f: (order.index(f) if f in order else len(order), f))
     paths = {m: sorted({r["path"] for r in kept.values() if r["model_name"] == m}) for m in models}
-    blocks, excluded = {}, []
+    blocks, excluded, no_fit = {}, [], []
     for fam in families:
         cases: dict[str, bool] = {}
         cols, versions = {}, {}
@@ -130,7 +141,9 @@ def collect(conn: sqlite3.Connection, a: argparse.Namespace, words: dict) -> dic
                 if end:
                     ends.append((r["case_name"], end))
                 if r["passed"] is None:
-                    excluded.append((m, fam, r["task_id"], r["end_reason"], r["end_source"], r["detail"]))
+                    (no_fit if r["kind"] == "does_not_fit" else excluded).append(
+                        (m, fam, r["task_id"], r["end_reason"], r["end_source"], r["detail"])
+                    )
             hashes = conn.execute("SELECT case_name, item_hash FROM fam_items WHERE run_id = ? ORDER BY case_name",
                                   (run["run_id"],)).fetchall()  # fmt: skip
             versions[m] = tuple((h["case_name"], h["item_hash"]) for h in hashes)
@@ -141,7 +154,7 @@ def collect(conn: sqlite3.Connection, a: argparse.Namespace, words: dict) -> dic
         version = {m: distinct.index(v) + 1 for m, v in versions.items()} if len(distinct) > 1 else {}
         blocks[fam] = {"cases": cases, "cols": cols, "version": version, "differ": differ}
     return {"models": models, "paths": paths, "families": families, "blocks": blocks, "excluded": excluded,
-            "left_out": left_out, "dropped": dropped}  # fmt: skip
+            "no_fit": no_fit, "left_out": left_out, "dropped": dropped}  # fmt: skip
 
 
 def _score(col: dict | None, words: dict) -> str:
@@ -149,8 +162,10 @@ def _score(col: dict | None, words: dict) -> str:
         return words["not_run"]
     fs = col["fs"]
     if fs["score"] is not None:
-        return f"{fs['score']:.3f}"
-    return words["incomplete"] if fs["missing"] else words["not_measured"]
+        return f"{fs['score']:.3f}" + ("^" if fs["does_not_fit"] else "")  # ^: over the cases that fit
+    if fs["missing"]:
+        return words["incomplete"]
+    return words["none_fit"] if fs["does_not_fit"] and not fs["excluded"] else words["not_measured"]
 
 
 def _lines(col: dict | None, words: dict, block: dict) -> dict[str, str]:
@@ -223,8 +238,18 @@ def _render(t: dict, form: str, a: argparse.Namespace) -> list[str]:
         ends = [f"{name[m]} {c} {e}" for m in models for c, e in (b["cols"].get(m) or {}).get("ends", [])]
         if form == "narrow" and ends:
             out += _wrap("model failures: " + "; ".join(ends), a.width)
+        for m in models:
+            fs = (b["cols"].get(m) or {}).get("fs") or {}
+            if fs.get("does_not_fit"):
+                what = ("the family score is over the cases that fit" if fs["score"] is not None else
+                        "no family score: " + ("no base case" if not fs["base"][1] else "no twin") + " fits"
+                        if not fs["missing"] and not fs["excluded"] else "no family score")  # fmt: skip
+                out += _wrap(f"^ {name[m]}: {what}; does not fit: {', '.join(fs['does_not_fit'])}", a.width)
     foot = ["", "Excluded, in no count (harness faults, diverged replays):"]
     foot += [f"  {name[m]} {task}: {end} ({src})" for m, _, task, end, src, _ in t["excluded"]] or ["  none"]
+    if t["no_fit"]:
+        foot += ["", NO_FIT_HEAD]
+        foot += [f"  {name[m]} {task}: {(detail or '').strip()[:300]}" for m, _, task, _, _, detail in t["no_fit"]]
     foot += ["", "Runs shown (scoring: " + (f"seq {a.scoring}" if a.scoring is not None else
                                              f"latest at engine epoch {store.ENGINE_EPOCH}") + "):"]  # fmt: skip
     foot += [f"  {name[m]} {f}: {c['run']['run_id']} (seq {c['seq']})" for f in t["families"]
@@ -237,7 +262,9 @@ def _render(t: dict, form: str, a: argparse.Namespace) -> list[str]:
         n = sum(r["family"] == f for r in t["dropped"])
         foot += ["", f"Not shown: {f}, {n} run{'' if n == 1 else 's'}. The family was {DROPPED[f]}; the view "
                  "still prints its runs."]  # fmt: skip
-    foot += ["", LEGEND if form == "narrow" else WIDE_LEGEND, "", LEGACY]
+    foot += ["", LEGEND if form == "narrow" else WIDE_LEGEND]
+    foot += [NO_FIT_LEGEND[form]] if t["no_fit"] else []
+    foot += ["", LEGACY]
     return out + [w for line in foot for w in _wrap(line, a.width)]
 
 
