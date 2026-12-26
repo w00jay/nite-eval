@@ -9,7 +9,9 @@ NULL, `status` and `error` as the legacy rows use them); its end reason and pass
 Every `fam_*` table is append-only: triggers refuse an UPDATE or a DELETE. The live scoring (seq 1) is the one
 the hook made; each re-score adds the next seq. A family score is read from the latest scoring at the current
 engine epoch: the share of base cases passed times the share of twin cases passed, with excluded items (harness
-faults, and items whose replay diverged) left out of both denominators.
+faults, and items whose replay diverged) left out of both denominators. So is an item that does not fit (kind
+`does_not_fit`: the server refused its prompt as larger than the model's context). It is stored in the columns
+as they are, with `passed` NULL, is counted apart from the excluded, and is not owed a run.
 """
 
 from __future__ import annotations
@@ -205,14 +207,17 @@ def item_scores(conn: sqlite3.Connection, scoring_id: int) -> list[sqlite3.Row]:
 
 def item_counts(rows: list[sqlite3.Row]) -> dict[str, int]:
     """Counts over one scoring's item rows (`item_scores`). An item with no verdict (a harness fault, a diverged
-    replay) is excluded: it is in `items` and `excluded` and in no other count. `completed` is the scored items
+    replay) is excluded: it is in `items` and `excluded` and in no other count. An item that does not fit is in
+    `items` and `does_not_fit` and in no other count, `excluded` included. `completed` is the scored items
     the model answered, so `passed / scored` is over all items and `passed_completed / completed` over the items
     the model completed. The view's run header and the table both read these."""
     scored = [r for r in rows if r["passed"] is not None]
     answered = [r for r in scored if r["kind"] == "answered"]
+    no_fit = sum(r["kind"] == "does_not_fit" for r in rows)
     return {"items": len(rows), "passed": sum(r["passed"] == 1 for r in scored),
             "failed": sum(r["passed"] == 0 for r in scored),
-            "model_failures": sum(r["kind"] == "model_failure" for r in rows), "excluded": len(rows) - len(scored),
+            "model_failures": sum(r["kind"] == "model_failure" for r in rows),
+            "excluded": len(rows) - len(scored) - no_fit, "does_not_fit": no_fit,
             "scored": len(scored), "completed": len(answered),
             "passed_completed": sum(r["passed"] == 1 for r in answered)}  # fmt: skip
 
@@ -221,7 +226,9 @@ def family_score(conn: sqlite3.Connection, run_id: str, scoring_id: int | None =
     """The run's family score under one scoring (default: the latest at the current engine epoch).
 
     None when a case of the family has no item in the run, or when the base or twin group is left with no scored
-    item once excluded items are taken out.
+    item once excluded items are taken out. Cases that do not fit are taken out the same way and named under
+    `does_not_fit`: a score beside a non-empty `does_not_fit` is over the cases that fit, and whoever prints it
+    marks it. So there is no score when a family's only twin does not fit, nor when no base case fits.
     """
     if scoring_id is None:
         latest = latest_scoring(conn, run_id)
@@ -237,22 +244,25 @@ def family_score(conn: sqlite3.Connection, run_id: str, scoring_id: int | None =
             raise StoreError(f"{run_id}: case {r['case_name']!r} has more than one item; parameter sets are not built")
         seen.add(r["case_name"])
     passed = {r["case_name"]: r["passed"] for r in rows}
+    no_fit = [c for c in cases if any(r["case_name"] == c and r["kind"] == "does_not_fit" for r in rows)]
     missing = [c for c in cases if c not in passed]
     groups: dict[bool, list[int]] = {False: [], True: []}
     for case, twin in cases.items():
         if passed.get(case) is not None:
             groups[bool(twin)].append(passed[case])
-    excluded = sum(1 for c in cases if c in passed and passed[c] is None)
+    excluded = sum(1 for c in cases if c in passed and passed[c] is None and c not in no_fit)
     base, twins, has_twin = groups[False], groups[True], any(cases.values())
     score = None
     if not missing and base and (twins or not has_twin):
         score = sum(base) / len(base) * (sum(twins) / len(twins) if has_twin else 1.0)
     return {"scoring_id": scoring_id, "seq": seq, "score": score, "base": [sum(base), len(base)],
-            "twin": [sum(twins), len(twins)], "excluded": excluded, "missing": missing}  # fmt: skip
+            "twin": [sum(twins), len(twins)], "excluded": excluded, "missing": missing,
+            "does_not_fit": no_fit}  # fmt: skip
 
 
 def owed(conn: sqlite3.Connection, model_name: str, family: str | None = None) -> list[str]:
-    """Item ids whose latest result for this model is a harness fault: owed a run until a later one is not.
+    """Item ids whose latest result for this model is a harness fault: owed a run until a later one is not. An
+    item that does not fit is not owed one: every run of it would end the same way.
 
     Results are read from each run's latest scoring, runs in the order they ran. Nothing is re-run from here.
     """

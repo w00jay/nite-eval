@@ -5,8 +5,9 @@
 Each epoch of a log becomes a run of its own (`fam-<created>-<eval id>`, `-e<N>` past the first), so a run holds
 each item once under its plain item id. The run and its items get the legacy rows through `ResultsDB`: one
 `eval_runs` row, and one `task_results` row per item, `completed` when it answered and `failed` with an `error`
-otherwise (`<end>: <detail>` for a model failure, `harness_fault[:<end>]: <detail>` for a harness fault), with
-`weighted_score` NULL. The engine's rows hold every model call (a request that never became a turn included),
+otherwise (`<end>: <detail>` for a model failure and for an item that does not fit,
+`harness_fault[:<end>]: <detail>` for a harness fault), with `weighted_score` NULL. The engine's rows hold
+every model call (a request that never became a turn included),
 every call of every turn (whether it ran, and the result sent back), and the live scoring as seq 1, under the
 engine epoch the hook recorded when it scored the items (1 for a log from before the record carried it).
 
@@ -34,6 +35,7 @@ from typing import TYPE_CHECKING, Any
 from inspect_ai.log import EvalLog, read_eval_log
 
 from nite_engine import store
+from nite_engine.episode import UNSCORED
 from nite_engine.families import registered
 from nite_engine.hook.task import STORE_KEY, TRUNCATED, tool_infos
 from nite_eval.results_db import ResultsDB
@@ -195,7 +197,7 @@ def _item(sample: Any, family: Family, key: dict, wall_seconds: float | None, pa
     kind, end = record["kind"], record["end"]
     live_epoch = record.get("engine_epoch", 1) if record.get("trace") is not None else None
     score = key | {
-        "end_reason": end, "kind": kind, "passed": None if kind == "harness_fault" else int(record["passed"]),
+        "end_reason": end, "kind": kind, "passed": None if kind in UNSCORED else int(record["passed"]),
         "gated": int(result["gated"]) if result else None, "outcome_share": result["outcome_share"] if result else None,
         "end_source": "live", "detail": record["fault"], "checks": result["checks"] if result else [],
     }  # fmt: skip

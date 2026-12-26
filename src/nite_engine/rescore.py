@@ -6,13 +6,16 @@
 Each item's case is built fresh, and its stored turns, each with every call it made, are replayed through the
 same `Episode` as `play()`. The replay must meet the world the model met: when a replayed tool result or user
 reply differs from the one sent back live, or the prompt, ask or tools changed, the model's later turns answered
-a different world, and the item is `diverged`: not scored, excluded. Otherwise:
+a different world, and the item is `diverged`: not scored, excluded. So is an item whose case the family no longer
+has (a family reworked under other case names): there is no case to build, and it is never scored by the checks
+of another. Otherwise:
 
 - an end the world can see (answered, stalled, non_answer, truncated, turn_cap, call_cap) is `replayed`, and
   must come out as it did live, else the item is `diverged`;
 - an end set from outside the world (time_limit, malformed_output) is `carried` from the record after the
   stored turns replay; the checks are evaluated on the replayed trace, and the item cannot pass;
-- a harness fault is `carried` with no check rows, excluded, and stays owed (`store.owed`).
+- a harness fault is `carried` with no check rows, excluded, and stays owed (`store.owed`);
+- an item that does not fit (`does_not_fit`) is `carried` the same way, with no check rows; it is not owed a run.
 
 A check that raises in the re-score makes the item a harness fault in that scoring. The scoring row records the
 engine epoch and the harness commit, with `+dirty` when the checkout had uncommitted changes. A re-score adds the
@@ -31,7 +34,7 @@ from typing import TYPE_CHECKING
 
 from nite_engine import store
 from nite_engine.checks import evaluate
-from nite_engine.episode import HARNESS_FAULTS, Episode, kind_of
+from nite_engine.episode import DOES_NOT_FIT, HARNESS_FAULTS, UNSCORED, Episode, kind_of
 from nite_engine.families import registered
 from nite_engine.world import HarnessError
 
@@ -41,6 +44,7 @@ if TYPE_CHECKING:
     from nite_engine.family import Case, Family
 
 STOPPED = frozenset({"time_limit", "malformed_output"})  # set by Episode.stop(), from outside the world
+CARRIED = HARNESS_FAULTS | {DOES_NOT_FIT}  # ends with no verdict: carried as they are, never replayed
 REPO = Path(__file__).resolve().parents[2]
 
 
@@ -66,7 +70,7 @@ def harness_commit(repo: Path = REPO) -> str:
 
 def _score(end: str, source: str, result: dict | None = None, detail: str | None = None) -> dict:
     kind = kind_of(end)
-    scored = result is not None and kind != "harness_fault" and source != "diverged"
+    scored = result is not None and kind not in UNSCORED and source != "diverged"
     return {
         "end_reason": end,
         "kind": kind,
@@ -81,7 +85,7 @@ def _score(end: str, source: str, result: dict | None = None, detail: str | None
 
 def _replay(case: Case, item: dict) -> dict:
     live = item["live_end"]
-    if live in HARNESS_FAULTS:
+    if live in CARRIED:
         return _score(live, "carried", detail=item["live_detail"])
     if store.case_hashes(case)[1] != item["prompt_hash"]:
         return _score(live, "diverged", detail="the system prompt, ask or tools changed")
@@ -116,6 +120,15 @@ def _replay(case: Case, item: dict) -> dict:
     return _score(live, source, result)
 
 
+def _retired(item: dict) -> dict:
+    """An item of a case the family no longer has: a harness fault, or an item that did not fit, is carried, as
+    ever; anything else diverged."""
+    live = item["live_end"]
+    if live in CARRIED:
+        return _score(live, "carried", detail=item["live_detail"])
+    return _score(live, "diverged", detail="the case is no longer in the family")
+
+
 def rescore_run(
     conn: sqlite3.Connection, run_id: str, family: Family | None = None, note: str | None = None,
     commit: str | None = None,
@@ -133,8 +146,12 @@ def rescore_run(
             raise store.StoreError(f"{run_id}: family {run['family']!r} is not registered")
     scores = []
     for item in store.stored_items(conn, run_id):
+        who = {"model_name": item["model_name"], "task_id": item["task_id"]}
+        if item["case_name"] not in family.cases:
+            scores.append(who | _retired(item))
+            continue
         case = family.build(item["case_name"], item["paramset"])
-        scores.append({"model_name": item["model_name"], "task_id": item["task_id"]} | _replay(case, item))
+        scores.append(who | _replay(case, item))
     return store.add_scoring(conn, run_id, "rescore", commit or harness_commit(), scores, note)
 
 

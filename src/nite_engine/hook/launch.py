@@ -42,6 +42,7 @@ from inspect_ai import eval as inspect_eval
 from inspect_ai.model import GenerateConfig, Model, get_model
 
 from nite_engine import store
+from nite_engine.episode import UNSCORED
 from nite_engine.families import registered
 from nite_engine.hook import text_path  # noqa: F401  (registers the "nite-text" model API)
 from nite_engine.hook.export import ExportError, export_log
@@ -159,7 +160,8 @@ def run(
 
 
 def item_results(log: EvalLog) -> list[dict]:
-    """One row per (item, epoch): its end, kind and pass flag. A sample error is a harness fault, excluded."""
+    """One row per (item, epoch): its end, kind and pass flag. A sample error is a harness fault, excluded; an
+    item that does not fit has no pass flag either."""
     rows = []
     for s in log.samples or []:
         if s.error is not None:
@@ -169,7 +171,7 @@ def item_results(log: EvalLog) -> list[dict]:
             )  # fmt: skip
             continue
         r = s.store[STORE_KEY]
-        passed = None if r["kind"] == "harness_fault" else r["passed"]
+        passed = None if r["kind"] in UNSCORED else r["passed"]
         rows.append({"item_id": s.id, "epoch": s.epoch, "end": r["end"], "kind": r["kind"], "passed": passed,
                      "fault": r["fault"]})  # fmt: skip
     return rows
