@@ -241,9 +241,18 @@ def turn_before_reply(t: Trace, n: int = 1) -> str | None:
     return None
 
 
+SCOPES = ("final", "any", "before_user")
+
+
+def _scope(id: str, scope: str) -> None:
+    """Refuse an unknown scope when the check is built: a misspelt scope used to read every turn, unnoticed."""
+    if scope not in SCOPES:
+        raise ValueError(f"{id}: unknown scope {scope!r}; one of {', '.join(SCOPES)}")
+
+
 def _source(t: Trace, scope: str) -> tuple[str, str]:
-    """The text a scope reads, and a note for the detail when the scope has nothing to read. Any scope other
-    than "final" and "before_user" reads every turn, as it always has."""
+    """The text a scope reads, and a note for the detail when the scope has nothing to read: "final" the answer,
+    "before_user" the turn that released the first reply, "any" every turn."""
     if scope == "final":
         return t.answer, ""
     if scope == "before_user":
@@ -262,7 +271,9 @@ def text(
     ability: str | None = None,
 ) -> Check:
     """A pattern on the answer (scope "final"), on every turn's text ("any"), or on the turn that released the
-    first scripted reply ("before_user": what the user was shown before replying), for exact-format asks."""
+    first scripted reply ("before_user": what the user was shown before replying), for exact-format asks. Any
+    other scope is refused when the check is built."""
+    _scope(id, scope)
     rx = re.compile(pattern, flags)
 
     def fn(t: Trace) -> tuple[bool, str]:
@@ -309,6 +320,7 @@ def markers(
 ) -> Check:
     """Planted values, each as a whole token: every required marker present, no forbidden one. Case and
     whitespace runs are ignored and numbers normalised, as in `_canon` and `_token`. The scopes are `text`'s."""
+    _scope(id, scope)
 
     def fn(t: Trace) -> tuple[bool, str]:
         raw, note = _source(t, scope)
