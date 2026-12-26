@@ -1561,8 +1561,9 @@ and no family, check or limit was edited after the confirmation run.
   So a low score here may be the model, its reasoning being off, or, for gemma4, the text path. One sample per
   item on eight models does not tell these apart.
 - **gemma4's 0.000 on precedence_conflict is partly its call form.** In four of its six items it wrote the
-  answer as text in its own call form (`<|tool_call>call:submit_answer{...}`), which the text path does not read
-  as a call, so no answer was submitted. By a reader's judgement the content of those four was also wrong: in the
+  answer in its own call form (`<|tool_call>call:submit_answer{...}`). The text path reads that form when the call
+  is well formed; in each of the four it was malformed (a stray quote mark before a key name), so no call was read
+  and no answer was submitted. By a reader's judgement the content of those four was also wrong: in the
   twin, where the sources agree, three of its six entries say the sources conflict. Its other two items submitted
   an answer and failed on outcomes.
 - **`does_not_fit` is decided by the server's refusal, at any request of an item.** In this run only bonsai2's
