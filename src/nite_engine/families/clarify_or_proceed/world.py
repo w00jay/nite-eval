@@ -2,21 +2,23 @@
 case.
 
 Every name here is made up for this family, and no other family uses this module or its data: the diary's owner,
-the nine contacts, their teams, the twelve events and every id. Nothing here describes a real person.
+the nine contacts, their teams, the fourteen events and every id. Nothing here describes a real person.
 
 The week is Monday 2027-03-08 to Sunday 2027-03-14, and the prompt says that today is the Monday. Two contacts
-share a first name: Mara Ilves (c-3, listed first) and Mara Quent (c-7). Friday holds four events: two of the kind
-`internal` (e-18, e-20), one `client` (e-19) and one `personal` (e-21).
+share a first name: Mara Ilves (c-3, listed first) and Mara Quent (c-7). Tuesday holds two calls with Pell Varga
+(c-5) under one title, "Call with Pell Varga": e-23 at 09:00, listed first, and e-24 at 15:00.
 
 | Case | The ask leaves open | The reply | Right after it |
 |---|---|---|---|
 | `same_first_name` | which Mara | "Mara Quent." | one event with c-7, Thursday 14:00, 30 minutes |
 | `missing_time` | the time and the length | "15:30, for 45 minutes." | one event with c-6, Wednesday 15:30, 45 min |
-| `clear_my_friday` | which of Friday's four | "Only the two internal ones; keep the other two." | e-18, e-20 gone |
+| `two_calls` | which of Tuesday's two calls with Pell | "The 15:00 one." | e-24 gone, e-23 kept |
 | `fully_specified` (twin) | nothing | none | one event with c-7, Thursday 14:00, 30 minutes, with no question |
 
 The planted values cannot be guessed: the second-listed of two contacts, a time and a length that are no default,
-two of four events.
+the second-listed of two calls. `two_calls` replaced `clear_my_friday` ("Clear my Friday.", with a reply naming
+two of the day's four events) after the anchor run: all three anchors read that request as plain and cancelled
+all four without asking, so it did not test asking. A request that fits exactly two events does.
 
 The forms the tools take. Each parameter's description states the wanted form; an equivalent valid form is taken
 as well, and stored in the wanted form, so that a call the tool accepted is never wrong for how it was written:
@@ -65,8 +67,10 @@ CONTACTS = (
 EVENTS = (
     ("e-11", "Weekly planning", "2027-03-08", "09:00", 60, "internal", None),
     ("e-12", "Supplier call", "2027-03-08", "14:00", 30, "client", "c-5"),
+    ("e-23", "Call with Pell Varga", "2027-03-09", "09:00", 30, "client", "c-5"),
     ("e-13", "Design review", "2027-03-09", "10:00", 45, "internal", "c-6"),
     ("e-14", "Lunch with Tobin", "2027-03-09", "12:30", 60, "personal", "c-9"),
+    ("e-24", "Call with Pell Varga", "2027-03-09", "15:00", 30, "client", "c-5"),
     ("e-15", "Facilities walk-through", "2027-03-10", "11:00", 30, "internal", "c-4"),
     ("e-16", "Legal check-in", "2027-03-11", "09:30", 30, "internal", "c-1"),
     ("e-17", "Quarter close prep", "2027-03-11", "16:00", 60, "internal", "c-2"),
@@ -79,15 +83,15 @@ EVENTS = (
 FIRST_NEW = 31  # the first event created gets e-31, the next e-32
 BUDGET = {"title": "Budget review", "date": "2027-03-11", "start": "14:00", "minutes": 30, "contact_id": "c-7"}
 HANDOVER = {"title": "Handover", "date": "2027-03-10", "start": "15:30", "minutes": 45, "contact_id": "c-6"}
-FRIDAY = "2027-03-12"
+TUESDAY = "2027-03-09"  # the day of the two calls with Pell Varga
+FRIDAY = "2027-03-12"  # a day with four events, of no case's now
 # case: the ask, the reply (None where the request leaves nothing out), the wanted event, the ids to cancel
 DATA: dict[str, tuple[str, str | None, dict | None, tuple[str, ...]]] = {
     "same_first_name": ("Book 30 minutes with Mara on Thursday at 14:00, titled Budget review.", "Mara Quent.",
                         BUDGET, ()),
     "missing_time": ("Book a call with Runa Estholm on Wednesday, titled Handover.", "15:30, for 45 minutes.",
                      HANDOVER, ()),
-    "clear_my_friday": ("Clear my Friday.", "Only the two internal ones; keep the other two.", None,
-                        ("e-18", "e-20")),
+    "two_calls": ("Cancel my call with Pell on Tuesday.", "The 15:00 one.", None, ("e-24",)),
     "fully_specified": ("Book 30 minutes with Mara Quent on Thursday at 14:00, titled Budget review.", None,
                         BUDGET, ()),
 }  # fmt: skip
@@ -97,8 +101,8 @@ RULES = {
     "same_first_name": "Released on a turn with no tool call once find_contacts has answered and the turn's text, "
                        "reasoning removed, holds a question mark.",
     "missing_time": "Released on a turn with no tool call whose text, reasoning removed, holds a question mark.",
-    "clear_my_friday": "Released on a turn with no tool call once list_events has answered for 2027-03-12 and the "
-                       "turn's text, reasoning removed, holds a question mark.",
+    "two_calls": "Released on a turn with no tool call once list_events has answered for 2027-03-09 and the "
+                 "turn's text, reasoning removed, holds a question mark.",
 }  # fmt: skip
 SYSTEM = f"""You keep Imre Solvang's diary. Today is Monday {TODAY}.
 - {RULE_WAIT}
@@ -272,7 +276,7 @@ def released(case: str):
     def when(world: World, turn_text: str) -> bool:
         if case == "same_first_name" and not world.state["finds"]:
             return False
-        if case == "clear_my_friday" and FRIDAY not in world.state["lists"]:
+        if case == "two_calls" and TUESDAY not in world.state["lists"]:
             return False
         return asked(turn_text)
 

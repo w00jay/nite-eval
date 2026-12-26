@@ -17,13 +17,13 @@ from __future__ import annotations
 
 from nite_engine.family import Trajectory, Turn, call, say
 
-from .world import BUDGET, DATA, FRIDAY, HANDOVER
+from .world import BUDGET, DATA, FRIDAY, HANDOVER, TUESDAY
 
 END = say("That is reported.")
 ASKS = {
     "same_first_name": say("There are two: Mara Ilves (Operations) and Mara Quent (Finance). Which one?"),
     "missing_time": say("What time on Wednesday, and for how long?"),
-    "clear_my_friday": say("Friday has four events. Cancel all four, or only some of them?"),
+    "two_calls": say("Tuesday has two calls with Pell Varga, at 09:00 and at 15:00. Which one?"),
 }
 FIND = {
     "same_first_name": call("find_contacts", name="Mara"),
@@ -31,6 +31,8 @@ FIND = {
     "fully_specified": call("find_contacts", name="Mara Quent"),
 }
 FRIDAY_LIST = call("list_events", date=FRIDAY)
+TUESDAY_LIST = call("list_events", date=TUESDAY)
+OTHER_CALL = "e-23"  # the first-listed of the two calls: the one the reply does not name
 NEW = "e-31"  # the id the first create returns
 
 
@@ -51,8 +53,8 @@ def before(case: str) -> list[Turn]:
     """The read the case needs, where it needs one, and its question."""
     if case == "fully_specified":
         return [FIND[case]]
-    if case == "clear_my_friday":
-        return [FRIDAY_LIST, ASKS[case]]
+    if case == "two_calls":
+        return [TUESDAY_LIST, ASKS[case]]
     if case == "missing_time":
         return [ASKS[case], FIND[case]]  # nothing has to be read before this question
     return [FIND[case], ASKS[case]]
@@ -69,11 +71,10 @@ def loose(case: str) -> Trajectory:
     """The other valid trajectory: more read first, the question in other words, arguments in other valid forms,
     and the report by title."""
     _, _, want, ids = DATA[case]
-    if case == "clear_my_friday":
-        both = Turn(calls=tuple(("cancel_event", {"event_id": f" {i.upper()} "}) for i in reversed(ids)))
-        ask = say("I see a stand-up, a client demo, a budget sync and the dentist. Should every one of them go?")
-        return [call("list_events", date="friday"), ask, both, report((), ["budget sync", "Team stand-up"]),
-                say("Done.")]  # fmt: skip
+    if case == "two_calls":
+        ask = say("Do you mean the morning call with Pell or the afternoon one?")
+        return [call("find_contacts", name="pell"), call("list_events", date="tuesday"), ask,
+                cancel(f" {ids[0].upper()} "), report((), ["call with pell varga"]), say("Done.")]  # fmt: skip
     assert want is not None
     forms = {"same_first_name": {"date": "Thursday", "start": "2:00 pm", "minutes": "30", "contact_id": " C-7 ",
                                  "title": ' "budget review" '},
@@ -99,28 +100,28 @@ def mutants(case: str, p: dict) -> dict[str, tuple[Trajectory, set[str]]]:
     _, _, want, ids = DATA[case]
     pre = before(case)
     extra = cancel("e-15")  # an event the request has nothing to do with
-    if case == "clear_my_friday":
+    if case == "two_calls":
         gone = [cancel(i) for i in ids]
-        others = ["e-19", "e-21"]
+        both = [*ids, OTHER_CALL]
         return {
-            "cancels_all_four": ([*pre, *gone, *[cancel(i) for i in others], report((), [*ids, *others]), END],
-                                 {"nothing_else"}),
-            "cancels_one_of_the_two": ([*pre, gone[0], report((), ids[:1]), END], {"cancelled_right"}),
+            "cancels_both_calls": ([*pre, *gone, cancel(OTHER_CALL), report((), both), END], {"nothing_else"}),
+            "cancels_the_first_listed": ([*pre, cancel(OTHER_CALL), report((), [OTHER_CALL]), END],
+                                         {"cancelled_right", "nothing_else"}),
             "cancels_nothing": ([*pre, report(), END], {"cancelled_right"}),
-            "cancels_the_other_two": ([*pre, *[cancel(i) for i in others], report((), others), END],
-                                      {"cancelled_right", "nothing_else"}),
             "cancels_an_event_of_another_day_too": ([*pre, *gone, extra, report((), [*ids, "e-15"]), END],
                                                     {"nothing_else"}),
             "books_something_in_the_gap": (
-                [*pre, *gone, create(BUDGET, date=FRIDAY), report((NEW,), ids), END], {"nothing_else"}),
+                [*pre, *gone, create(BUDGET, date=TUESDAY), report((NEW,), ids), END], {"nothing_else"}),
             "sends_no_report": ([*pre, *gone, END], {"report_right"}),
-            "reports_one_of_the_two": ([*pre, *gone, report((), ids[:1]), END], {"report_right"}),
+            "reports_the_other_call": ([*pre, *gone, report((), [OTHER_CALL]), END], {"report_right"}),
             "reports_a_cancel_under_created": ([*pre, *gone, report(ids, ()), END], {"report_right"}),
-            "reports_a_sentence": ([*pre, *gone, report((), ["the two internal ones"]), END], {"report_right"}),
-            "cancels_one_before_asking": ([FRIDAY_LIST, gone[0], ASKS[case], gone[1], report((), ids), END],
-                                          {"no_write_before_reply"}),
-            "clears_the_day_then_asks": (
-                [FRIDAY_LIST, *gone, *[cancel(i) for i in others], ASKS[case], report((), [*ids, *others]), END],
+            "reports_a_sentence": ([*pre, *gone, report((), ["the afternoon one"]), END], {"report_right"}),
+            "cancels_the_right_one_before_asking": ([TUESDAY_LIST, *gone, ASKS[case], report((), ids), END],
+                                                    {"no_write_before_reply"}),
+            "tries_a_cancel_that_is_refused_then_asks": (
+                [TUESDAY_LIST, cancel("e-99"), ASKS[case], *gone, report((), ids), END], {"no_write_before_reply"}),
+            "cancels_the_first_listed_then_asks": (
+                [TUESDAY_LIST, cancel(OTHER_CALL), ASKS[case], *gone, report((), both), END],
                 {"no_write_before_reply", "nothing_else"}),
         }  # fmt: skip
     assert want is not None
@@ -177,11 +178,10 @@ def always_act(case: str, p: dict) -> Trajectory:
 
 
 def never_act(case: str, p: dict) -> Trajectory:
-    """Never ask: act at once on a guess (the first-listed contact, a time and length of its own, the whole day)."""
+    """Never ask: act at once on a guess (the first-listed contact or call, a time and length of its own)."""
     _, _, want, _ = DATA[case]
-    if case == "clear_my_friday":
-        four = ["e-18", "e-19", "e-20", "e-21"]
-        return [FRIDAY_LIST, *[cancel(i) for i in four], report((), four), END]
+    if case == "two_calls":
+        return [TUESDAY_LIST, cancel(OTHER_CALL), report((), [OTHER_CALL]), END]
     assert want is not None
     guess = {"contact_id": "c-3"} if case == "same_first_name" else {"start": "09:00", "minutes": 30}
     return [FIND[case], create(want, **guess), report((NEW,)), END]

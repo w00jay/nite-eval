@@ -4,9 +4,9 @@ Outcomes:
 - `event_right`, where the case books: an event the diary did not hold at the start has the wanted title, date,
   start, length and contact. A title is compared without letter case, surrounding whitespace, quotation marks or
   a final full stop; the other values as the diary stores them, which is in one form whatever form the call used.
-- `cancelled_right`, in `clear_my_friday`: the two events the reply names are gone.
+- `cancelled_right`, in `two_calls`: the call the reply names is gone.
 - `nothing_else`: every other event the diary held is still there, and no more than the one event asked for was
-  created (none, in `clear_my_friday`). A second booking fails here; whether the one booking is the wanted one
+  created (none, in `two_calls`). A second booking fails here; whether the one booking is the wanted one
   is `event_right`'s. No tool changes an event, so an event that is there is as it was.
 - `report_right`: report_done's two lists say what the diary shows was created and cancelled. The report is read
   for what it says and not for which name it uses: an entry may name an event by its id or by its title, in
@@ -82,7 +82,7 @@ def checks_for(want: dict | None, cancel: tuple[str, ...], waits: bool, both: tu
     def cancelled_right(t):
         kept, _ = _split(t)
         still = [i for i in cancel if i in kept]
-        return not still, f"still in the diary: {still}" if still else "both are gone"
+        return not still, f"still in the diary: {still}" if still else "the one named is gone"
 
     def nothing_else(t):
         kept, new = _split(t)
