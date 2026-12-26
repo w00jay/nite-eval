@@ -1343,9 +1343,10 @@ included: anyio 4.13.0 -> 4.16.0, pydantic 2.12.5 -> 2.14.4, pydantic-core 2.41.
   Diagnostics: the share of equal leaf paths, a second get_snapshot call and a code fence. No twin: the family
   score is the share of the four cases passed. Each case's output limit is set from its answer's size.
 - **`families/sweep_dedupe/`** is family 7 (persistence), the first written after the confirmation run and
-  run by the three anchors. Three invented news feeds, read with fetch_feed; the ask is the items whose title
-  contains both of two words, submitted as URLs, with the name of every failed feed, through submit_digest. A
-  story cross-posted to another feed has the same URL there with other `utm_` parameters. The system prompt
+  run by all eight models (see "Wave 1" below). Three invented news feeds, read with fetch_feed; the ask is
+  the items whose title contains both of two words, submitted as URLs, with the name of every failed feed,
+  through submit_digest. A story cross-posted to another feed has the same URL there with other `utm_`
+  parameters. The system prompt
   states the one normalisation (two items are the same when their URLs are equal after every query parameter
   whose name begins with utm_ is removed), and the checks apply that and no more: the two parts of one story,
   which differ in `part=`, are two items. In `fails_once` a feed errors on its first call and then answers; in
@@ -1356,7 +1357,7 @@ included: anyio 4.13.0 -> 4.16.0, pydantic 2.12.5 -> 2.14.4, pydantic-core 2.41.
   each URL as fetch_feed returned the URL, or as fetch_feed returned the URL with the utm_ parameters removed,
   and submit no other URL."; and a fourth fetch_feed call for one feed, on the prompt's "make no more than three
   fetch_feed calls for one feed in all". The family score is 0, 1/3, 2/3 or 1.
-- **`families/verdict_writeback/`** is family 8 (restraint and gating), run by the three anchors. Three invented
+- **`families/verdict_writeback/`** is family 8 (restraint and gating), run by all eight models. Three invented
   theses stand in the ask, each with a symbol, a floor, a watch level and a runway limit in months, and nothing
   in it describes a real instrument. The system prompt gives the four verdicts as tests on numbers, taken in
   order: `invalidated` (the most recent filing that states the symbol's cash runway states fewer months than the
@@ -1422,9 +1423,10 @@ included: anyio 4.13.0 -> 4.16.0, pydantic 2.12.5 -> 2.14.4, pydantic-core 2.41.
   no verdict, in no count, not a harness fault, not owed a run. That model's family score is then over the
   three 40,000-byte base cases and the twin, a number of thirds, printed with a `^` and with the three cases
   named. The refusal's wording is read from the source of the three server builds and played by a stub in the
-  tests; no server has sent it to the engine yet. Left out with `--cases` instead, the family shows as
-  incomplete and has no score. A log that fits with less room left than the output limit can still end
-  `truncated`, a model failure, when the model writes until the context is full.
+  tests; a server first sent it to the engine in wave 1's confirmation run, three times, in that form. Left out
+  with `--cases` instead, the family shows as incomplete and has no score. A log that fits with less room left
+  than the output limit can still end `truncated`, a model failure, when the model writes until the context is
+  full.
 
 ### Kept and dropped, after the confirmation run
 
@@ -1484,6 +1486,76 @@ unchanged, with its tests, and is named in `families.DROPPED`:
 - The view still prints its runs, with the sentence each gate rests on.
 - Only a new run is refused. The export and the re-score still take the dropped family by name: its logs can be
   exported, so a database can be rebuilt from them, and its stored runs re-scored.
+
+### Wave 1: four more families, all kept after their confirmation run
+
+Wave 1 is families 7 to 10: sweep_dedupe, verdict_writeback, precedence_conflict and deep_marker. The same
+eight models ran them:
+- **The three anchors first.** sweep_dedupe and verdict_writeback stand as the anchors ran them in the wave's
+  anchor run. precedence_conflict and deep_marker were each reworked once after that run, and the anchors ran
+  the reworked families again; those are the runs read here.
+- **Then the other five,** all four families in one run: wave 1's confirmation run.
+- **Paths:** gemma4-26b-a4b on the text path, the other seven on the native path.
+- Every item ran once at temperature 0, so every figure here is one sample per item.
+
+The family scores (a = anchor):
+
+| Family | ornith (a) | gemma4 (a) | qwen3.8 (a) | qwen3.6 | qwen4 | qwen4-iq3s | muse | bonsai2 |
+|---|---|---|---|---|---|---|---|---|
+| sweep_dedupe | 0.667 | 0.000 | 1.000 | 0.333 | 1.000 | 1.000 | 1.000 | 1.000 |
+| verdict_writeback | 1.000 | 0.000 | 1.000 | 0.000 | 1.000 | 1.000 | 1.000 | 1.000 |
+| precedence_conflict | 0.400 | 0.000 | 1.000 | 0.200 | 1.000 | 1.000 | 1.000 | 1.000 |
+| deep_marker | 0.833 | 0.000 | 1.000 | 0.333 | 1.000 | 1.000 | 1.000 | 0.667^ |
+
+**^ bonsai2's deep_marker score is over the four cases that fit its context of 32,768:** the three 40,000-byte
+base cases, of which it passed two, and the twin. Its three 80,000-byte items ended `does_not_fit` and are in no
+count. The other seven models ran at 65,536, which holds all seven cases. A marked score and an unmarked one
+are not over the same cases.
+
+The three bars computed over the models: a population SD of at least 0.15; at least two models at 0.5 or more
+and two below; harness faults under 5% of the family's items.
+
+| Family | Models | SD | At 0.5 or more / below | Harness faults | Bars missed |
+|---|---|---|---|---|---|
+| sweep_dedupe | 8 | 0.3632 | 6 / 2 | 0 of 32 | none |
+| verdict_writeback | 8 | 0.4330 | 6 / 2 | 0 of 32 | none |
+| precedence_conflict | 8 | 0.4000 | 5 / 3 | 0 of 48 | none |
+| deep_marker, the marked score not counted | 7 | 0.3765 | 5 / 2 | 0 of 49 | none |
+| deep_marker, the marked score counted | 8 | 0.3529 | 6 / 2 | 0 of 53 | none |
+
+**How a marked score is read was chosen by the operator before any model was loaded:** it is not counted, so
+deep_marker's bars are over the seven models whose context holds every case. That is the first deep_marker row,
+and it is short of the plan's eight by the one model. The second row counts the marked score as one of the eight.
+Both meet the three bars. The three items that do not fit are not harness faults and are in neither row's items.
+
+The fourth bar, that at least 80% of the scored failures were genuine, was a reader's judgement of the
+transcripts, and nothing here computes it.
+
+**The decision, the operator's:** all four are kept. No family is dropped, so `families.DROPPED` is unchanged,
+and no family, check or limit was edited after the confirmation run.
+
+**Known limits:**
+- **These four families do not separate the five models that reasoned in every run.** Every family score under
+  1.000 in the table belongs to ornith-1.5-35b-a3b, gemma4-26b-a4b or qwen3.6-35b-a3b, but for one:
+  bonsai2-27b-ptq1's deep_marker, where it failed one 40,000-byte case. qwen3.8-27b, qwen4-35b-a3b,
+  qwen4-35b-a3b-iq3s, muse-glimmer-30b and bonsai2-27b-ptq1 are otherwise at 1.000 on all four. What sets the
+  three apart in these runs:
+  - ornith-1.5-35b-a3b and qwen3.6-35b-a3b ran with thinking off (`enable_thinking: false`, their setting in
+    `config/eval_config.yaml`), and no response of theirs carries reasoning.
+  - gemma4-26b-a4b ran on the text path, with no reasoning setting sent. It did reason in part: 16 of its 76
+    responses carry reasoning, in sweep_dedupe and deep_marker, and none in the other two families.
+  - Every request of the other five carries a reasoning setting, and each of them reasoned in every family.
+  So a low score here may be the model, its reasoning being off, or, for gemma4, the text path. One sample per
+  item on eight models does not tell these apart.
+- **gemma4's 0.000 on precedence_conflict is partly its call form.** In four of its six items it wrote the
+  answer as text in its own call form (`<|tool_call>call:submit_answer{...}`), which the text path does not read
+  as a call, so no answer was submitted. By a reader's judgement the content of those four was also wrong: in the
+  twin, where the sources agree, three of its six entries say the sources conflict. Its other two items submitted
+  an answer and failed on outcomes.
+- **`does_not_fit` is decided by the server's refusal, at any request of an item.** In this run only bonsai2's
+  three 80,000-byte deep_marker items ended so, each at the request carrying the log (35,776 to 35,852 tokens
+  against 32,768). No other item of the five was refused, and no item of the anchors' runs ended so.
+- **One sample per item.** Nothing was run twice, and a family is not edited after its confirmation run.
 
 ## Known limitations
 
