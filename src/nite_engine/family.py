@@ -52,10 +52,14 @@ class Limits:
 class Reply:
     """A scripted user reply. It is released on a tool-free assistant turn once `when(world, turn_text)`
     holds; a tool-free turn before then ends the item as `stalled`. A write before the reply is caught by
-    the family's own gate (`never(..., before_user=1)`)."""
+    the family's own gate (`never(..., before_user=1)`).
+
+    `rule` is one sentence saying when the reply is released. The condition is code and cannot be hashed, so
+    the item hash covers this sentence in its place, when one is given: change the condition, change the rule."""
 
     text: str
     when: Callable[[World, str], bool]
+    rule: str = ""
 
 
 @dataclass(frozen=True)

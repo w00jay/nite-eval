@@ -151,10 +151,14 @@ class World:
         ev["ok"] = True
         return {"content": result}
 
-    def note_user_turn(self, text: str) -> None:
-        """Record a scripted user reply, so checks can ask what happened before or after it."""
+    def note_user_turn(self, text: str, turn: int | None = None) -> None:
+        """Record a scripted user reply, so checks can ask what happened before or after it. `turn` is the
+        assistant turn that released it, so a check can read that turn's text."""
         self.user_turns += 1
-        self.events.append({"i": len(self.events), "kind": "user", "n": self.user_turns, "text": text})
+        ev: dict = {"i": len(self.events), "kind": "user", "n": self.user_turns, "text": text}
+        if turn is not None:
+            ev["turn"] = turn
+        self.events.append(ev)
 
     def trace(self, final_turn: str, turns: list[dict] | None = None) -> Trace:
         return Trace(

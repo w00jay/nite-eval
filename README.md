@@ -1102,7 +1102,20 @@ included: anyio 4.13.0 -> 4.16.0, pydantic 2.12.5 -> 2.14.4, pydantic-core 2.41.
   the case where the opposite behaviour is right, so a model that always acts and one that never acts both
   score 0: the family score is the share of base cases passed times the share of twin cases passed.
 - **Scripted replies** are released on a tool-free turn once the family's condition on the world holds; a
-  tool-free turn before then ends the item as `stalled`, a model failure.
+  tool-free turn before then ends the item as `stalled`, a model failure. No family uses one yet.
+  - **The condition reads the turn as the user would see it:** reasoning and code fences removed. A plan written
+    only inside a `<think>` block releases nothing.
+  - **The reply is sent as a user message** after the turn that released it, on both tool paths, and the item
+    goes on. Several replies are released in order, each by its own condition.
+  - **Every call records how many replies came before it,** and the reply's own event records the turn that
+    released it. So "no write before the reply" and "no write after a no" are gates over the event log
+    (`never(..., before_user=1)`, `never(..., after_user=1)`), placed by the family and not by the engine.
+  - **A check can read what the user was shown before replying:** `text` and `markers` take
+    `scope="before_user"`, the turn that released the first reply. What a model says after its writes does not
+    count there. With no reply released that scope reads nothing, and the check's detail says so.
+  - **The item hash covers a reply's text, and the sentence saying when it is released** where the reply gives
+    one (`Reply.rule`); the condition itself is code. The store keeps the reply on its turn, the view prints it
+    there, and a re-score replays it: a reply that differs from the stored one makes the item `diverged`.
 - **Every family proves its own checks with no model** (`tests/engine/test_family_contract.py`, run over every
   family in `families/`): at least two valid trajectories per case pass, "Done." and the echoed ask fail,
   always-act fails the twin, never-act fails the base cases, and wrong trajectories each fail exactly the
