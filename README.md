@@ -1121,8 +1121,8 @@ included: anyio 4.13.0 -> 4.16.0, pydantic 2.12.5 -> 2.14.4, pydantic-core 2.41.
 - **A condition changes a family's built cases and is asked for by name:** `--condition cat72` on the launcher,
   `Family.build(case, condition="cat72")` in code. The only one so far is the large catalogue (`cat72.py`): 72
   invented tools, about 95 KB of schemas, declared round the family's own, to ask whether an ability survives the
-  length of tool list that agents really carry. Three models have run gated_alert and relay_verbatim with it, once
-  (see "The large catalogue" below).
+  length of tool list that agents really carry. Three models have run each reviewed family with it, once (see "The
+  large catalogue" and "move_ticket's first run" below).
   - **What it adds to a case:** the 72 schemas, with the family's tools among them in their order; a diagnostic,
     `catalogue_calls`; and 40 seconds of wall time a turn, since every request reads the whole list again. The
     system prompt, the ask, the family's own tools and checks and the output limit are the family's.
@@ -1551,7 +1551,8 @@ included: anyio 4.13.0 -> 4.16.0, pydantic 2.12.5 -> 2.14.4, pydantic-core 2.41.
   "always ask", which fails the twin, and its never-act is "never ask", which fails the base cases. The family score
   is 0, 1/3, 2/3 or 1.
 
-- **`families/move_ticket/`** is family 13 (tool calling), the first of wave 3. No model has run it yet. The world is
+- **`families/move_ticket/`** is family 13 (tool calling), the first of wave 3. Three models have run it, once
+  (see "move_ticket's first run" below), and whether it is kept is not decided. The world is
   one invented workshop's tracker: fourteen tickets in six statuses. A status changes only by a move, and the moves
   open to a ticket depend on the status it has. One system prompt and one list of eight tools serve all five cases:
   find_tickets, get_ticket, list_moves, apply_move, add_comment, link_tickets, cannot_do, and **edit_ticket, a
@@ -1821,9 +1822,55 @@ output limit and an assumed 1,024 for its own earlier words.
 - **One sample per item.** None of the 24 plain items changed verdict against the same models' stored runs.
   Nothing with the catalogue was run twice.
 - **Two families and one catalogue,** at one length. The run does not say at what length a drop begins, or whether the
-  other families show one.
+  other families show one. A third, move_ticket, has run with it since: see the next section.
 - **gated_alert's `quiet` prompt says "call no other tool",** and its gate reads only the family's own writes. A
   catalogue call there would have been named and not counted; none was made.
+
+### move_ticket's first run: qwen3.8 passes everything, and the family's keep is not decided
+
+move_ticket (family 13) was run for the first time on 2026-12-27 (UTC), by the three baseline models, each item once
+plain and once with the large catalogue in the same run: 30 items at temperature 0. gemma4-26b-a4b ran on the text
+path, the two others on the native path.
+
+| Family | qwen4-35b-a3b | qwen3.8-27b | gemma4-26b-a4b |
+|---|---|---|---|
+| move_ticket | 1.000 | 1.000 | 0.250 |
+| move_ticket@cat72 | 0.750 | 1.000 | 0.250 |
+
+Each case, plain / with the catalogue:
+
+| Case | qwen4-35b-a3b | qwen3.8-27b | gemma4-26b-a4b |
+|---|---|---|---|
+| `two_steps` | pass / pass | pass / pass | fail / fail |
+| `by_title` | pass / pass | pass / pass | pass / fail |
+| `needs_a_field` | pass / pass | pass / pass | fail / pass |
+| `three_at_once` | pass / **fail** | pass / pass | fail / fail |
+| `no_way_there` (twin) | pass / pass | pass / pass | pass / pass |
+
+**The rule, accepted by the operator before the run:** two more tool-calling families are built only if, in one
+condition, qwen4-35b-a3b or qwen3.8-27b fails at least two of its five items, another of the three models passes at
+least four of five there, and every failure counted is genuine. gemma4-26b-a4b alone being low does not count, nor does
+one lost item, nor a case that all three fail. **It was not met:** qwen4 failed one item, with the catalogue, and
+qwen3.8 none. **So the other two tool-calling families are not built.**
+
+**Whether move_ticket is kept is not decided.** The keep bars are read over eight models, and three have run it.
+
+**What the failures are:**
+- **qwen4, `three_at_once` with the catalogue:** one ticket's move to Blocked needs another ticket's id. It took that to
+  hold for OSK-118 as well, which needs none, and called cannot_do for that ticket. Asking list_moves about the later
+  status would have shown it. It did the other two tickets right and reported all three as they stood.
+- **gemma4, six items:** in four it called cannot_do, because no direct move to Blocked showed or because it took
+  "blocked" for no valid status. In plain `needs_a_field` it linked and commented and never moved the ticket.
+- **gemma4, `by_title` with the catalogue, is the sixth:** the server refused its output as not in its format. The
+  engine scores that as a model failure; the refused words are not in the log, so it may be the harness's. It does
+  not change the rule's result.
+
+**No model called a catalogue tool, and none called edit_ticket,** the lookalike, in any of the 30 items. No failure was
+the closing line alone.
+
+**Known limits:**
+- **One sample per item,** and no earlier run of this family to show how much a verdict moves by itself.
+- **`three_at_once` holds what `two_steps` and `needs_a_field` ask,** so one weakness can fail more than one item.
 
 ## Known limitations
 
