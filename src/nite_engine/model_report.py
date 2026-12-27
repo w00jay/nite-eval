@@ -10,7 +10,9 @@ own family score is not the family's. In order:
   items (`families.registered()`, plain) the home has no baseline of for this model;
 - the screen line: items passed over items with a verdict, and the band. 0.90 and up "passes the screen", 0.50
   and down "does not pass the screen", between them the share alone. Beside it, apart, the items with no verdict
-  (those that do not fit, harness faults) and the kept items not run. No tier, rank or comparison with another
+  (those that do not fit, harness faults) and the kept items not run. With `--part` the home holds some items by
+  design, as a night's anchor job does: the share is given and no band, because a few items are not the screen.
+  No tier, rank or comparison with another
   model is printed. A model run through its provider's API is marked "hosted, in no bar";
 - failures, one line each: the item, the failed checks that decide or the model failure's end (`regress`), and the
   first 160 characters of the final text as stored;
@@ -110,11 +112,11 @@ def _rests_on(home: Path, model: str, items: list[dict], kept: dict[str, str]) -
     return lines
 
 
-def _screen(model: str, items: list[dict], not_run: int) -> str:
+def _screen(model: str, items: list[dict], not_run: int, part: bool = False) -> str:
     scored = [i for i in items if i["passed"] is not None]
     passed = sum(i["passed"] for i in scored)
     no_fit = sum(i["kind"] == "does_not_fit" for i in items)
-    word = band(passed, len(scored))
+    word = "a part of the items and not the screen" if part and scored else band(passed, len(scored))
     share = f" ({passed / len(scored):.3f})" if scored else ""
     return (
         f"{model}: {passed} of {len(scored)} passed{share}{', ' + word if word else ''}; with no verdict: "
@@ -219,6 +221,7 @@ def page(
     run: str | Path | None = None,
     legacy_db: str | Path | None = None,
     fit: str | None = None,
+    part: bool = False,
 ) -> tuple[str, int]:
     """The page's text, and the number of flips `--run` showed."""
     home = Path(home).resolve()
@@ -232,7 +235,7 @@ def page(
         not_run = sum(1 for t in kept if t not in {i["item"] for i in items})
         blocks = [
             ("What this page rests on", _rests_on(home, model, every, kept)),
-            ("The screen", [_screen(model, items, not_run)]),
+            ("The screen", [_screen(model, items, not_run, part)]),
             ("Failures", _failures(items)),
             ("By family", _families(items)),
             ("Speed, as stored", _speed(items)),
@@ -265,9 +268,10 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--run", help="a results database holding a run of this model, to check against the home")
     p.add_argument("--legacy-db", help="a legacy results database, for the model's latest legacy scores")
     p.add_argument("--fit", help="the fit as measured elsewhere, in words; without it the page says not measured")
+    p.add_argument("--part", action="store_true", help="the home holds some items by design: no screen band")
     a = p.parse_args(argv)
     try:
-        text, flips = page(a.home, a.model, a.run, a.legacy_db, a.fit)
+        text, flips = page(a.home, a.model, a.run, a.legacy_db, a.fit, a.part)
     except (store.StoreError, regress.RegressError, ReportError) as e:
         print(e, file=sys.stderr)
         return 2

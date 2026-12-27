@@ -41,23 +41,44 @@ class Record:
         self.say(f"{name}: {status}" + (f": {why}" if why else ""))
 
 
-def stored_seconds(home: str | None, model: str) -> tuple[float, int] | None:
-    """The seconds the baseline stores for the model's items, and how many items store them; None when it has none."""
+def loads(out: Path) -> int | None:
+    """How many times llama-swap brought a model up, by its own log in the run's folder: it writes "Health check
+    passed" once for each. None when there is no log, which is a run that started no llama-swap."""
+    log = out / "llama-swap.log"
+    return log.read_text(errors="replace").count("Health check passed") if log.is_file() else None
+
+
+def verdict_word(item: dict) -> str:
+    """A launched item's verdict in a word: pass, fail, or the kind of end that has no verdict."""
+    passed = item.get("passed")
+    return str(item.get("kind")) if passed is None else "pass" if passed else "fail"
+
+
+def stored_seconds(home: str | None, model: str, only: list[str] | None = None) -> tuple[float, int] | None:
+    """The seconds the baseline stores for the model's items (those in `only`, when given), and how many items
+    store them; None when it has none."""
     if not home:
         return None
     try:
         conn = store.open_readonly(home)
-        row = conn.execute(
-            "SELECT sum(total_latency_ms), count(total_latency_ms) FROM task_results WHERE model_name = ?", (model,)
-        ).fetchone()
+        rows = conn.execute(
+            "SELECT task_id, total_latency_ms FROM task_results WHERE model_name = ? AND total_latency_ms IS NOT NULL",
+            (model,),
+        ).fetchall()
         conn.close()
     except (store.StoreError, sqlite3.Error):
         return None
-    return (row[0] / 1000, row[1]) if row and row[1] else None
+    took = [r[1] for r in rows if only is None or r[0] in only]
+    return (sum(took) / 1000, len(took)) if took else None
 
 
 def estimate(plan: dict) -> tuple[int | None, str]:
-    got = stored_seconds(plan["baseline"], plan["model"])
+    only = plan.get("only")
+    got = (
+        stored_seconds(plan["baseline"], plan["model"], only)
+        if only
+        else stored_seconds(plan["baseline"], plan["model"])
+    )
     cap = f"cap on the card {plan['card_minutes']:g} minutes"
     if got is None:
         return None, f"estimate: none, the baseline stores no times for {plan['model']}; {cap}"

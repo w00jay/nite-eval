@@ -449,3 +449,25 @@ def test_the_host_reads_the_load_and_the_card_from_the_driver_and_names_what_sta
     monkeypatch.setattr(intake_host, "load", fails)
     monkeypatch.setattr(intake_host.gpu_check, "list_compute_processes", list)
     assert intake_host.Host().measure_fit(plan, 600.0) == {"loaded": False, "error": "m did not load"}
+
+
+def test_the_record_holds_the_minutes_the_card_was_held_and_each_items_verdict(host):
+    assert (
+        intake.main(args(host), runner=Stub({"launch:gated_alert": (0, ["answered", "does_not_fit", "answered"])})) == 0
+    )
+    rec = record(host)
+    held = rec["card"]["held_minutes"]
+    assert isinstance(held, float) and held == round(held, 2) and rec["card"]["loads"] is None
+    assert len(rec["results"]) == 58 and set(rec["results"].values()) == {"pass", "does_not_fit"}
+    assert rec["card_minutes"] == 180  # the cap, as before; what was used is under `card`
+
+
+def test_the_load_count_is_read_from_llama_swaps_own_log(tmp_path):
+    assert intake_record.loads(tmp_path) is None
+    (tmp_path / "llama-swap.log").write_text(
+        "llama-swap listening on http://127.0.0.1:9\n"
+        "[INFO] <m> Health check passed on http://localhost:5805/health\n"
+        '[INFO] Request 127.0.0.1 "POST /v1/chat/completions HTTP/1.1" 200\n'
+        "[INFO] <m> Health check passed on http://localhost:5806/health\n"
+    )
+    assert intake_record.loads(tmp_path) == 2

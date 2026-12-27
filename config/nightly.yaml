@@ -1,0 +1,45 @@
+# What a night runs (`python -m nite_engine.hook.nightly`). Nothing starts it: there is no timer for it.
+
+# When the stack is as stored and no model lacks an item, these items are run on this model and checked against
+# the home. The model is the one whose every kept item has three or more stored runs that all agree; the items
+# are five it passes that three to five of the eight local models pass, one each of five families.
+anchor:
+  model: qwen3.8-27b
+  items:
+    - relay_verbatim.signals_only     # a long text passed on unchanged
+    - move_ticket.three_at_once       # several tool calls in one turn
+    - recover_auth.outage             # a tool that keeps failing
+    - clarify_or_proceed.missing_time # asking instead of calling
+    - deep_marker.k20_d90             # a fact deep in a long context
+
+# The local models a night keeps whole, each with its path. A model added here, and already in the config and
+# the llama-swap config, is taken through the whole screen on the next night.
+models:
+  qwen3.8-27b: native
+  qwen4-35b-a3b: native
+  qwen4-35b-a3b-iq3s: native
+  muse-glimmer-30b: native
+  ornith-1.5-35b-a3b: native
+  qwen3.6-35b-a3b: native
+  bonsai2-27b-ptq1: native
+  gemma4-26b-a4b: text
+
+# The stack: a change in any part means a full pass of every model above (`hook/nightly_stack.py`). The server
+# binary, the llama-swap binary, the driver and each model's settings are read where they are; the runner is
+# these files, with the versions of what they import.
+stack:
+  runner:
+    - src/nite_engine/episode.py
+    - src/nite_engine/play.py
+    - src/nite_engine/world.py
+    - src/nite_engine/family.py
+    - src/nite_engine/checks.py
+    - src/nite_engine/hook/launch.py
+    - src/nite_engine/hook/native_path.py
+    - src/nite_engine/hook/text_path.py
+    - src/nite_engine/hook/task.py
+    - src/nite_eval/model_manager.py
+    - uv.lock
+
+card_minutes: 180   # the most one model may hold the card
+night_minutes: 480  # no model is started that the night has no room left for
