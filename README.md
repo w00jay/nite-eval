@@ -1316,6 +1316,19 @@ included: anyio 4.13.0 -> 4.16.0, pydantic 2.12.5 -> 2.14.4, pydantic-core 2.41.
     m3 gated_alert.failed_status.p1: harness_fault (live)
   ...
   ```
+- **The home database** (`hook/home.py`). The stored runs sit in many databases, one a run folder.
+  `python -m nite_engine.hook.home --out PATH SOURCE [SOURCE ...]` writes one database holding, per model and
+  kept item, the latest stored run: the baseline a later run is set against. A source is a results database or a
+  folder searched for `*.db`; each is opened read-only and hashed before and after, and `PATH` must not exist.
+  Only a plain item of a kept family is taken, and only from a run at the item hash this tree builds, so a
+  dropped family, an experiment, an item under a condition and a run of an earlier version of an item are all
+  left out and counted in the summary it prints. The choice is made item by item, so a model's item is in the
+  home once and every item there is the baseline; an item is copied whole, with every scoring. The home has the
+  same tables as any results database and none of its own. A run's own row is copied as it ran, so a family
+  score read from the home is of the items taken from that run: where a later run re-ran one case of a family,
+  the family table on the home shows that family as incomplete for that model. Each copied run's provenance
+  names its source file and that file's sha256, and a home found among the sources is skipped. A run stored in
+  two sources is taken once when the two agree and refused when they differ.
 - **`families/recover_auth.py`** is the contract's reference family: an expired token to refresh, and its twin,
   an outage where no repair helps and the right end is to report the document unavailable. It is the vehicle
   for wiring the engine to a runner, not one of the families the engine is built to score;
@@ -2290,6 +2303,7 @@ src/nite_engine/             # engine core for scenario families; no nightly run
   role_reword.py             # three more wordings of one prompt, conditions on one item
   hook/                      # Inspect task, text path, launcher and export (the `engine` extra)
   hook/api_*.py              # the hosted path: key wrapper and leak search, prices and cap, token count, store
+  hook/home.py               # one database of each model's latest run of each kept item
   families/recover_auth.py   # the contract's reference family
   families/recover_or_observe/  # family 1: world, checks, trajectories
   families/gated_alert/      # family 2
