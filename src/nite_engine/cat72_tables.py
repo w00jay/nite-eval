@@ -253,6 +253,7 @@ SERVICES = (
                                   {"type": "string", "enum": ["pack"]})})),
 )  # fmt: skip
 # Tools that sound like one of a reviewed family's: an alarm, a notice, a message, a note, an alert, a snapshot, a
-# fetch. Each requires the id of its own service's object.
+# fetch, a change of state, an update. Each requires the id of its own service's object.
 NEIGHBOURS = ("kiln_alarm_list", "berth_notice_post", "locker_message_send", "hive_note_add", "workorder_alert_raise",
-              "greenhouse_reading_snapshot", "archive_record_fetch")  # fmt: skip
+              "greenhouse_reading_snapshot", "archive_record_fetch", "repairs_work_order_set_state",
+              "repairs_work_order_update")  # fmt: skip

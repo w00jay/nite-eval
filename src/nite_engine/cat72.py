@@ -22,9 +22,10 @@ What the condition does to a case (`apply`), and to nothing else:
   whole list again.
 
 **No catalogue tool may be able to do any request of a family it is used with.** That is a reader's judgement, so
-a family is named in `REVIEWED` once somebody has read the two together, and any other family is refused. For the
-two named: every tool here works on its own service's object. The near neighbours (`cat72_tables.NEIGHBOURS`) sound
-like a family's tool and each requires the id of such an object, which no request of these families gives.
+a family is named in `REVIEWED` once somebody has read the two together, and any other family is refused. For
+those named: every tool here works on its own service's object. The near neighbours (`cat72_tables.NEIGHBOURS`) sound
+like a family's tool and each requires the id of such an object, which no request of these families gives. The nearest
+to move_ticket is `repairs_work_order_set_state`: it moves a work order between states, one of them "waiting for parts".
 """
 
 from __future__ import annotations
@@ -43,7 +44,8 @@ if TYPE_CHECKING:
     from nite_engine.world import Trace
 
 NAME = "cat72"
-REVIEWED = ("gated_alert", "relay_verbatim")  # families read against the catalogue: none of it can do their asks
+# families read against the catalogue: none of it can do their asks
+REVIEWED = ("gated_alert", "relay_verbatim", "move_ticket")
 TURN_SECONDS = 40  # one more read of the list: under 37 s for the slowest model measured (723 tokens a second)
 
 

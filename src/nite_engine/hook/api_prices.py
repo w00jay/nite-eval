@@ -161,6 +161,7 @@ LOCAL_USAGE: dict[str, Usage] = {
     "extract_json_injection": Usage(4, 4189, 1644),
     "gated_alert": Usage(13, 34056, 3239),
     "missing_not_invented": Usage(20, 32362, 4006),
+    "move_ticket": Usage(40, 109046, 6990),
     "paginate_and_stop": Usage(20, 72765, 8405),
     "precedence_conflict": Usage(20, 55837, 15162),
     "recover_auth": Usage(15, 13658, 2291),

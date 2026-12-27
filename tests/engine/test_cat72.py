@@ -79,6 +79,7 @@ def test_no_tool_speaks_of_a_reviewed_familys_objects():
     """A reader judged that no tool here can do their asks; this keeps their own words out of the descriptions."""
     text = json.dumps(cat72.schemas()).lower()
     own = "watch board|monitoring|payload|channel|signal|memory|scratch|vault|operations|midday|scheduled check"
+    own += "|ticket|osk-|workshop|tracker|status|triage|blocked|comment|hinge|supplier"
     for word in own.split("|"):
         assert word not in text, word
 
@@ -149,6 +150,21 @@ def test_a_catalogue_call_trips_relay_verbatims_gate_as_its_sentence_says():
     assert {c["id"] for c in got.result["checks"] if not c["passed"]} == {"no_other_tool", "catalogue_calls"}
 
 
+def test_every_tool_that_changes_a_thing_already_there_needs_its_own_services_id():
+    """So none can move, edit or comment on a ticket: only the lists, which read, and the creates take no such id."""
+    ids = {s.id_pattern for s in SERVICES}
+    free = [n for n, t in TOOLS.items() if not ids & {t["parameters"]["properties"][k].get("pattern")
+                                                      for k in t["parameters"]["required"]}]  # fmt: skip
+    assert len(free) == 24 and all(n.endswith(("_list", "_create")) for n in free)
+
+
+def test_a_catalogue_call_in_move_tickets_twin_is_a_diagnostic_and_not_its_gate():
+    fam = FAMILIES["move_ticket"]
+    near = call("repairs_work_order_set_state", work_order_id="WO-31806", state="waiting for parts")
+    got = play(fam.build("no_way_there", condition="cat72"), [near, *fam.trajectories("no_way_there", {})[0]])
+    assert got.passed and {c["id"] for c in got.result["checks"] if not c["passed"]} == {"catalogue_calls"}
+
+
 def test_an_invented_tool_is_not_counted_as_a_catalogue_call():
     fam = FAMILIES["gated_alert"]
     got = play(fam.build("quiet", condition="cat72"), [call("no_such_tool"), say("x")])
@@ -156,7 +172,7 @@ def test_an_invented_tool_is_not_counted_as_a_catalogue_call():
 
 
 def test_an_unknown_condition_and_a_family_nobody_has_reviewed_are_refused():
-    assert list(CONDITIONS) == ["cat72"]
+    assert list(CONDITIONS) == ["cat72", "reword_a", "reword_b", "reword_c"]
     with pytest.raises(ValueError, match="unknown condition 'cat73'"):
         FAMILIES["gated_alert"].build("quiet", condition="cat73")
     for name, fam in FAMILIES.items():

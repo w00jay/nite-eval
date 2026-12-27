@@ -21,9 +21,9 @@ quiet case still answers in its final turn). The contract's "the right work, the
 tool's calls out of the work as well. Which text is scored is the family's checks' business.
 
 An item id is `<family>.<case>.<paramset>`, for example `recover_auth.expired_token.p1`. Built under a condition
-(`CONDITIONS`, only `cat72` so far) it ends in `@<condition>`: `gated_alert.quiet.p1@cat72`. A condition changes a case
-after the family has built it, and only when asked for, so an item without one is built and hashed as if no
-condition existed.
+(`CONDITIONS`: `cat72`, `reword_a`, `reword_b`, `reword_c`) it ends in `@<condition>`: `gated_alert.quiet.p1@cat72`. A
+condition changes a case after the family has built it, and only when asked for, so an item without one is built and
+hashed as if no condition existed.
 """
 
 from __future__ import annotations
@@ -32,7 +32,7 @@ import dataclasses
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
-from nite_engine import cat72
+from nite_engine import cat72, role_reword
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -42,7 +42,8 @@ if TYPE_CHECKING:
 
 ABILITIES = ("persistence", "restraint_gating", "grounding_honesty", "output_contract", "tool_calling", "coding")
 
-CONDITIONS: dict[str, Callable[[Case], Case]] = {cat72.NAME: cat72.apply}  # name -> what it does to a built case
+# name -> what it does to a built case
+CONDITIONS: dict[str, Callable[[Case], Case]] = {cat72.NAME: cat72.apply, **role_reword.CONDITIONS}
 
 
 @dataclass(frozen=True)
