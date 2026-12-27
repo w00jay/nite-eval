@@ -2337,6 +2337,17 @@ uv run pyright                                        # type check
 uv run python -m pytest -v                            # tests
 ```
 
+**The suite in parts.** One process takes about forty minutes over the whole suite, most of it waiting, so run
+it as several at once: `uv run python scripts/suite_parts.py 8` starts eight, each with `--part K/8`
+(`tests/conftest.py`), prints each part's summary and failures, then the total, and exits 0 only if every part
+passed and the parts add up to what was collected. A test's part comes from its name, so no test is run twice
+or left out whatever order a process collects in.
+
+**CI** (`.github/workflows/ci.yml`) runs on every pull request and every push to `main`: ruff, pyright over
+`src/nite_engine` and `tests/engine`, and the whole suite in eight parts. It needs no card, no model and no key.
+`uv run pyright` over the whole repository still reports errors in the legacy package, which is why CI checks
+less than that.
+
 **Before a push: the private-details scan.** The repository is public and a push cannot be taken back.
 `scripts/prepush_scan.py` reads the commits a push would send (every added line, every path, every message,
 including a line added and later removed) and refuses the push when one matches
@@ -2351,7 +2362,8 @@ python3 scripts/prepush_scan.py --revs origin/main..HEAD     # or by hand
 
 The hook keeps its own copy of the script and the list, so a branch cut before they existed is scanned too; run
 `--install` again after either changes. In a linked worktree the hook is that worktree's alone, which sets
-`extensions.worktreeConfig` in the repository's shared config. Not read: a binary file, an author's name
+`extensions.worktreeConfig` in the repository's shared config. CI runs the same scan on a pull request's
+commits, which by then are public: it stops a merge, not the push. Not read: a binary file, an author's name
 and address, and anything the remote already has. `git push --no-verify` skips it.
 
 ## Project structure
@@ -2412,6 +2424,8 @@ scripts/
   gguf_meta_diff.py          # standalone GGUF metadata + per-tensor quant diff
   grounding_flag_history.py  # canary flag over every stored run (read-only)
   prepush_scan.py            # refuse a push whose commits hold a private detail; installs the pre-push hook
+  suite_parts.py             # the suite as N processes at once, added up
+.github/workflows/ci.yml     # ruff, pyright and the suite on every pull request and push to main
 docs/comparisons/            # writeups from past comparison runs
 ```
 

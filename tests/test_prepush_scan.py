@@ -208,7 +208,7 @@ def test_the_tracked_list_lets_through(text: str):
     assert scan.first_hit(text, scan.load_patterns(TRACKED, None)) is None
 
 
-@pytest.mark.parametrize("path", [TRACKED, TOOL, Path(__file__)])
+@pytest.mark.parametrize("path", [TRACKED, TOOL, Path(__file__), ROOT / ".github" / "workflows" / "ci.yml"])
 def test_the_scan_and_its_own_files_pass_the_tracked_list(path: Path):
     patterns = scan.load_patterns(TRACKED, None)
     bad = [line for line in path.read_text().splitlines() if scan.first_hit(line, patterns)]
