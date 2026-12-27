@@ -17,7 +17,9 @@ own family score is not the family's. In order:
 - per family, in the registered order: passed of its items with a verdict;
 - speed, as stored: seconds an item (`task_results.total_latency_ms`, the item's working time), tokens generated
   where an item stores them, and decode speed from the server's own timings where it stores those;
-- fit: not measured. No fit probe is in this tree; an item whose prompt the server refused is counted above.
+- fit: not measured by this command; an item whose prompt the server refused is counted above. `--fit TEXT`
+  gives the page a fit measured elsewhere (the intake command's one load), and that text is then the page's one
+  statement of fit.
 
 `--run PATH` adds the regression check of that database's runs of this model against the home (`regress`), and a
 flip there makes the exit code 1. `--legacy-db PATH` adds the model's latest run in a legacy results database: the
@@ -43,6 +45,7 @@ from nite_engine.families import registered
 PASSES, FAILS = 0.90, 0.50
 TEXT = 160
 HOSTED_PATH = "api"
+REFUSED = "Items whose prompt the server refused are counted on the screen line."
 ITEM = "run_id = ? AND model_name = ? AND task_id = ?"
 
 
@@ -211,7 +214,11 @@ def legacy(path: str | Path, model: str) -> list[str]:
 
 
 def page(
-    home: str | Path, model: str, run: str | Path | None = None, legacy_db: str | Path | None = None
+    home: str | Path,
+    model: str,
+    run: str | Path | None = None,
+    legacy_db: str | Path | None = None,
+    fit: str | None = None,
 ) -> tuple[str, int]:
     """The page's text, and the number of flips `--run` showed."""
     home = Path(home).resolve()
@@ -231,10 +238,7 @@ def page(
             ("Speed, as stored", _speed(items)),
             (
                 "Fit",
-                [
-                    "not measured: no fit probe is in this tree. Items whose prompt the server refused are "
-                    "counted on the screen line."
-                ],
+                [fit or "not measured: no fit probe is in this tree.", REFUSED],
             ),
         ]
         flips = 0
@@ -260,9 +264,10 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--model", required=True)
     p.add_argument("--run", help="a results database holding a run of this model, to check against the home")
     p.add_argument("--legacy-db", help="a legacy results database, for the model's latest legacy scores")
+    p.add_argument("--fit", help="the fit as measured elsewhere, in words; without it the page says not measured")
     a = p.parse_args(argv)
     try:
-        text, flips = page(a.home, a.model, a.run, a.legacy_db)
+        text, flips = page(a.home, a.model, a.run, a.legacy_db, a.fit)
     except (store.StoreError, regress.RegressError, ReportError) as e:
         print(e, file=sys.stderr)
         return 2

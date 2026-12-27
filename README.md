@@ -1345,7 +1345,8 @@ included: anyio 4.13.0 -> 4.16.0, pydantic 2.12.5 -> 2.14.4, pydantic-core 2.41.
   sha256, the model's runs and their dates, the kept items with no baseline); the screen line; the failures, one
   line each, with the failed checks that decide or the model failure's end and the first 160 characters of the
   final text; passed of items per family; speed as stored (seconds an item, tokens and decode speed where an
-  item stores them); and fit, which is not measured, there being no fit probe in the tree. The screen line is
+  item stores them); and fit, which this command does not measure: it says so, or prints the words given with
+  `--fit` (the intake command gives its measured load) as the page's one statement of fit. The screen line is
   items passed over items with a verdict: 0.90 and up "passes the screen", 0.50 and down "does not pass the
   screen", and between them the share alone. Items that do not fit, harness faults and kept items not run are
   counted beside it and are in neither number. The suite is a screen, so the page prints no tier, no rank and no
@@ -1356,21 +1357,37 @@ included: anyio 4.13.0 -> 4.16.0, pydantic 2.12.5 -> 2.14.4, pydantic-core 2.41.
   a mean is not known to this command, so it is in.
 - **Intake** (`hook/intake.py`). `python -m nite_engine.hook.intake --model M --path native|text --out DIR
   --gpu-uuid UUID [--home HOME]` takes one model already in the config through the screen and leaves a record,
-  `DIR/intake.json`, written after every step. It stops at the first step whose bar is missed. The steps: the
+  `DIR/intake.json`. The record is rewritten as each step starts and ends and after every launch of the
+  families, and the same lines are printed as they happen; it also holds the llama-swap command, the baseline's
+  path and sha256, the items run and passed, and the regression line. The first line printed is a time estimate
+  from the seconds the baseline stores for the model. It stops at the first step whose bar is missed. The steps: the
   config checks (the model has an entry in the config and in the llama-swap config, the prompt cache is off, the
   files it names exist, every entry is pinned to the card; a model not in the config is refused with the entry
-  that is missing, and no config is edited); the fit check; the card (its lock, the card idle, llama-swap started);
-  five short smoke items, of which more than half must end with a verdict; the kept families, one launch each,
-  every launch exiting 0 and harness faults under 5% of the items; the release of the card; the export into
+  that is missing, and no config is edited); the card (its lock, the card idle, llama-swap started); the fit (below);
+  five short smoke items, of which more than half must end with a verdict; the kept families, one launch each
+  and without those five items, so every kept item runs once, every launch exiting 0 and harness faults under 5%
+  of the items; the release of the card, which checks that no process still computes on it; the export into
   `DIR/run.db`; the regression check against `--home`, with no flip; a home of this run alone and the model
-  report from it. `--legacy-dir CHECKOUT` then runs the legacy judged tasks once, by that checkout's own
+  report from it, which ends by naming the baseline it was checked against. The card is held for at most
+  `--card-minutes` (180); at the cap the run stops, the card is released and the record says so. `--legacy-dir CHECKOUT` then runs the legacy judged tasks once, by that checkout's own
   `scripts/run_nightly.sh`, and prints the report again with their scores. The card and its lock are held only
   for the smoke items and the families; the legacy script takes its own locks, the judge's card included.
-  **The fit check is a gap, not a step that passes:** no fit probe is in the tree, so the command stops there
-  unless `--accept-no-fit-check` is given, and then records "gap accepted". `--dry-run` makes the config checks,
+  **The fit step is a short measured load, not the fit probe.** It has the server load the model once, at the
+  context its llama-swap entry gives it, and reads from the driver the seconds the load took, the memory the
+  model's processes use on the card, what the card has left, and any compute process that started on another
+  card meanwhile; these go in the record under `fit` and into the page's fit section. The two memory figures
+  (`used_mib_at_load`, `headroom_mib`) are read as the load returns and are not the run's peak. The run stops
+  there if the model does not
+  load, if no process of it computes on the card, or if anything started on another card. It is the run's only
+  load. It measures no speed, no filled context and no larger context: those are the fit probe's, a separate
+  tool that is not in this tree. `--accept-no-fit-check`, from when this step was a gap, is still taken and does
+  nothing. `--dry-run` makes the config checks,
   prints every step with its bar and every command it would run, and runs, locks and writes nothing. The tests
   put a stub in place of the host, so the order, the bars and the record are tested and the card, the server and
-  a real launch are not: **no model has been run through this command.** It does not make the run the baseline;
+  a real launch are not. One model has been run through the command twice (qwen3.8-27b, 58 items, 52 and
+  51 minutes), the second time with the progress lines, the card cap and the measured fit step in it. **Not yet
+  through a real run:** the fit given to the page with `--fit`, the smoke step's line a launch, a stop at the cap,
+  a failed load. It does not make the run the baseline;
   the home given is left as it is.
 - **`families/recover_auth.py`** is the contract's reference family: an expired token to refresh, and its twin,
   an outage where no repair helps and the right end is to report the document unavailable. It is the vehicle
@@ -2350,6 +2367,8 @@ src/nite_engine/             # engine core for scenario families; no nightly run
   hook/api_*.py              # the hosted path: key wrapper and leak search, prices and cap, token count, store
   hook/home.py               # one database of each model's latest run of each kept item
   hook/intake.py             # one model through the screen, step by step, with a record
+  hook/intake_host.py        # its host: commands, the card's lock, llama-swap, the card clear at release
+  hook/intake_record.py      # its record file, the lines it prints, the time estimate
   families/recover_auth.py   # the contract's reference family
   families/recover_or_observe/  # family 1: world, checks, trajectories
   families/gated_alert/      # family 2
