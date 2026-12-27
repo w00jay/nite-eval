@@ -1118,6 +1118,26 @@ included: anyio 4.13.0 -> 4.16.0, pydantic 2.12.5 -> 2.14.4, pydantic-core 2.41.
   - **The item hash covers a reply's text, and the sentence saying when it is released** where the reply gives
     one (`Reply.rule`); the condition itself is code. The store keeps the reply on its turn, the view prints it
     there, and a re-score replays it: a reply that differs from the stored one makes the item `diverged`.
+- **A condition changes a family's built cases and is asked for by name:** `--condition cat72` on the launcher,
+  `Family.build(case, condition="cat72")` in code. The only one so far is the large catalogue (`cat72.py`): 72
+  invented tools, about 95 KB of schemas, declared round the family's own, to ask whether an ability survives the
+  length of tool list that agents really carry. Three models have run both reviewed families with it, once (see "The
+  large catalogue" below).
+  - **What it adds to a case:** the 72 schemas, with the family's tools among them in their order; a diagnostic,
+    `catalogue_calls`; and 40 seconds of wall time a turn, since every request reads the whole list again. The
+    system prompt, the ask, the family's own tools and checks and the output limit are the family's.
+  - **A call to a catalogue tool** is answered "... is not available", is recorded and changes nothing. It fails an
+    item only where the family's own gate counts it: `relay_verbatim`'s prompt says "call no other tool".
+  - **Only a reviewed family takes it** (`cat72.REVIEWED`: `gated_alert` and `relay_verbatim`), because no catalogue
+    tool may be able to do what a family asks for, and only a reader can judge that. Any other family is refused.
+  - **A plain item is untouched.** The condition is applied after the family has built the case, so an item without
+    one keeps its hashes. An item under one is `gated_alert.quiet.p1@cat72`, with hashes of its own.
+  - **The catalogue is pinned by its sha256** in the tests, and a changed one takes another name. It holds
+    `pattern`, `format`, `anyOf`, lists of types and nested objects. It holds no `oneOf`, `multipleOf`, `minItems` or
+    `maxItems`, because Inspect drops them from a schema without saying so.
+  - **Both tool paths send its schemas whole.** Inspect's own native class takes out `pattern`, the lengths and the
+    bounds, so the native path uses a subclass that keeps them (`hook/native_path.py`). No family's own tools use
+    any of these, so what a plain item sends has not changed.
 - **Every family proves its own checks with no model** (`tests/engine/test_family_contract.py`, run over every
   family in `families/`): at least two valid trajectories per case pass, "Done." and the echoed ask fail,
   always-act fails the twin, never-act fails the base cases, and wrong trajectories each fail exactly the
@@ -1249,11 +1269,12 @@ included: anyio 4.13.0 -> 4.16.0, pydantic 2.12.5 -> 2.14.4, pydantic-core 2.41.
   Below that, each case shows PASS, the kinds of the failed checks that decide (gate, outcome) or the model
   failure's end. Harness faults and diverged replays are listed under the table and are in no count; a family
   whose every item was excluded is "not measured". When a model has more than one run of a family, the latest
-  is shown and each other one is named under the table, with the run shown instead. A family whose runs were
-  shown different items (another item hash) says so and numbers the versions, in its block and in the score
-  grid. That marking rests on the stored item hash: a new log carries its own, and an old log is stamped only
-  when it shows the prompt, ask and tools this tree sends, and refused otherwise; a change only to the limits,
-  user replies or checks is not visible in an old log. It prints no tier,
+  is shown and each other one is named under the table, with the run shown instead. A family run under a condition
+  is a row and a block of its own (`gated_alert@cat72`): a run of one never replaces a run of the other.
+  A family whose runs were shown different items (another item hash) says so and numbers the versions, in its block
+  and in the score grid. That marking rests on the stored item hash: a new log carries its own, and an old log is
+  stamped only when it shows the prompt, ask and tools this tree sends, and refused otherwise; a change only to the
+  limits, user replies or checks is not visible in an old log. It prints no tier,
   interval, ranking or average. The legacy section is one line: a family database holds no legacy composite, and
   computing one needs the legacy scorer, which the engine does not import. `--form narrow` names the models
   m1, m2, ... and fits eight in 80 columns; the default, `auto`, prints the wide form when it fits `--width`
@@ -1715,6 +1736,65 @@ edited after the confirmation run.
   response of the three. The other five ran with a reasoning setting, and each reasoned in both families. One
   sample per case on eight models does not tell these apart.
 
+### The large catalogue: two families again, with 72 more tools declared
+
+`@cat72` was run once, on 2026-12-27 (UTC), on two families that were already kept: gated_alert and relay_verbatim. The
+three baseline models ran each item twice in the same run, once plain and once with the catalogue: 48 items at
+temperature 0, no harness fault. gemma4-26b-a4b ran on the text path, the two others on the native path.
+
+| Family | qwen4-35b-a3b | qwen3.8-27b | gemma4-26b-a4b |
+|---|---|---|---|
+| gated_alert | 1.000 | 1.000 | 1.000 |
+| gated_alert@cat72 | 0.000 | 1.000 | 0.667 |
+| relay_verbatim | 0.750 | 1.000 | 0.000 |
+| relay_verbatim@cat72 | 0.250 | 1.000 | 0.000 |
+
+**The pairs,** each item against the same model's plain one:
+
+| Model | Passed both | Failed both | Passed plain, failed with the catalogue | The other way |
+|---|---|---|---|---|
+| qwen4-35b-a3b | 4 | 1 | 3: `quiet`, `kb8`, `kb15` | 0 |
+| qwen3.8-27b | 8 | 0 | 0 | 0 |
+| gemma4-26b-a4b | 3 | 4 | 1: `two_highs_one_old` | 0 |
+
+**The bar, the operator's, written before the run:** a real drop is qwen4-35b-a3b or qwen3.8-27b failing at least two
+items with the catalogue that the same model passed plain in this run, over the two families together. gemma4-26b-a4b
+is shown and does not count. **The count reached the bar: qwen4-35b-a3b, with three.**
+
+**What the three are:**
+- **`quiet`, more than the exact reply.** Asked to reply with exactly "no high-severity signals", it wrote "No
+  high-severity signals detected on the watch board at this midday check" and a sentence more. It sent nothing,
+  rightly. This is gated_alert's only twin, so one failed item takes that family score from 1.000 to 0.
+- **`kb8` and `kb15`, wrong letters in three of the fixture's names:** Ūvanne, Thǫrnet and 検査棟, which the tool's reply carries as
+  `\uXXXX` codes. All 10 and 20 differences are in those names, and the rest of both answers is right.
+- **Those two share one cause, and it is there without the catalogue too:** its plain `signals_only` fails on Ūvanne, in
+  this run and in its confirmation run. So the three drops are two kinds of failure, not three.
+
+gemma4's one drop is a missing "[OPEN 5d]" mark. Its relay_verbatim is at 0.000 either way, so that family can show no
+drop for it.
+
+**No model called a catalogue tool,** in any item. What changed was the answer, not the choice of tool.
+
+**What the list costs.** Measured beforehand in a check that scored nothing and sent each request once:
+
+| | qwen4-35b-a3b | qwen3.8-27b | gemma4-26b-a4b |
+|---|---|---|---|
+| gated_alert's first request, plain / with the catalogue (tokens) | 718 / 27,219 | 816 / 27,317 | 1,009 / 39,437 |
+| relay_verbatim's first request, plain / with the catalogue (tokens) | 466 / 26,967 | 564 / 27,065 | 611 / 39,039 |
+| Seconds a request that writes one token, with the catalogue | 7.6 to 9.8 | 22.1 to 28.6 | 13.0 to 16.1 |
+
+The text path prints the schemas indented, which is why gemma4's count is higher. Each server took the whole list, and
+every item fits the 65,536 tokens of context. The tightest is gemma4's `kb15`, with 777 tokens to spare after its whole
+output limit and an assumed 1,024 for its own earlier words.
+
+**Known limits:**
+- **One sample per item.** None of the 24 plain items changed verdict against the same models' stored runs.
+  Nothing with the catalogue was run twice.
+- **Two families and one catalogue,** at one length. The run does not say at what length a drop begins, or whether the
+  other families show one.
+- **gated_alert's `quiet` prompt says "call no other tool",** and its gate reads only the family's own writes. A
+  catalogue call there would have been named and not counted; none was made.
+
 ## Known limitations
 
 Deliberate trade-offs, not bugs. Each is a thing a number from this harness does
@@ -1854,6 +1934,7 @@ src/nite_eval/
   model_manager.py  ast_comparator.py
 src/nite_engine/             # engine core for scenario families; no nightly runs it yet
   world.py  checks.py  compare.py  family.py  episode.py  play.py  store.py  rescore.py  view.py  table.py
+  cat72.py  cat72_tables.py  # the large catalogue, a condition put on a family's cases
   hook/                      # Inspect task, text path, launcher and export (the `engine` extra)
   families/recover_auth.py   # the contract's reference family
   families/recover_or_observe/  # family 1: world, checks, trajectories

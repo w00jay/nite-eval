@@ -13,12 +13,14 @@ counted against an item's wall time. If the load fails, no item runs and nothing
 
     python -m nite_engine.hook.launch --family recover_auth --model qwen3.8-27b --path native \\
         --log-dir results/engine-logs [--epochs 2] [--cases expired_token outage] [--wall-seconds 5]
+        [--condition cat72]
 
 It prints one JSON object (status, load seconds, log path, one row per item and epoch) and exits 0 when the
 run's status is "success", 1 when it is not, and 2 when the model did not load, in which case no item ran.
 `--db PATH` exports the run into a results database afterwards (`hook.export`). `--owed DB` runs only the
 items that database lists as owed for the model (`store.owed`), and nothing when none is; nothing re-runs an
-owed item but this flag.
+owed item but this flag. `--condition` builds every case under that condition (`family.CONDITIONS`); with `--owed`
+it runs what is owed under that condition, and without it only what is owed under none.
 
 Inspect walks up from the working directory for a `.env` and loads the first one it finds into the process, so a
 file above the checkout could set variables for a run. Every path into Inspect through this module goes through
@@ -44,7 +46,8 @@ from inspect_ai.model import GenerateConfig, Model, get_model
 from nite_engine import store
 from nite_engine.episode import UNSCORED
 from nite_engine.families import registered
-from nite_engine.hook import text_path  # noqa: F401  (registers the "nite-text" model API)
+from nite_engine.family import CONDITIONS
+from nite_engine.hook import native_path, text_path  # noqa: F401  (register "nite-native" and "nite-text")
 from nite_engine.hook.export import ExportError, export_log
 from nite_engine.hook.task import STORE_KEY, family_task
 from nite_eval.model_manager import warm_up_model
@@ -103,10 +106,10 @@ def request_config(entry: dict) -> GenerateConfig:
 
 
 def make_model(name: str, path: str, base_url: str, entry: dict) -> Model:
-    """`native`: the server parses tool calls and gets a `tools` field. `text`: see `text_path`."""
+    """`native`: the server parses tool calls and gets a `tools` field (`native_path`). `text`: see `text_path`."""
     config = request_config(entry)
     if path == "native":
-        return get_model(f"openai-api/local/{name}", base_url=base_url, api_key="local", config=config, max_retries=0)
+        return get_model(f"nite-native/local/{name}", base_url=base_url, api_key="local", config=config, max_retries=0)
     if path == "text":
         return get_model(f"nite-text/{name}", base_url=base_url, config=config)
     raise ValueError(f"path is one of {PATHS}, not {path!r}")
@@ -141,12 +144,13 @@ def run(
     cases: list[str] | None = None,
     wall_seconds: float | None = None,
     allow_dotenv: bool = False,
+    condition: str = "",
     **model_args: Any,
 ) -> EvalLog:
     """One family, one model, one sample at a time. `model_args` go to `get_model` for a model named by string."""
     refuse_dotenv(allow_dotenv)
     return inspect_eval(
-        family_task(family, cases=cases, epochs=epochs, wall_seconds=wall_seconds),
+        family_task(family, cases=cases, epochs=epochs, wall_seconds=wall_seconds, condition=condition),
         model=model,
         model_args=model_args,
         log_dir=str(log_dir),
@@ -188,6 +192,7 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--epochs", type=int, default=1)
     which = p.add_mutually_exclusive_group()
     which.add_argument("--cases", nargs="*")
+    p.add_argument("--condition", choices=list(CONDITIONS), default="", help="build every case under this condition")
     p.add_argument("--wall-seconds", type=float)
     p.add_argument("--load-timeout", type=float, default=LOAD_TIMEOUT)
     p.add_argument("--allow-dotenv", action="store_true", help="let Inspect load a non-empty .env it finds")
@@ -199,7 +204,7 @@ def main(argv: list[str] | None = None) -> int:
     cases = a.cases
     if a.owed:
         conn = store.connect(a.owed)
-        owed = store.owed(conn, a.model, family.name)
+        owed = [i for i in store.owed(conn, a.model, family.name) if i.partition("@")[2] == a.condition]
         conn.close()
         if not owed:
             print(json.dumps({"status": "nothing_owed", "model": a.model, "items": []}, indent=1))
@@ -208,7 +213,7 @@ def main(argv: list[str] | None = None) -> int:
     try:
         seconds, log = launch(family, a.model, a.path, url, entry, a.log_dir, epochs=a.epochs, cases=cases,
                               wall_seconds=a.wall_seconds, load_timeout=a.load_timeout,
-                              allow_dotenv=a.allow_dotenv)  # fmt: skip
+                              allow_dotenv=a.allow_dotenv, condition=a.condition)  # fmt: skip
     except DotenvError as e:
         print(json.dumps({"status": "dotenv_refused", "model": a.model, "dotenv": e.path, "items": []}, indent=1))
         return 3

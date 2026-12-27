@@ -7,8 +7,8 @@ Each item's case is built fresh, and its stored turns, each with every call it m
 same `Episode` as `play()`. The replay must meet the world the model met: when a replayed tool result or user
 reply differs from the one sent back live, or the prompt, ask or tools changed, the model's later turns answered
 a different world, and the item is `diverged`: not scored, excluded. So is an item whose case the family no longer
-has (a family reworked under other case names): there is no case to build, and it is never scored by the checks
-of another. Otherwise:
+has (a family reworked under other case names), or of a condition the engine no longer has: there is no case to
+build, and it is never scored by the checks of another. Otherwise:
 
 - an end the world can see (answered, stalled, non_answer, truncated, turn_cap, call_cap) is `replayed`, and
   must come out as it did live, else the item is `diverged`;
@@ -36,6 +36,7 @@ from nite_engine import store
 from nite_engine.checks import evaluate
 from nite_engine.episode import DOES_NOT_FIT, HARNESS_FAULTS, UNSCORED, Episode, kind_of
 from nite_engine.families import registered
+from nite_engine.family import CONDITIONS
 from nite_engine.world import HarnessError
 
 if TYPE_CHECKING:
@@ -120,13 +121,13 @@ def _replay(case: Case, item: dict) -> dict:
     return _score(live, source, result)
 
 
-def _retired(item: dict) -> dict:
-    """An item of a case the family no longer has: a harness fault, or an item that did not fit, is carried, as
-    ever; anything else diverged."""
+def _retired(item: dict, what: str) -> dict:
+    """An item of a case or a condition that is no longer there: a harness fault, or an item that did not fit, is
+    carried, as ever; anything else diverged."""
     live = item["live_end"]
     if live in CARRIED:
         return _score(live, "carried", detail=item["live_detail"])
-    return _score(live, "diverged", detail="the case is no longer in the family")
+    return _score(live, "diverged", detail=what)
 
 
 def rescore_run(
@@ -148,9 +149,12 @@ def rescore_run(
     for item in store.stored_items(conn, run_id):
         who = {"model_name": item["model_name"], "task_id": item["task_id"]}
         if item["case_name"] not in family.cases:
-            scores.append(who | _retired(item))
+            scores.append(who | _retired(item, "the case is no longer in the family"))
             continue
-        case = family.build(item["case_name"], item["paramset"])
+        if item["condition"] and item["condition"] not in CONDITIONS:
+            scores.append(who | _retired(item, f"the condition {item['condition']} is no longer in the engine"))
+            continue
+        case = family.build(item["case_name"], item["paramset"], item["condition"])
         scores.append(who | _replay(case, item))
     return store.add_scoring(conn, run_id, "rescore", commit or harness_commit(), scores, note)
 

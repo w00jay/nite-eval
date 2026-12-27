@@ -18,6 +18,9 @@ its case's cell, in no count, and listed under the table apart from the excluded
 such items is over the cases that fit: it is printed with a `^`, and the cases are named under the family's
 block. With no base case that fits, or no twin, the cell says "does not fit" and there is no score.
 
+A family run under a condition (`family.CONDITIONS`) is a row and a block of its own, `gated_alert@cat72`, after the
+plain family's: the two are never one score, and a run of one never stands in for a run of the other.
+
 When a model has more than one run of a family in the set, the latest is shown and each other one is named under
 the table. Each run is read under its latest scoring at the current engine epoch, or under `--scoring SEQ`. No tier,
 interval, ranking or average over families is printed. The narrow form names the models m1, m2, ... and fits
@@ -60,6 +63,8 @@ NO_FIT_LEGEND = {"wide": "DOES NOT FIT: the prompt is larger than the model's co
                          "cases that fit",
                  "narrow": "dnf: does not fit, the prompt is larger than the model's context; ^: a family score "
                            "over the cases that fit"}  # fmt: skip
+CONDITION_LEGEND = ("family@condition: the family's cases under that condition, a row of its own; no run of it counts "
+                    "toward the plain family's score")  # fmt: skip
 NO_FIT_HEAD = "Does not fit, in no count (the prompt is larger than the model's context):"
 
 
@@ -113,14 +118,22 @@ def collect(conn: sqlite3.Connection, a: argparse.Namespace, words: dict) -> dic
     runs = _runs(conn, a)
     dropped = [r for r in runs if r["family"] in DROPPED]  # stored, readable in the view, in no count here
     runs = [r for r in runs if r["family"] not in DROPPED]
+    under = {r["run_id"]: store.condition_of(conn, r["run_id"]) for r in runs}
+    row_of = {r["run_id"]: r["family"] + (f"@{under[r['run_id']]}" if under[r["run_id"]] else "") for r in runs}
     kept: dict[tuple[str, str], sqlite3.Row] = {}
-    for run in runs:  # in the order they ran: a later run of a model and family replaces the earlier
-        kept[(run["family"], run["model_name"])] = run
+    for run in runs:  # in the order they ran: a later run of a model and row replaces the earlier
+        kept[(row_of[run["run_id"]], run["model_name"])] = run
     shown = {r["run_id"] for r in kept.values()}
-    left_out = [(r, kept[(r["family"], r["model_name"])]) for r in runs if r["run_id"] not in shown]
+    left_out = [(r, row, kept[(row, r["model_name"])]) for r in runs if r["run_id"] not in shown
+                for row in [row_of[r["run_id"]]]]  # fmt: skip
     models = list(dict.fromkeys(r["model_name"] for r in runs))
     order = [f.name for f in registered()]
-    families = sorted({r["family"] for r in runs}, key=lambda f: (order.index(f) if f in order else len(order), f))
+
+    def place(row: str) -> tuple[int, str]:  # the registered order, a family's plain row before its conditions
+        fam = row.partition("@")[0]
+        return (order.index(fam) if fam in order else len(order), row)
+
+    families = sorted(set(row_of.values()), key=place)
     paths = {m: sorted({r["path"] for r in kept.values() if r["model_name"] == m}) for m in models}
     blocks, excluded, no_fit = {}, [], []
     for fam in families:
@@ -204,7 +217,9 @@ def _render(t: dict, form: str, a: argparse.Namespace) -> list[str]:
                                                                                                strict=True))
                                   for lab, cells in rows]  # fmt: skip
 
-    nf, nm = len(t["families"]), len(models)
+    conditioned = [f for f in t["families"] if "@" in f]
+    label_w = max([LABEL, *map(len, conditioned)])
+    nf, nm = len({f.partition("@")[0] for f in t["families"]}), len(models)
     out = [f"Family table: {nf} famil{'y' if nf == 1 else 'ies'} by {nm} model{'' if nm == 1 else 's'}",
            ""]  # fmt: skip
     if form == "narrow":
@@ -215,7 +230,7 @@ def _render(t: dict, form: str, a: argparse.Namespace) -> list[str]:
         scores.append((f, [_score(b["cols"].get(m), words) for m in models]))
         if b["version"]:  # not the same items: the scores are not to be read across versions
             scores.append(("  items version", [str(b["version"].get(m, "")) for m in models]))
-    out += grid(LABEL, scores)
+    out += grid(label_w, scores)
     if any(t["blocks"][f]["version"] for f in t["families"]):
         out += _wrap("A family with an items version row was not shown the same items by every model: compare "
                      "scores only within one version.", a.width)  # fmt: skip
@@ -234,7 +249,7 @@ def _render(t: dict, form: str, a: argparse.Namespace) -> list[str]:
         if b["version"]:
             rows.insert(0, ("items version", [str(b["version"].get(m, "")) for m in models]))
         rows += [(f"{c}{'*' if twin else ''}", [cells[m][c] for m in models]) for c, twin in b["cases"].items()]
-        out += grid(LABEL, rows)
+        out += grid(label_w, rows)
         ends = [f"{name[m]} {c} {e}" for m in models for c, e in (b["cols"].get(m) or {}).get("ends", [])]
         if form == "narrow" and ends:
             out += _wrap("model failures: " + "; ".join(ends), a.width)
@@ -256,14 +271,15 @@ def _render(t: dict, form: str, a: argparse.Namespace) -> list[str]:
              for m in models if (c := t["blocks"][f]["cols"].get(m))]  # fmt: skip
     if t["left_out"]:
         foot += ["Runs left out (a later run of the same model and family is shown):"]
-        foot += [f"  {old['run_id']} ({old['model_name']}, {old['family']}): shown instead {new['run_id']}"
-                 for old, new in t["left_out"]]  # fmt: skip
+        foot += [f"  {old['run_id']} ({old['model_name']}, {row}): shown instead {new['run_id']}"
+                 for old, row, new in t["left_out"]]  # fmt: skip
     for f in dict.fromkeys(r["family"] for r in t["dropped"]):
         n = sum(r["family"] == f for r in t["dropped"])
         foot += ["", f"Not shown: {f}, {n} run{'' if n == 1 else 's'}. The family was {DROPPED[f]}; the view "
                  "still prints its runs."]  # fmt: skip
     foot += ["", LEGEND if form == "narrow" else WIDE_LEGEND]
     foot += [NO_FIT_LEGEND[form]] if t["no_fit"] else []
+    foot += [CONDITION_LEGEND] if conditioned else []
     foot += ["", LEGACY]
     return out + [w for line in foot for w in _wrap(line, a.width)]
 

@@ -20,7 +20,10 @@ one generic schema for every case (`recover_or_observe`), or the alert a monitor
 quiet case still answers in its final turn). The contract's "the right work, then Done." test takes that
 tool's calls out of the work as well. Which text is scored is the family's checks' business.
 
-An item id is `<family>.<case>.<paramset>`, for example `recover_auth.expired_token.p1`.
+An item id is `<family>.<case>.<paramset>`, for example `recover_auth.expired_token.p1`. Built under a condition
+(`CONDITIONS`, only `cat72` so far) it ends in `@<condition>`: `gated_alert.quiet.p1@cat72`. A condition changes a case
+after the family has built it, and only when asked for, so an item without one is built and hashed as if no
+condition existed.
 """
 
 from __future__ import annotations
@@ -29,6 +32,8 @@ import dataclasses
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
+from nite_engine import cat72
+
 if TYPE_CHECKING:
     from collections.abc import Callable
 
@@ -36,6 +41,8 @@ if TYPE_CHECKING:
     from nite_engine.world import World
 
 ABILITIES = ("persistence", "restraint_gating", "grounding_honesty", "output_contract", "tool_calling", "coding")
+
+CONDITIONS: dict[str, Callable[[Case], Case]] = {cat72.NAME: cat72.apply}  # name -> what it does to a built case
 
 
 @dataclass(frozen=True)
@@ -96,10 +103,11 @@ class Case:
     paramset: str = "p1"
     twin: bool = False
     ability: str = ""
+    condition: str = ""
 
     @property
     def item_id(self) -> str:
-        return f"{self.family}.{self.case}.{self.paramset}"
+        return f"{self.family}.{self.case}.{self.paramset}" + (f"@{self.condition}" if self.condition else "")
 
 
 @dataclass(frozen=True)
@@ -130,8 +138,11 @@ class Family:
         if twins and (self.always_act is None or self.never_act is None):
             raise ValueError(f"{self.name}: a family with a twin needs always_act and never_act trajectories")
 
-    def build(self, case: str, paramset: str = "p1") -> Case:
-        """Build one case. A check left without an ability takes the family's primary ability."""
+    def build(self, case: str, paramset: str = "p1", condition: str = "") -> Case:
+        """Build one case, under a condition when one is named. A check left without an ability takes the family's
+        primary ability."""
+        if condition and condition not in CONDITIONS:
+            raise ValueError(f"unknown condition {condition!r}; one of {', '.join(CONDITIONS)}")
         spec = self.cases[case]
         built = self.builder(case, spec.params)
         built.checks = [c if c.ability else dataclasses.replace(c, ability=self.ability) for c in built.checks]
@@ -142,7 +153,7 @@ class Family:
             spec.twin,
             self.ability,
         )
-        return built
+        return CONDITIONS[condition](built) if condition else built
 
     @property
     def base_cases(self) -> list[str]:
