@@ -82,7 +82,8 @@ class Host:
         """Have the server load the model, the one load of the run, and read from the driver what it took.
 
         `elsewhere` is every compute process on another card that was not there before the load. The headroom is
-        the card's total less everything the driver counts as used on it.
+        the card's total less everything the driver counts as used on it. Both memory figures are read once, as
+        the load returns: a model's use grows a little while it works, so neither is the run's peak.
         """
         uuid = plan["gpu_uuid"]
         before = {(p.pid, p.gpu_uuid) for p in gpu_check.list_compute_processes()}
@@ -97,7 +98,7 @@ class Host:
         return {
             "loaded": True,
             "load_seconds": round(seconds, 1),
-            "used_mib": sum(p.used_mib for p in here),
+            "used_mib_at_load": sum(p.used_mib for p in here),
             "total_mib": card.total_mib,
             "headroom_mib": card.total_mib - card.used_mib,
             "on_card": len(here),

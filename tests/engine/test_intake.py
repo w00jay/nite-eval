@@ -24,7 +24,7 @@ N = sum(len(c) for c in CASES.values())
 FITS = {
     "loaded": True,
     "load_seconds": 12.5,
-    "used_mib": 19000,
+    "used_mib_at_load": 19000,
     "total_mib": 24576,
     "headroom_mib": 5300,
     "on_card": 1,
@@ -169,10 +169,12 @@ def test_the_fit_step_loads_the_model_once_on_the_card_and_records_what_the_load
     assert rec["fit"] == FITS | {"context": 65536}
     assert step(rec, "fit") | {"at": 0} == {
         "name": "fit", "status": "passed", "at": 0, "commands": [],
-        "why": "loaded in 12.5 s at context 65536; 19000 MiB used on the card, 5300 of 24576 MiB free; "
-               "nothing started on another card",
+        "why": "loaded in 12.5 s at context 65536; 19000 MiB used and 5300 of 24576 MiB free on the card as the load "
+               "returned (a reading at load, not the run's peak); nothing started on another card",
     }  # fmt: skip
-    assert "fit at intake: loaded in 12.5 s at context 65536" in (host / "out" / "report.txt").read_text()
+    report = next(c for c in step(rec, "report")["commands"] if "nite_engine.model_report" in c["argv"])["argv"]
+    assert report[-2] == "--fit" and report[-1] == "measured at intake, by one load: " + step(rec, "fit")["why"]
+    assert "fit at intake" not in (host / "out" / "report.txt").read_text()  # the page states the fit once, itself
 
 
 @pytest.mark.parametrize(
@@ -182,7 +184,7 @@ def test_the_fit_step_loads_the_model_once_on_the_card_and_records_what_the_load
          "the model did not load: m did not load at http://127.0.0.1:9/v1"),
         (FITS | {"elsewhere": [{"pid": 77, "card": "GPU-bbbbbbbb", "mib": 2048}]},
          "1 process started on another card during the load: PID 77 on GPU-bbbbbbbb, 2048 MiB"),
-        (FITS | {"on_card": 0, "used_mib": 0}, "no process computes on the card after the load"),
+        (FITS | {"on_card": 0, "used_mib_at_load": 0}, "no process computes on the card after the load"),
     ],
 )  # fmt: skip
 def test_a_load_that_fails_or_lands_elsewhere_stops_the_intake_at_fit_with_the_card_released(host, fit, why):
@@ -278,7 +280,8 @@ def test_the_legacy_tasks_run_once_after_the_card_is_released_and_the_report_is_
     assert cwd == str(legacy) and env == {"NITE_MODELS": "m"}
     rec = record(host)
     assert [s["name"] for s in rec["steps"]][-2:] == ["legacy", "report with legacy"]
-    assert rec["steps"][-1]["commands"][0]["argv"][-2:] == ["--legacy-db", str(legacy / "results/runs/eval_results.db")]
+    again = rec["steps"][-1]["commands"][0]["argv"]
+    assert again[again.index("--legacy-db") + 1] == str(legacy / "results/runs/eval_results.db") and "--fit" in again
     missing = Stub()
     a = args(host, "--legacy-dir", str(host / "nowhere"))
     a[5] = str(host / "out2")
@@ -345,6 +348,10 @@ def test_each_step_is_printed_as_it_starts_and_ends_with_progress_inside_the_fam
         in said
     )
     assert out[-1] == "completed"
+    second = intake.SMOKE[1][0]
+    assert said.index(f"smoke: launch 2 of 5, {second}: running") < said.index(
+        f"smoke: launch 2 of 5, {second}: exit 0, 1 items"
+    )
     # the record on disk already says what is going on while a launch runs
     during = seen[len(intake.SMOKE) + 1]
     assert during["verdict"] == "running" and during["doing"].startswith(f"families: launch 2 of {len(KEPT)}")

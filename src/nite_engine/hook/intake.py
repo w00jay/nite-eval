@@ -19,7 +19,9 @@ model, or says that it has none (`hook/intake_record.py`).
   card, start llama-swap on it and wait for it to answer.
 - fit: have the server load the model, at the context its llama-swap entry gives it, and read from the driver
   what that took: the seconds, the memory its processes use on the card, what the card has left, and any compute
-  process that started on another card meanwhile (`fit` in the record). Bar: the model loads, a process of it
+  process that started on another card meanwhile (`fit` in the record; `used_mib_at_load` and `headroom_mib` are
+  readings as the load returns, not the run's peak). The report is given these words (`--fit`), so the page's one
+  statement of fit is what was measured. Bar: the model loads, a process of it
   computes on the card, and nothing started on another card. This is the run's one load: the launches after it
   find the model loaded. It is a short check and not the fit probe, which measures speed, a filled context and a
   larger one and stays a tool of its own. `--accept-no-fit-check`, from when this step was a gap, is still taken
@@ -65,7 +67,7 @@ import yaml
 
 from nite_engine.families import registered
 from nite_engine.hook.intake_host import Host
-from nite_engine.hook.intake_record import Record, checked_against, estimate, fit_lines, now
+from nite_engine.hook.intake_record import Record, checked_against, estimate, fit_words, now
 from nite_engine.hook.launch import PATHS, dotenv_in_reach
 from nite_eval import config_check, gpu_check
 
@@ -220,8 +222,9 @@ def fit_verdict(facts: dict) -> tuple[str, str]:
     if not facts["on_card"]:
         return MISSED, "no process computes on the card after the load"
     return PASSED, (
-        f"loaded in {facts['load_seconds']} s at context {facts['context']}; {facts['used_mib']} MiB used on the card, "
-        f"{facts['headroom_mib']} of {facts['total_mib']} MiB free; nothing started on another card"
+        f"loaded in {facts['load_seconds']} s at context {facts['context']}; {facts['used_mib_at_load']} MiB used and "
+        f"{facts['headroom_mib']} of {facts['total_mib']} MiB free on the card as the load "
+        "returned (a reading at load, not the run's peak); nothing started on another card"
     )
 
 
@@ -273,8 +276,12 @@ def run(plan: dict, host: Host, rec: Record) -> str | None:  # noqa: C901, PLR09
             stopped = step("fit", status, why)
         if not stopped:
             begin("smoke")
-            for argv in plan["smoke"]:
-                got, log = _verdicts(do(argv)[1])
+            for k, argv in enumerate(plan["smoke"], 1):
+                name = f"smoke: launch {k} of {len(plan['smoke'])}, {argv[argv.index('--family') + 1]}"
+                rec.say(f"{name}: running")
+                rc, out = do(argv)
+                got, log = _verdicts(out)
+                rec.say(f"{name}: exit {rc}, {len(got)} items")
                 items += got
                 logs += [log] if log else []
             n, verdicts = len(plan["smoke"]), sum(i.get("passed") is not None for i in items)
@@ -356,9 +363,9 @@ def run(plan: dict, host: Host, rec: Record) -> str | None:  # noqa: C901, PLR09
             rc = rc or do(extra)[0]
         if rc == 0:
             kw = {"cwd": plan["legacy_dir"], "env": {"NITE_MODELS": plan["model"]}} if name == "legacy" else {}
-            rc, out = do(argv, **kw)
+            rc, out = do(argv if name == "legacy" else [*argv, *fit_words(rec.data)], **kw)
             if name != "legacy":
-                Path(plan["out"], "report.txt").write_text(out + checked_against(rec.data) + fit_lines(rec.data))
+                Path(plan["out"], "report.txt").write_text(out + checked_against(rec.data))
         if step(name, PASSED if rc == 0 else MISSED, "" if rc == 0 else f"exit {rc}"):
             return name
     return None

@@ -224,3 +224,9 @@ def test_the_page_writes_nothing(built, capsys):
     page(built, "m", capsys=capsys)
     assert {p.name: hashlib.sha256(p.read_bytes()).hexdigest() for p in built.iterdir() if p.is_file()} == before
     assert T1 < T2
+
+
+def test_a_fit_measured_elsewhere_is_the_pages_one_statement_of_fit(built, capsys):
+    fit = page(built, "m", "--fit", "measured at intake: loaded in 3 s", capsys=capsys).split("== Fit\n")[1]
+    assert fit.startswith("measured at intake: loaded in 3 s\n") and "not measured" not in fit
+    assert "Items whose prompt the server refused are counted on the screen line." in fit

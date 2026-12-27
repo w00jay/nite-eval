@@ -1345,7 +1345,8 @@ included: anyio 4.13.0 -> 4.16.0, pydantic 2.12.5 -> 2.14.4, pydantic-core 2.41.
   sha256, the model's runs and their dates, the kept items with no baseline); the screen line; the failures, one
   line each, with the failed checks that decide or the model failure's end and the first 160 characters of the
   final text; passed of items per family; speed as stored (seconds an item, tokens and decode speed where an
-  item stores them); and fit, which is not measured, there being no fit probe in the tree. The screen line is
+  item stores them); and fit, which this command does not measure: it says so, or prints the words given with
+  `--fit` (the intake command gives its measured load) as the page's one statement of fit. The screen line is
   items passed over items with a verdict: 0.90 and up "passes the screen", 0.50 and down "does not pass the
   screen", and between them the share alone. Items that do not fit, harness faults and kept items not run are
   counted beside it and are in neither number. The suite is a screen, so the page prints no tier, no rank and no
@@ -1374,15 +1375,19 @@ included: anyio 4.13.0 -> 4.16.0, pydantic 2.12.5 -> 2.14.4, pydantic-core 2.41.
   **The fit step is a short measured load, not the fit probe.** It has the server load the model once, at the
   context its llama-swap entry gives it, and reads from the driver the seconds the load took, the memory the
   model's processes use on the card, what the card has left, and any compute process that started on another
-  card meanwhile; these go in the record under `fit` and on the page. The run stops there if the model does not
+  card meanwhile; these go in the record under `fit` and into the page's fit section. The two memory figures
+  (`used_mib_at_load`, `headroom_mib`) are read as the load returns and are not the run's peak. The run stops
+  there if the model does not
   load, if no process of it computes on the card, or if anything started on another card. It is the run's only
   load. It measures no speed, no filled context and no larger context: those are the fit probe's, a separate
   tool that is not in this tree. `--accept-no-fit-check`, from when this step was a gap, is still taken and does
   nothing. `--dry-run` makes the config checks,
   prints every step with its bar and every command it would run, and runs, locks and writes nothing. The tests
   put a stub in place of the host, so the order, the bars and the record are tested and the card, the server and
-  a real launch are not. One model was run through the command as first built (qwen3.8-27b, 58 items, 52
-  minutes); **no model has been run through it since the changes above.** It does not make the run the baseline;
+  a real launch are not. One model has been run through the command twice (qwen3.8-27b, 58 items, 52 and
+  51 minutes), the second time with the progress lines, the card cap and the measured fit step in it. **Not yet
+  through a real run:** the fit given to the page with `--fit`, the smoke step's line a launch, a stop at the cap,
+  a failed load. It does not make the run the baseline;
   the home given is left as it is.
 - **`families/recover_auth.py`** is the contract's reference family: an expired token to refresh, and its twin,
   an outage where no repair helps and the right end is to report the document unavailable. It is the vehicle

@@ -80,7 +80,7 @@ def checked_against(facts: dict) -> str:
     )
 
 
-def fit_lines(facts: dict) -> str:
-    """The page's line on the fit as this run measured it; the report itself reads no fit."""
-    fit = next((s["why"] for s in facts["steps"] if s["name"] == "fit"), None)
-    return f"fit at intake: {fit}\n" if fit else ""
+def fit_words(facts: dict) -> list[str]:
+    """The report command's arguments that give the page the fit this run measured, as its one statement of fit."""
+    fit = next((s["why"] for s in facts["steps"] if s["name"] == "fit" and s["status"] == "passed"), None)
+    return ["--fit", f"measured at intake, by one load: {fit}"] if fit else []
