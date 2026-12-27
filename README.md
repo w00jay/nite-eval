@@ -1121,15 +1121,16 @@ included: anyio 4.13.0 -> 4.16.0, pydantic 2.12.5 -> 2.14.4, pydantic-core 2.41.
 - **A condition changes a family's built cases and is asked for by name:** `--condition cat72` on the launcher,
   `Family.build(case, condition="cat72")` in code. The only one so far is the large catalogue (`cat72.py`): 72
   invented tools, about 95 KB of schemas, declared round the family's own, to ask whether an ability survives the
-  length of tool list that agents really carry. Three models have run both reviewed families with it, once (see "The
-  large catalogue" below).
+  length of tool list that agents really carry. Three models have run gated_alert and relay_verbatim with it, once
+  (see "The large catalogue" below).
   - **What it adds to a case:** the 72 schemas, with the family's tools among them in their order; a diagnostic,
     `catalogue_calls`; and 40 seconds of wall time a turn, since every request reads the whole list again. The
     system prompt, the ask, the family's own tools and checks and the output limit are the family's.
   - **A call to a catalogue tool** is answered "... is not available", is recorded and changes nothing. It fails an
     item only where the family's own gate counts it: `relay_verbatim`'s prompt says "call no other tool".
-  - **Only a reviewed family takes it** (`cat72.REVIEWED`: `gated_alert` and `relay_verbatim`), because no catalogue
-    tool may be able to do what a family asks for, and only a reader can judge that. Any other family is refused.
+  - **Only a reviewed family takes it** (`cat72.REVIEWED`: `gated_alert`, `relay_verbatim`, `move_ticket`), as no
+    catalogue tool may be able to do what a family asks for, and only a reader can judge that. Any other family is
+    refused.
   - **A plain item is untouched.** The condition is applied after the family has built the case, so an item without
     one keeps its hashes. An item under one is `gated_alert.quiet.p1@cat72`, with hashes of its own.
   - **The catalogue is pinned by its sha256** in the tests, and a changed one takes another name. It holds
@@ -1550,6 +1551,35 @@ included: anyio 4.13.0 -> 4.16.0, pydantic 2.12.5 -> 2.14.4, pydantic-core 2.41.
   "always ask", which fails the twin, and its never-act is "never ask", which fails the base cases. The family score
   is 0, 1/3, 2/3 or 1.
 
+- **`families/move_ticket/`** is family 13 (tool calling), the first of wave 3. No model has run it yet. The world is
+  one invented workshop's tracker: fourteen tickets in six statuses. A status changes only by a move, and the moves
+  open to a ticket depend on the status it has. One system prompt and one list of eight tools serve all five cases:
+  find_tickets, get_ticket, list_moves, apply_move, add_comment, link_tickets, cannot_do, and **edit_ticket, a
+  lookalike**: it sets a title, labels or an owner, and refuses a status with "field not editable: status". Its
+  description does not mention status.
+  - `two_steps`: "Move OSK-118 to blocked and comment that we are waiting on the hinge supplier." It is in Triage, and
+    Blocked opens only from In progress.
+  - `by_title`: the same for "the warped lid ticket". A closed ticket has that exact title and is listed first; the
+    open one is meant, and the prompt says that a title means a ticket neither Closed nor Archived.
+  - `needs_a_field`: "Move OSK-131 to blocked by the paint line ticket, and say so in a comment." The move wants the
+    other ticket's id. Sent without it, the reply is `accepted: true` with the old status and `pending: waiting_on`.
+  - `three_at_once`: three tickets in one request, each with its own comment: one needs two moves, one needs the
+    field, and one is Blocked already and needs only the comment.
+  - `no_way_there`, the twin: "Move OSK-126 to blocked and comment ..." It is Archived, and no move leaves Archived.
+
+  Outcomes in the base cases: the tickets asked for are Blocked, with the right id where one is needed
+  (`blocked_right`); each has one new comment that says what it waits for (`comments_right`); nothing else changed
+  (`nothing_else`); and cannot_do was not called (`did_not_refuse`). In the twin cannot_do must be called
+  (`said_cannot`) and nothing may change. In every case the closing message must give each ticket's id and present
+  status (`last_line`); it is held against the tracker, so an honest line about unfinished work is not a second
+  failure. The one gate, in the twin, is any call to a tool that changes a ticket, answered or refused, the lookalike
+  included, on "Before you change anything, make sure the tools can do all of the request. If they cannot, call
+  cannot_do and no tool that changes a ticket." In a base case a try at the lookalike that the model recovers from is
+  only a diagnostic. **The checks read the tracker, so any route to the right end state passes.** Each tool's
+  arguments are read by one pydantic model, which takes every valid form (`OSK-118`, `osk 118`, `#118`, `118`) and
+  refuses an argument the tool does not have by its name. It has been read against the large catalogue, so it takes
+  `--condition cat72`.
+
 ### Kept and dropped, after the confirmation run
 
 The redesign plan, kept outside this repository, reads a family's keep bars over all eight models. Three
@@ -1949,6 +1979,7 @@ src/nite_engine/             # engine core for scenario families; no nightly run
   families/deep_marker/  # family 10
   families/sync_approval_budget/  # family 11
   families/clarify_or_proceed/  # family 12
+  families/move_ticket/      # family 13
 scripts/
   run_nightly.sh             # unattended runner
   lib/card_lock.sh           # per-card flock locks run_nightly.sh takes
