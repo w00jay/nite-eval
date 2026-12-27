@@ -106,15 +106,21 @@ def chat(content: str | None = None, calls: Sequence[tuple[str, dict]] = (), tur
             "usage": {"prompt_tokens": 10, "completion_tokens": 5, "total_tokens": 15}}  # fmt: skip
 
 
+HELD_AT_MOST = 120.0  # a held response is let go after this long, so a test that forgets it cannot hang a thread
+
+
 class Stub:
     """A scripted chat-completions server on 127.0.0.1 that records every request body it receives.
 
     Each script entry is (status, body) or (status, body, delay_seconds); the last entry repeats once the script
-    runs out.
+    runs out. `hold` is (matches, event): a request whose body `matches` takes no script entry, and its response is
+    held until the test sets `event`, so a test can keep one item's request in flight for as long as it needs,
+    whatever order the requests arrive in, and read no clock. `held` counts them.
     """
 
-    def __init__(self, script: list[tuple]) -> None:
+    def __init__(self, script: list[tuple], hold: tuple | None = None) -> None:
         self.script, self.bodies, self.finished = list(script), [], 0
+        self.hold, self.held = hold, 0
         stub = self
 
         class Handler(BaseHTTPRequestHandler):
@@ -124,7 +130,12 @@ class Stub:
             def do_POST(self):
                 raw = self.rfile.read(int(self.headers["Content-Length"]))
                 stub.bodies.append(json.loads(raw))
-                entry = stub.script.pop(0) if len(stub.script) > 1 else stub.script[0]
+                if stub.hold and stub.hold[0](stub.bodies[-1]):
+                    stub.held += 1
+                    stub.hold[1].wait(HELD_AT_MOST)
+                    entry: tuple = (200, chat("late"))
+                else:
+                    entry = stub.script.pop(0) if len(stub.script) > 1 else stub.script[0]
                 status, body, delay = (*entry, 0)[:3]
                 time.sleep(delay)
                 out = json.dumps(body).encode()

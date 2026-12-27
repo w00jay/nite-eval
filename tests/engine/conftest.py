@@ -26,8 +26,8 @@ def stub():
 
     made: list[Stub] = []
 
-    def start(script):
-        made.append(Stub(script))
+    def start(script, **kw):
+        made.append(Stub(script, **kw))
         return made[-1]
 
     yield start

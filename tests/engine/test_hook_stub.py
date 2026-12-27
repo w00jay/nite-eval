@@ -9,9 +9,10 @@ request and outside every item; a model that does not load runs no item. A non-e
 load is refused before anything is sent or logged, by every door into Inspect; an empty one, or none, is not.
 """
 
+import dataclasses
 import json
 import os
-import time
+import threading
 from pathlib import Path
 
 import pytest
@@ -43,6 +44,9 @@ CONFIG = Path(__file__).resolve().parents[2] / "config" / "eval_config.yaml"
 CASE = "expired_token"
 TRAJECTORY = FAMILY.trajectories(CASE, P1)[0]  # search, health, refresh, search, fetch, answer
 ENTRY = {"name": "m", "chat_template_kwargs": {"reasoning_effort": "medium"}}
+NEXT_CASE = "outage"  # the item after the one that is cut off
+CUT_AFTER = 10.0  # the cut item's wall time: its one request must be sent within it, and the test waits it out
+MARK = " [the item to cut]"
 
 
 def go(stub_server, path, tmp_path, **kw):
@@ -91,13 +95,29 @@ def test_any_other_server_error_is_a_harness_fault_and_the_next_item_runs(path, 
 
 
 def test_the_wall_time_cuts_off_a_request_in_flight_and_the_next_item_runs(stub, tmp_path):
-    s = stub([(200, chat("late"), 6.0), *native_script(TRAJECTORY)])
-    start = time.monotonic()
-    rows = sorted(item_results(go(s, "native", tmp_path, epochs=2, wall_seconds=1)), key=lambda r: r["epoch"])
-    elapsed = time.monotonic() - start
-    assert rows[0]["end"] == "time_limit" and rows[0]["kind"] == "model_failure"
-    assert rows[1]["end"] == "answered" and rows[1]["passed"] is True
-    assert elapsed < 6.0, f"{elapsed:.1f}s: the first request was not cut off"
+    # No clock is read. The first item's one response is held until the eval has returned, so only its wall time
+    # can end it, however slow the host. The second item keeps the case's own wall time, so a slow host does not
+    # cut it too: one wall time of a second for both, and a bound on the whole eval, made this test fail under load.
+    def builder(case, params):
+        built = FAMILY.builder(case, params)
+        if case == CASE:  # marked, so the stub knows this item's request whenever it arrives
+            built.ask, built.limits = built.ask + MARK, dataclasses.replace(built.limits, wall_seconds=CUT_AFTER)
+        return built
+
+    family, release = dataclasses.replace(FAMILY, builder=builder), threading.Event()
+    answered = FAMILY.trajectories(NEXT_CASE, P1)[0]
+    s = stub(native_script(answered), hold=(lambda body: MARK in json.dumps(body), release))
+    try:
+        log = run(family, make_model("m", "native", s.base_url, ENTRY), tmp_path, cases=[CASE, NEXT_CASE])
+        finished_before_release = s.finished
+    finally:
+        release.set()
+    rows = {r["item_id"]: r for r in item_results(log)}
+    cut, after = rows[family.build(CASE).item_id], rows[family.build(NEXT_CASE).item_id]
+    assert s.held == 1, f"the first item's request was not sent within its {CUT_AFTER} s: nothing was in flight"
+    assert cut["end"] == "time_limit" and cut["kind"] == "model_failure"
+    assert after["end"] == "answered" and after["passed"] is True
+    assert finished_before_release == len(answered) == len(s.bodies) - 1  # the held response never went out
 
 
 @pytest.mark.parametrize("path", ["native", "text"])
