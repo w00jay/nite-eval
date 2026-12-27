@@ -4,26 +4,31 @@ only round the steps that run a model, that the command stops at the first misse
 is always left. No model, no GPU, no server.
 """
 
+import hashlib
 import json
+import subprocess
 
 import pytest
 
 pytest.importorskip("inspect_ai")
 
 from nite_engine.families import registered  # noqa: E402
-from nite_engine.hook import intake  # noqa: E402
+from nite_engine.hook import intake, intake_host, intake_record  # noqa: E402
 
 CARD = "GPU-aaaaaaaa-0000-0000-0000-000000000000"
 KEPT = [f.name for f in registered()]
 CASES = {f.name: list(f.cases) for f in registered()}
+SMOKED = dict(intake.SMOKE)
+N = sum(len(c) for c in CASES.values())
 
 
 class Stub(intake.Host):
     """Stands in for the host. `answers` maps a step's word to (exit code, launcher items or text)."""
 
-    def __init__(self, answers=None, card_problem=None, raises=None):
+    def __init__(self, answers=None, card_problem=None, raises=None, slow=None):
         super().__init__()
         self.calls, self.answers, self.card_problem, self.raises = [], answers or {}, card_problem, raises
+        self.slow, self.timeouts, self.cases = slow, [], {}
 
     def take_card(self, plan):
         self.calls.append("take_card")
@@ -38,10 +43,14 @@ class Stub(intake.Host):
         word = argv[2].rsplit(".", 1)[-1] if is_module else argv[-1].rsplit("/", 1)[-1]
         if word == "launch":
             family = argv[argv.index("--family") + 1]
-            smoke = "--cases" in argv
+            smoke = argv[argv.index("--log-dir") + 1].endswith("smoke-logs")
             word = f"{'smoke' if smoke else 'launch'}:{family}"
-            cases = [argv[argv.index("--cases") + 1]] if smoke else CASES[family]
+            cases = argv[argv.index("--cases") + 1 : argv.index("--model")] if "--cases" in argv else CASES[family]
+            self.cases[word] = cases
             log = f"{argv[argv.index('--log-dir') + 1]}/{family}.eval"
+            self.timeouts.append(timeout)
+            if self.slow == word:
+                raise subprocess.TimeoutExpired(argv, timeout or 0)
             rc, kinds = self.answers.get(word, (0, None))
             kinds = kinds or ["answered"] * len(cases)
             items = [{"item_id": f"{family}.{c}.p1", "kind": k, "passed": True if k == "answered" else None}
@@ -100,10 +109,15 @@ def test_a_whole_intake_runs_the_steps_in_order_and_holds_the_card_only_round_th
                                                  "regress", "report"]  # fmt: skip
     assert [s["status"] for s in rec["steps"]] == ["passed", "gap accepted", *["passed"] * 7]
     assert "no fit probe" in step(rec, "fit")["why"]
-    assert step(rec, "families")["why"] == f"{len(KEPT)} launches exited 0; 58 items, 0 harness faults"
-    assert (host / "out" / "report.txt").read_text() == "model_report output\n"
+    assert step(rec, "families")["why"] == (
+        f"{len(KEPT)} launches exited 0; 58 items, 5 of them from the smoke step, 0 harness faults"
+    )
+    assert (host / "out" / "report.txt").read_text().startswith("model_report output\n")
     export = step(rec, "export")["commands"][0]["argv"]
-    assert export[-len(KEPT) :] == [f"{host / 'out' / 'logs'}/{f}.eval" for f in KEPT]
+    logs = [f"{host / 'out' / 'smoke-logs'}/{f}.eval" for f in SMOKED] + [
+        f"{host / 'out' / 'logs'}/{f}.eval" for f in KEPT
+    ]
+    assert export[-len(logs) :] == logs
     assert all(c["exit"] == 0 for s in rec["steps"] for c in s["commands"])
 
 
@@ -169,12 +183,13 @@ def test_a_family_launch_that_fails_stops_it_there(host):
 
 
 def test_harness_faults_at_5_percent_or_more_stop_it_after_the_families(host):
-    first = KEPT[0]
+    first = next(f for f in KEPT if f not in SMOKED)
     kinds = ["harness_fault"] * 3 + ["answered"] * (len(CASES[first]) - 3)
     stub = Stub({f"launch:{first}": (0, kinds)})
     assert intake.main(args(host), runner=stub) == 1
     assert "export" not in stub.words
     assert step(record(host), "families")["why"] == "3 of 58 items were harness faults; the bar is under 5%"
+    assert record(host)["items"] == {"run": 58, "with_verdict": 55, "passed": 55, "harness_faults": 3}
 
 
 def test_a_flip_stops_it_at_the_regression_check_with_the_checks_own_lines_kept(host):
@@ -241,3 +256,113 @@ def test_an_out_folder_that_exists_is_refused(host, capsys):
     (host / "out").mkdir()
     assert intake.main(args(host), runner=Stub()) == 2
     assert "already exists" in capsys.readouterr().err
+
+
+def test_no_smoke_item_is_run_a_second_time_and_every_kept_item_is_still_run_once(host):
+    stub = Stub()
+    assert intake.main(args(host), runner=stub) == 0
+    ran = [f"{w.split(':')[1]}.{c}" for w, cases in stub.cases.items() for c in cases]
+    assert len(ran) == len(set(ran)) == N == 58
+    for family, case in intake.SMOKE:
+        assert stub.cases[f"smoke:{family}"] == [case]
+        assert stub.cases[f"launch:{family}"] == [c for c in CASES[family] if c != case]
+    assert stub.cases[f"launch:{KEPT[-1]}"] == CASES[KEPT[-1]] or KEPT[-1] in SMOKED
+
+
+def test_each_step_is_printed_as_it_starts_and_ends_with_progress_inside_the_families(host, capsys):
+    seen = []
+
+    class Watching(Stub):
+        def command(self, argv, cwd=None, env=None, timeout=None):
+            seen.append(json.loads((host / "out" / "intake.json").read_text()))
+            return super().command(argv, cwd=cwd, env=env, timeout=timeout)
+
+    assert intake.main(args(host), runner=Watching()) == 0
+    out = capsys.readouterr().out.splitlines()
+    said = [x.split(" ", 1)[1] for x in out[:-1]]  # each line begins with the time; the last is the verdict
+    for name in ("config", "fit", "card", "smoke", "families", "release", "export", "regress", "report"):
+        started, ended = said.index(f"{name}: started"), next(i for i, x in enumerate(said) if x.startswith(f"{name}: "
+                                                              ) and not x.endswith("started"))  # fmt: skip
+        assert started < ended, name
+    assert (
+        f"families: launch 3 of {len(KEPT)}, {KEPT[2]}: exit 0, {len(CASES[KEPT[2]]) - (KEPT[2] in SMOKED)} items"
+        in said
+    )
+    assert out[-1] == "completed"
+    # the record on disk already says what is going on while a launch runs
+    during = seen[len(intake.SMOKE) + 1]
+    assert during["verdict"] == "running" and during["doing"].startswith(f"families: launch 2 of {len(KEPT)}")
+    assert [s["name"] for s in during["steps"]] == ["config", "fit", "card", "smoke"]
+
+
+def test_the_record_holds_the_server_command_the_baseline_the_passed_count_and_the_regression_line(host):
+    (host / "home.db").write_text("the baseline")
+    stub = Stub({"regress": (0, "Regression check: x against y\nm: 58 same, 0 flips, 0 new\nflips: 0\n")})
+    assert intake.main(args(host), runner=stub) == 0
+    rec = record(host)
+    assert rec["swap"] == ["/bin/true", "--config", str(host / "swap.yaml"), "--listen", "127.0.0.1:9"]
+    want = {"path": str(host / "home.db"), "sha256": hashlib.sha256(b"the baseline").hexdigest()}
+    assert rec["baseline"] == want
+    assert rec["items"] == {"run": 58, "with_verdict": 58, "passed": 58, "harness_faults": 0}
+    assert rec["regression"] == "m: 58 same, 0 flips, 0 new"
+
+
+def test_the_page_names_the_baseline_it_was_checked_against(host):
+    (host / "home.db").write_text("the baseline")
+    stub = Stub({"regress": (0, "m: 58 same, 0 flips\nflips: 0\n")})
+    assert intake.main(args(host), runner=stub) == 0
+    page = (host / "out" / "report.txt").read_text()
+    assert page.startswith("model_report output\n") and "== Checked against" in page
+    assert f"baseline: {host / 'home.db'}" in page and record(host)["baseline"]["sha256"] in page
+    assert "m: 58 same, 0 flips" in page and "this run alone" in page
+    none = Stub()
+    a = args(host)
+    del a[a.index("--home") : a.index("--home") + 2]
+    a[5] = str(host / "out2")
+    assert intake.main(a, runner=none) == 0
+    assert "no baseline was given" in (host / "out2" / "report.txt").read_text()
+    assert json.loads((host / "out2" / "intake.json").read_text())["baseline"] is None
+
+
+def test_the_time_on_the_card_has_a_cap_of_its_own_and_reaching_it_stops_the_run_with_the_card_released(host):
+    stub = Stub(slow=f"launch:{KEPT[1]}")
+    assert intake.main(args(host, "--card-minutes", "30"), runner=stub) == 1
+    assert stub.words[-1] == "release_card" and "export" not in stub.words
+    assert record(host)["verdict"] == "stopped at families: the cap of 30 minutes on the card was reached"
+    assert all(0 < t <= 30 * 60 for t in stub.timeouts)  # no command may outlast what is left of the cap
+    spent = Stub()
+    a = args(host, "--card-minutes", "0")
+    a[5] = str(host / "out2")
+    assert intake.main(a, runner=spent) == 1
+    assert spent.words == ["take_card", "release_card"]
+    assert json.loads((host / "out2" / "intake.json").read_text())["verdict"].startswith("stopped at smoke: the cap")
+
+
+def test_a_time_estimate_from_the_baseline_is_printed_at_the_start_or_said_to_be_missing(host, capsys, monkeypatch):
+    assert intake.main(args(host), runner=Stub()) == 0
+    first = capsys.readouterr().out.splitlines()[0]
+    assert "estimate: none" in first and "cap on the card 180 minutes" in first
+    monkeypatch.setattr(intake_record, "stored_seconds", lambda home, model: (2880.0, 58))
+    a = args(host)
+    a[5] = str(host / "out2")
+    assert intake.main(a, runner=Stub()) == 0
+    first = capsys.readouterr().out.splitlines()[0]
+    assert (
+        "estimate: about 48 minutes of items (58 items, by the baseline's stored times for m), plus the load" in first
+    )
+    assert json.loads((host / "out2" / "intake.json").read_text())["estimate_minutes"] == 48
+    assert (
+        intake.main(args(host, "--dry-run")[:5] + [str(host / "out3")] + args(host, "--dry-run")[6:], runner=Stub())
+        == 0
+    )
+    assert "estimate: about 48 minutes" in capsys.readouterr().out
+
+
+def test_the_release_says_so_when_the_card_is_not_clear_after_the_server_has_gone(monkeypatch):
+    h = intake_host.Host()
+    h.uuid = CARD
+    monkeypatch.setattr(intake_host, "CLEAR_WAIT", 0.0)
+    monkeypatch.setattr(h, "_computing", lambda uuid: [4242])
+    assert h.release_card() == f"the card is not clear after the release: processes [4242] still compute on {CARD}"
+    monkeypatch.setattr(h, "_computing", lambda uuid: [])
+    assert h.release_card() is None
