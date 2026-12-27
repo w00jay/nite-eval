@@ -1,0 +1,51 @@
+# Lint, types and the whole suite, for every pull request and every push to main.
+# No card, no model and no key is needed: the suite's servers are stubs. Nothing here writes to the repository.
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0 # the scan below reads the pull request's own commits
+      - uses: astral-sh/setup-uv@v7
+        with:
+          python-version: "3.13"
+      - run: uv sync --all-extras --locked
+      - run: uv run --no-sync ruff check src tests scripts
+      - run: uv run --no-sync ruff format --check src tests scripts
+      - run: uv run --no-sync pyright src/nite_engine tests/engine scripts/prepush_scan.py scripts/suite_parts.py
+      # The same scan the pre-push hook runs, for a pull request pushed from a checkout without the hook. By then
+      # the commits are already public: this stops a merge, not the push.
+      - name: Scan the pull request's commits for private details
+        if: github.event_name == 'pull_request'
+        env:
+          BASE: ${{ github.base_ref }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: python3 scripts/prepush_scan.py --revs "origin/$BASE..$HEAD_SHA"
+
+  suite:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v6
+      - uses: astral-sh/setup-uv@v7
+        with:
+          python-version: "3.13"
+      - run: uv sync --all-extras --locked
+      # Eight processes: the tests wait more than they compute. The last lines are the total and PARTS PASSED.
+      - run: uv run --no-sync python scripts/suite_parts.py 8

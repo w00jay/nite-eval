@@ -1,0 +1,43 @@
+# What must not be pushed to this public repository: general patterns, one Python regular expression a line.
+# Read by scripts/prepush_scan.py, which checks every line, path and message of the commits a push would send.
+# A blank line or one that starts with # is skipped. Case matters unless the expression says otherwise.
+#
+# Only shapes belong here. A word that is itself private (a host's name, an address, a full card ID) goes in the
+# local list beside the installed hook, one plain word a line, which is in no repository.
+#
+# An expression is written so that it does not match its own line here: a bracket around one letter does that.
+
+# A home folder with its owner's name.
+/home/[a-z_][a-z0-9_-]*/
+/Users/[A-Za-z0-9_.-]+/
+
+# A session's scratch folder.
+/tmp/claude-[0-9]+
+
+# A whole card ID. A made-up one, whose second group is one character four times over, is let through, and so
+# is the first group alone, which names a lock file.
+GPU-[0-9a-f]{8}-(?!([0-9a-f])\1{3}-)[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}
+
+# An address on a private network or a tailnet.
+\b192\.168\.[0-9]{1,3}\.[0-9]{1,3}\b
+\b10\.[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}\b
+\b172\.(1[6-9]|2[0-9]|3[01])\.[0-9]{1,3}\.[0-9]{1,3}\b
+\b100\.(6[4-9]|[7-9][0-9]|1[01][0-9]|12[0-7])\.[0-9]{1,3}\.[0-9]{1,3}\b
+
+# A step number of the working plan, and a section of a plan. A lint rule's code after "noqa: " is let through.
+(?<!noqa: )\bS[0-9]{2,3}[a-z]?\b
+\bPLAN [A-Z]\.[0-9]
+
+# Words of the planning and of the sessions that did the work.
+[Cc]oordinator
+HANDOF[F]
+handoff-s[0-9]
+LOCAL_PLA[N]
+REPLY-QUESTION[S]
+PRERE[G]
+\bgo under R[0-9]\b
+Claude-Sessio[n]
+claude\.ai/code
+Co-[Aa]uthored-[Bb]y
+\bsession_[0-9A-Za-z]{10,}
+\.claude/project[s]
