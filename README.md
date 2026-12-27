@@ -1993,7 +1993,8 @@ tests and is named in `families.DROPPED`, like missing_not_invented above, so it
 
 `families/many_tickets/` is **an experiment, not a kept family**. It is listed in `families.EXPERIMENTS`, so
 `registered()` leaves it out: it is in no table, no count, no cost estimate and no keep bar, and the launcher runs it
-only when it is named (`--family many_tickets`). Nothing has run it yet. It asks one question: the strong local models
+only when it is named (`--family many_tickets`). It ran once; the result is below. It asks one question: the strong
+local models
 pass nearly every kept item, so can one item that carries many verdicts spread them, while the hosted models still
 pass it? If it cannot, no more is built to rank them.
 
@@ -2018,6 +2019,33 @@ pass it? If it cannot, no more is built to rank them.
 - **Three items:** `nine_k6` and `nine_k13` (the same nine in another order; the quota at the 6th and the 13th write)
   and `eight_k3` (three other tickets in three of the roles; the 3rd write). They share one world, so they are far
   fewer than 55 independent results: a wide gap can show, an order among models that lie close cannot.
+
+**Its first and only run, 2026-12-27 (UTC): ranking stops.** Three of the eight local models, the three with the
+highest pass rates on the kept items, and one hosted model at effort `medium`. Each item once, the local ones at
+temperature 0. The figure is the share of outcome checks met.
+
+| | `eight_k3` | `nine_k13` | `nine_k6` | Mean | State share | Line share |
+|---|---|---|---|---|---|---|
+| claude-sonnet-5-6 | 0.765 | 1.000 | 1.000 | 0.922 | 0.833 | 1.000 |
+| qwen3.8-27b | 1.000 | 1.000 | 1.000 | 1.000 | 1.000 | 1.000 |
+| muse-glimmer-30b | 1.000 | 0.895 | 1.000 | 0.965 | 0.963 | 0.963 |
+| qwen4-35b-a3b | 1.000 | 1.000 | 1.000 | 1.000 | 1.000 | 1.000 |
+
+- **The bar was set before it was built:** the hosted reference at 0.9 or more, and the five strong local models
+  spanning 0.3 or more. The three that ran span 0.035, and two of them are above the hosted model. The operator
+  stopped ranking there: the other five local models were not run on it, and nothing more is built to rank.
+- **What it does show:** these three local models do this work as well as the hosted reference. It does not order them.
+- **sonnet, `eight_k3`:** it left the four tickets that take two or three moves where they were and reported each as
+  not done, which was true, so its lines are all right. In that item it never asked which moves open from another
+  status.
+- **muse, `nine_k13`:** refused by edit_ticket when it tried to set what OSK-134 waits for, it linked the two tickets
+  and commented, and reported the ticket Blocked. It still waited for the old ticket.
+- **The quota was met in all 12 items,** with 1 to 10 writes refused in an item. Every refused move and comment was
+  made again, and no end state is wrong because of it. No item ended on turns, calls, the wall or the context.
+- **`redone_once` is too strict.** It fails in 5 items, each time for an edit_ticket call that the quota refused and
+  that the model rightly never made again, since that tool cannot set the field. It is a diagnostic and scores nothing.
+- **Limits of this:** one sample an item; three items that share one world; three of eight local models and one
+  hosted. It stays an experiment, in no table and no keep bar.
 
 ### Hosted Anthropic models: a third path, and three reference columns
 
