@@ -63,6 +63,9 @@ NO_FIT_LEGEND = {"wide": "DOES NOT FIT: the prompt is larger than the model's co
                          "cases that fit",
                  "narrow": "dnf: does not fit, the prompt is larger than the model's context; ^: a family score "
                            "over the cases that fit"}  # fmt: skip
+HOSTED = "~"  # after the column name of a model run through its provider's API (path api)
+HOSTED_LINE = (f"{HOSTED}: a hosted model, run through its provider's API and not on this host; a reference column, "
+               "counted in no keep bar.")  # fmt: skip
 CONDITION_LEGEND = ("family@condition: the family's cases under that condition, a row of its own; no run of it counts "
                     "toward the plain family's score")  # fmt: skip
 NO_FIT_HEAD = "Does not fit, in no count (the prompt is larger than the model's context):"
@@ -207,7 +210,9 @@ def render(conn: sqlite3.Connection, a: argparse.Namespace) -> list[str]:
 
 def _render(t: dict, form: str, a: argparse.Namespace) -> list[str]:
     words, models = WORDS[form], t["models"]
+    hosted = {m for m in models if "api" in t["paths"][m]}
     keys = [f"m{i}" for i in range(1, len(models) + 1)] if form == "narrow" else models
+    keys = [k + HOSTED * (m in hosted) for k, m in zip(keys, models, strict=True)]
     name = dict(zip(models, keys, strict=True))
 
     def grid(label_w: int, rows: list[tuple[str, list[str]]]) -> list[str]:
@@ -231,6 +236,7 @@ def _render(t: dict, form: str, a: argparse.Namespace) -> list[str]:
         if b["version"]:  # not the same items: the scores are not to be read across versions
             scores.append(("  items version", [str(b["version"].get(m, "")) for m in models]))
     out += grid(label_w, scores)
+    out += _wrap(HOSTED_LINE, a.width) if hosted else []
     if any(t["blocks"][f]["version"] for f in t["families"]):
         out += _wrap("A family with an items version row was not shown the same items by every model: compare "
                      "scores only within one version.", a.width)  # fmt: skip
