@@ -2337,6 +2337,23 @@ uv run pyright                                        # type check
 uv run python -m pytest -v                            # tests
 ```
 
+**Before a push: the private-details scan.** The repository is public and a push cannot be taken back.
+`scripts/prepush_scan.py` reads the commits a push would send (every added line, every path, every message,
+including a line added and later removed) and refuses the push when one matches
+`config/prepush_patterns.txt`: a home folder with its owner's name, a whole card ID, a private address, a step
+number or a word of the planning. Words that are themselves private cannot be in that file; they go in a local
+list beside the installed hook, one plain word a line.
+
+```bash
+python3 scripts/prepush_scan.py --install                    # the pre-push hook, for this checkout only
+python3 scripts/prepush_scan.py --revs origin/main..HEAD     # or by hand
+```
+
+The hook keeps its own copy of the script and the list, so a branch cut before they existed is scanned too; run
+`--install` again after either changes. In a linked worktree the hook is that worktree's alone, which sets
+`extensions.worktreeConfig` in the repository's shared config. Not read: a binary file, an author's name
+and address, and anything the remote already has. `git push --no-verify` skips it.
+
 ## Project structure
 
 ```
@@ -2394,6 +2411,7 @@ scripts/
   compare_quants.sh          # compare two GGUF quants: metadata, determinism, perplexity
   gguf_meta_diff.py          # standalone GGUF metadata + per-tensor quant diff
   grounding_flag_history.py  # canary flag over every stored run (read-only)
+  prepush_scan.py            # refuse a push whose commits hold a private detail; installs the pre-push hook
 docs/comparisons/            # writeups from past comparison runs
 ```
 
