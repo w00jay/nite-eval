@@ -92,8 +92,12 @@ def _py(module: str, *args: str) -> list[str]:
     return [sys.executable, "-m", module, *args]
 
 
-def plan_of(a: argparse.Namespace) -> dict:
-    """Everything the run would do, decided before anything runs: paths, the server's command, every launch."""
+def plan_of(a: argparse.Namespace, only: dict[str, list[str]] | None = None) -> dict:
+    """Everything the run would do, decided before anything runs: paths, the server's command, every launch.
+
+    `only` (family -> cases) is for a caller that runs some items and not the screen, as the nightly does: those
+    cases alone are launched, a launch a family, and there is no smoke step.
+    """
     out = Path(a.out).resolve()
     cfg = yaml.safe_load(Path(a.config).read_text())
     target = cfg.get("target") or {}
@@ -137,8 +141,11 @@ def plan_of(a: argparse.Namespace) -> dict:
         "lock": str(lock_dir / f"{(a.gpu_uuid or '')[:12]}.lock"),
         "health": f"{base}/health",
         "swap": [a.swap_bin or "", "--config", str(swap_config), "--listen", base.rpartition("//")[2]],
-        "smoke": [launch(f, "smoke-logs", "--cases", c) for f, c in SMOKE],
-        "families": [family(f) for f in registered()],
+        "smoke": [] if only else [launch(f, "smoke-logs", "--cases", c) for f, c in SMOKE],
+        "families": [launch(f.name, "logs", "--cases", *only[f.name]) for f in registered() if f.name in only]
+        if only
+        else [family(f) for f in registered()],
+        "only": [f.build(c).item_id for f in registered() for c in (only or {}).get(f.name, [])] or None,
         "baseline": str(Path(a.home).resolve()) if a.home else None,
         "card_minutes": a.card_minutes,
         "export": _py("nite_engine.hook.export", "--db", str(out / "run.db")),
@@ -274,7 +281,7 @@ def run(plan: dict, host: Host, rec: Record) -> str | None:  # noqa: C901, PLR09
             rec.set(fit=facts)
             status, why = fit_verdict(facts)
             stopped = step("fit", status, why)
-        if not stopped:
+        if not stopped and plan["smoke"]:
             begin("smoke")
             for k, argv in enumerate(plan["smoke"], 1):
                 name = f"smoke: launch {k} of {len(plan['smoke'])}, {argv[argv.index('--family') + 1]}"
@@ -434,32 +441,39 @@ def main(argv: list[str] | None = None, runner: Host | None = None) -> int:
     if a.dry_run:
         print(dry_run(plan))
         return 0
+    return 1 if carry_out(plan, runner or Host(), old_flag=a.accept_no_fit_check)[0] else 0
+
+
+def carry_out(plan: dict, host: Host, old_flag: bool = False) -> tuple[str | None, str]:
+    """Make the folder and the record, run the steps and word the verdict: the step it stopped at, and the verdict."""
+    out = Path(plan["out"])
     out.mkdir(parents=True)
     baseline = Path(plan["baseline"]) if plan["baseline"] else None
     minutes, line = estimate(plan)
     rec = Record(
         out,
         {
-            "model": a.model,
-            "path": a.path,
+            "model": plan["model"],
+            "path": plan["path"],
             "out": str(out),
             "swap": plan["swap"],
             "baseline": {"path": str(baseline), "sha256": hashlib.sha256(baseline.read_bytes()).hexdigest()}
             if baseline and baseline.is_file()
             else None,
             "estimate_minutes": minutes,
-            "card_minutes": a.card_minutes,
+            "card_minutes": plan["card_minutes"],
         },
     )
     rec.say(line)
-    if a.accept_no_fit_check:
+    if old_flag:
         rec.say("--accept-no-fit-check is no longer needed and does nothing: the fit step measures the load")
-    stopped = run(plan, runner or Host(), rec)
+    stopped = run(plan, host, rec)
     steps = rec.data["steps"]
     crash = next((s["why"] for s in steps if s["name"] == "crashed"), None)
     if crash:  # the crash belongs to the step it happened in: the last one named before it, or the card
         names = [s["name"] for s in steps]
-        at = ("card", "fit", "smoke", "families")[sum(n in names for n in ("card", "fit", "smoke"))]
+        order = ("card", "fit", "smoke", "families") if plan["smoke"] else ("card", "fit", "families")
+        at = order[sum(n in names for n in order[:-1])]
         verdict = f"stopped at {at}: {crash}"
     elif stopped:
         verdict = f"stopped at {stopped}: {next(s['why'] for s in steps if s['name'] == stopped)}"
@@ -467,7 +481,7 @@ def main(argv: list[str] | None = None, runner: Host | None = None) -> int:
         verdict = "completed"
     rec.set(verdict=verdict, doing="", finished=now())
     print(verdict)
-    return 1 if stopped else 0
+    return stopped, verdict
 
 
 if __name__ == "__main__":

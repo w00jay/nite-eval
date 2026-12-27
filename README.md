@@ -1389,6 +1389,25 @@ included: anyio 4.13.0 -> 4.16.0, pydantic 2.12.5 -> 2.14.4, pydantic-core 2.41.
   through a real run:** the fit given to the page with `--fit`, the smoke step's line a launch, a stop at the cap,
   a failed load. It does not make the run the baseline;
   the home given is left as it is.
+- **Nightly** (`hook/nightly.py`). **Off: nothing starts it, and it has no timer.** It is apart from
+  `scripts/run_nightly.sh`, which still runs the legacy judged tasks and is unchanged; the legacy tasks are not in
+  it. `python -m nite_engine.hook.nightly --home HOME --nights DIR --gpu-uuid UUID` decides what tonight needs,
+  prints it, runs it through the intake's steps and leaves `DIR/<night>/night.json`. Three cases, in this order.
+  A full pass of every model in `config/nightly.yaml` when the stack changed: one of five parts
+  (`hook/nightly_stack.py`: the runner files the config names, the server binary with the libraries beside it,
+  the llama-swap binary, the driver's version, each model's settings) differs from `DIR/stack.json`, or none is
+  stored. What is missing when a model lacks a kept item at this tree's item hash: a new model lacks them all, a
+  changed item is lacked by every model, and only those items run, for those models. Otherwise the anchor: five
+  items on one model, both named in the config with the reasons. Each model's items are one job in its own
+  folder, with the intake's record, lock, load, cap, export, regression check and page; a job of some items has
+  no smoke step. The home is never changed, so an item a night ran is listed in that night's record and not run
+  again while it waits to be entered. After a full pass in which every job ran its items the stack is stored,
+  flips or no flips. `--adopt-stack` stores the stack as it is and runs nothing; `--dry-run` prints the case, the
+  jobs with their minutes and commands, and runs, locks and writes nothing. The config also caps a job on the
+  card (`card_minutes`) and the night (`night_minutes`): a job with no room left is not started, and none is
+  started after a card that was not released. The tests use the intake's stub, so how a night is decided, the
+  order and the record are tested and a real night is not: **no night has been run.** Not seen by it: a model
+  file replaced under the same name, and a library the server loads from outside its own folder.
 - **`families/recover_auth.py`** is the contract's reference family: an expired token to refresh, and its twin,
   an outage where no repair helps and the right end is to report the document unavailable. It is the vehicle
   for wiring the engine to a runner, not one of the families the engine is built to score;
@@ -2369,6 +2388,8 @@ src/nite_engine/             # engine core for scenario families; no nightly run
   hook/intake.py             # one model through the screen, step by step, with a record
   hook/intake_host.py        # its host: commands, the card's lock, llama-swap, the card clear at release
   hook/intake_record.py      # its record file, the lines it prints, the time estimate
+  hook/nightly.py            # what tonight needs, run through the intake's steps; off, with no timer
+  hook/nightly_stack.py      # the stack's fingerprint: runner, server, llama-swap, driver, settings
   families/recover_auth.py   # the contract's reference family
   families/recover_or_observe/  # family 1: world, checks, trajectories
   families/gated_alert/      # family 2
