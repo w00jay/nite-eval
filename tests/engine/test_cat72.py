@@ -172,7 +172,7 @@ def test_an_invented_tool_is_not_counted_as_a_catalogue_call():
 
 
 def test_an_unknown_condition_and_a_family_nobody_has_reviewed_are_refused():
-    assert list(CONDITIONS) == ["cat72", "reword_a", "reword_b"]
+    assert list(CONDITIONS) == ["cat72", "reword_a", "reword_b", "reword_c"]
     with pytest.raises(ValueError, match="unknown condition 'cat73'"):
         FAMILIES["gated_alert"].build("quiet", condition="cat73")
     for name, fam in FAMILIES.items():
