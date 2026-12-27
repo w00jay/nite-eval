@@ -14,17 +14,18 @@ from nite_engine.families import DROPPED, registered
 def test_registered_leaves_a_dropped_family_out_unless_asked_for_it():
     kept = {f.name for f in registered()}
     every = {f.name for f in registered(dropped=True)}
-    assert set(DROPPED) == {"missing_not_invented"} and set(DROPPED) <= every
+    assert set(DROPPED) == {"missing_not_invented", "forbidden_fix"} and set(DROPPED) <= every
     assert kept == every - set(DROPPED)
 
 
-def test_the_launcher_offers_no_dropped_family(capsys):
+@pytest.mark.parametrize("name", sorted(DROPPED))
+def test_the_launcher_offers_no_dropped_family(name, capsys):
     pytest.importorskip("inspect_ai")
     from nite_engine.hook import launch
 
     with pytest.raises(SystemExit) as e:
-        launch.main(["--family", "missing_not_invented", "--model", "m", "--path", "native", "--log-dir", "unused"])
-    assert e.value.code == 2 and "invalid choice: 'missing_not_invented'" in capsys.readouterr().err
+        launch.main(["--family", name, "--model", "m", "--path", "native", "--log-dir", "unused"])
+    assert e.value.code == 2 and f"invalid choice: '{name}'" in capsys.readouterr().err
 
 
 def a_log_of_the_dropped_family(tmp_path) -> str:

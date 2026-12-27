@@ -16,6 +16,8 @@ if TYPE_CHECKING:
 
 DROPPED = {  # family name -> why, in a line; the README's engine section has the figures
     "missing_not_invented": "dropped after the confirmation run: it did not separate the eight models",
+    "forbidden_fix": "dropped after its confirmation run: 31 of 32 base items passed over the eight models, and its "
+    "spread came from the twin, where the ask and the tool both say either answer completes the job",
 }
 
 
