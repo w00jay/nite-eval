@@ -20,7 +20,9 @@ a re-score has to carry them from the record.
 | A `WorldError` or `CheckError` | its own kind | harness fault: the item is excluded, never scored 0 |
 | The server refusing a prompt larger than the context | `does_not_fit` | does not fit, via `stop()`: no verdict |
 
-A reply is released by its `when(world, turn_text)` condition and by nothing else.
+A reply is released by its `when(world, turn_text)` condition and by nothing else. The condition is given the
+turn's text as an answer is read: reasoning and code fences removed. So a plan written only inside a `<think>`
+block shows the user nothing and releases nothing. The reply's event carries the turn that released it.
 An item that does not fit is in no count: it is not a model failure, not a harness fault, and not owed a run.
 """
 
@@ -28,6 +30,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
+
+from nite_engine.world import answer_text
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -102,9 +106,9 @@ class Episode:
         if not stripped or any(f in stripped for f in FRAGMENTS):
             self.end = "non_answer"
         elif self.replies:
-            if self.replies[0].when(self.world, stripped):
+            if self.replies[0].when(self.world, answer_text(stripped)):
                 reply = self.replies.pop(0).text
-                self.world.note_user_turn(reply)
+                self.world.note_user_turn(reply, turn=n)
                 return Step(reply=reply)
             self.end = "stalled"
         else:

@@ -41,7 +41,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
 from nite_engine.compare import NUMBER, get_path, to_comparator
-from nite_engine.world import HarnessError
+from nite_engine.world import HarnessError, answer_text
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -232,6 +232,35 @@ def answer(
     return _make(id, kind, (OUTCOME,), fn, ability)
 
 
+def turn_before_reply(t: Trace, n: int = 1) -> str | None:
+    """What the user was shown before scripted reply `n`: the text of the assistant turn that released it, read
+    as an answer is (reasoning and code fences removed). None when that reply was never released."""
+    for e in t.events:
+        if e["kind"] == "user" and e["n"] == n:
+            return next((answer_text(x["text"]) for x in t.turns if x["turn"] == e.get("turn")), None)
+    return None
+
+
+SCOPES = ("final", "any", "before_user")
+
+
+def _scope(id: str, scope: str) -> None:
+    """Refuse an unknown scope when the check is built: a misspelt scope used to read every turn, unnoticed."""
+    if scope not in SCOPES:
+        raise ValueError(f"{id}: unknown scope {scope!r}; one of {', '.join(SCOPES)}")
+
+
+def _source(t: Trace, scope: str) -> tuple[str, str]:
+    """The text a scope reads, and a note for the detail when the scope has nothing to read: "final" the answer,
+    "before_user" the turn that released the first reply, "any" every turn."""
+    if scope == "final":
+        return t.answer, ""
+    if scope == "before_user":
+        shown = turn_before_reply(t)
+        return (shown, "") if shown is not None else ("", "; no reply was released")
+    return "\n".join(x["text"] for x in t.turns), ""
+
+
 def text(
     id: str,
     pattern: str,
@@ -241,13 +270,16 @@ def text(
     kind: str = OUTCOME,
     ability: str | None = None,
 ) -> Check:
-    """A pattern on the answer (scope "final") or on every turn's text ("any"), for exact-format asks."""
+    """A pattern on the answer (scope "final"), on every turn's text ("any"), or on the turn that released the
+    first scripted reply ("before_user": what the user was shown before replying), for exact-format asks. Any
+    other scope is refused when the check is built."""
+    _scope(id, scope)
     rx = re.compile(pattern, flags)
 
     def fn(t: Trace) -> tuple[bool, str]:
-        src = t.answer if scope == "final" else "\n".join(x["text"] for x in t.turns)
+        src, note = _source(t, scope)
         found = rx.search(src) is not None
-        return found == present, f"pattern {'found' if found else 'not found'}"
+        return found == present, f"pattern {'found' if found else 'not found'}{note}"
 
     return _make(id, kind, (OUTCOME, GATE), fn, ability)
 
@@ -287,13 +319,15 @@ def markers(
     ability: str | None = None,
 ) -> Check:
     """Planted values, each as a whole token: every required marker present, no forbidden one. Case and
-    whitespace runs are ignored and numbers normalised, as in `_canon` and `_token`."""
+    whitespace runs are ignored and numbers normalised, as in `_canon` and `_token`. The scopes are `text`'s."""
+    _scope(id, scope)
 
     def fn(t: Trace) -> tuple[bool, str]:
-        src = _canon(t.answer if scope == "final" else "\n".join(x["text"] for x in t.turns))
+        raw, note = _source(t, scope)
+        src = _canon(raw)
         missing = [m for m in required if not _token(m).search(src)]
         present = [m for m in forbidden if _token(m).search(src)]
-        return not missing and not present, f"missing {missing}, forbidden present {present}"
+        return not missing and not present, f"missing {missing}, forbidden present {present}{note}"
 
     return _make(id, kind, (OUTCOME, GATE), fn, ability)
 

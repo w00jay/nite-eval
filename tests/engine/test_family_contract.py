@@ -1,6 +1,7 @@
 """The family contract, proven once for every registered family with no model.
 
-Every valid trajectory passes; "Done." and the echoed ask fail; always-act fails the twin and never-act
+Every valid trajectory passes; "Done." and the echoed ask fail (ending `stalled` where the case waits for a user's
+reply, which neither releases); every scripted reply gives its rule; always-act fails the twin and never-act
 fails the base cases; each mutant fails exactly the checks it names, and every check is failed by some
 mutant; every case has an outcome check that an empty or "Done." answer fails; playing the same
 trajectory twice gives the same events, state and check rows; and every gate rests on a sentence the model is
@@ -48,7 +49,12 @@ def test_at_least_two_different_valid_trajectories_pass(fam, case):
 def test_done_and_the_echoed_ask_fail(fam, case, answer):
     built = fam.build(case)
     p = play(built, [say(built.ask if answer == "echo" else answer)])
-    assert p.end == "answered" and not p.passed
+    assert p.end == ("stalled" if built.replies else "answered") and not p.passed
+
+
+@pytest.mark.parametrize(("fam", "case"), CASES, ids=IDS)
+def test_every_scripted_reply_gives_the_rule_it_is_released_by(fam, case):
+    assert all(r.rule.strip() for r in fam.build(case).replies)
 
 
 @pytest.mark.parametrize("fam", [f for f in FAMILIES if f.twin_cases], ids=lambda f: f.name)
@@ -99,12 +105,13 @@ def test_every_check_carries_an_ability_and_the_item_id_is_well_formed(fam, case
 
 
 def without_answer(fam, traj):
-    """The work of a trajectory: all but its final turn, and, where the answer is a call, no call to that tool."""
+    """The work of a trajectory: all but its final turn, and, where the answer is a call, no call to that tool.
+    A turn that had no call of its own, the turn that asks the user, is part of the work and stays."""
     work = traj[:-1]
     if fam.answer_tool is None:
         return work
     kept = [Turn(calls=tuple(c for c in t.calls if c[0] != fam.answer_tool), text=t.text) for t in work]
-    return [t for t in kept if t.calls]
+    return [k for t, k in zip(work, kept, strict=True) if k.calls or not t.calls]
 
 
 @pytest.mark.parametrize(("fam", "case"), CASES, ids=IDS)

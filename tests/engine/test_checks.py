@@ -160,6 +160,15 @@ def test_text_on_the_answer_or_every_turn():
     assert run(text("no_apology", r"(?i)sorry", present=False, kind=GATE), t)
 
 
+@pytest.mark.parametrize("scope", ["Final", "all", "before_reply", "after_user", ""])
+def test_text_and_markers_refuse_an_unknown_scope_when_the_check_is_built(scope):
+    for build in (lambda: text("t", "x", scope=scope), lambda: markers("m", required=["x"], scope=scope)):
+        with pytest.raises(ValueError, match="unknown scope"):
+            build()
+    for known in ("final", "any", "before_user"):
+        assert text("t", "x", scope=known).id == "t" and markers("m", required=["x"], scope=known).id == "m"
+
+
 def test_markers_with_numbers_normalised():
     t = play([], final="SwingBench-24 scored 0.847 over 1,200 runs.")
     assert run(markers("m", required=["swingbench-24", "1200", "0.8470"]), t)

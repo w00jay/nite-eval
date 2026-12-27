@@ -110,6 +110,7 @@ def case_hashes(case: Case) -> tuple[str, str]:
     """(item hash, prompt hash) of a built case.
 
     The item hash covers the item's identity: family, case, parameter set, prompts, tools, limits, user replies
+    (each one's text, and the sentence saying when it is released, where a reply gives one)
     and its checks' ids, kinds and abilities (their code is identified by the harness commit). The prompt hash
     covers only what the model was shown up front: the system prompt, the ask and the tools. A re-score treats a
     changed prompt hash as divergence; a changed check alone is what a re-score is for.
@@ -120,6 +121,9 @@ def case_hashes(case: Case) -> tuple[str, str]:
         "ability": case.ability, "limits": dataclasses.asdict(case.limits), "replies": [r.text for r in case.replies],
         "checks": [[c.id, c.kind, c.ability] for c in case.checks],
     }  # fmt: skip
+    rules = [r.rule for r in case.replies]
+    if any(rules):  # only when a reply names its rule, so an item with none hashes as it always did
+        item["reply_rules"] = rules
     return _digest(item), _digest(prompt)
 
 
