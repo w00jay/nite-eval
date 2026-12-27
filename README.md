@@ -1329,6 +1329,16 @@ included: anyio 4.13.0 -> 4.16.0, pydantic 2.12.5 -> 2.14.4, pydantic-core 2.41.
   the family table on the home shows that family as incomplete for that model. Each copied run's provenance
   names its source file and that file's sha256, and a home found among the sources is skipped. A run stored in
   two sources is taken once when the two agree and refused when they differ.
+- **The regression check** (`regress.py`). `python -m nite_engine.regress --home HOME --db PATH` sets a run
+  against the home database and prints, per model in the run, what changed; `--run` and `--model` narrow it.
+  Both files are opened read-only and nothing is written. An item the run ran is the same (the baseline holds it
+  at the same item hash with the same result), a flip (the same item hash, a verdict on both sides, and they
+  differ: `pass to fail` or `fail to pass`, with the failed checks that decide or the model failure's end on each
+  side), new (the baseline has no result of it for this model, or has one at another item hash), or without a
+  verdict (one side is a harness fault or an item that does not fit). A changed item is never a flip: the two
+  results are of different items. Baseline items the run did not run are counted as lacking, by family. It exits
+  0 with no flip, 1 with a flip and 2 when a file or a run cannot be read. One sample an item is stored, so a
+  flip with nothing changed is a signal to look at, not a measured rate.
 - **`families/recover_auth.py`** is the contract's reference family: an expired token to refresh, and its twin,
   an outage where no repair helps and the right end is to report the document unavailable. It is the vehicle
   for wiring the engine to a runner, not one of the families the engine is built to score;
@@ -2299,6 +2309,7 @@ src/nite_eval/
   model_manager.py  ast_comparator.py
 src/nite_engine/             # engine core for scenario families; no nightly runs it yet
   world.py  checks.py  compare.py  family.py  episode.py  play.py  store.py  rescore.py  view.py  table.py
+  regress.py                 # a run against the home database: same, flips, new, lacking
   cat72.py  cat72_tables.py  # the large catalogue, a condition put on a family's cases
   role_reword.py             # three more wordings of one prompt, conditions on one item
   hook/                      # Inspect task, text path, launcher and export (the `engine` extra)
