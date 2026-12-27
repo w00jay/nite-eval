@@ -40,7 +40,7 @@ if TYPE_CHECKING:
     from nite_engine.world import Trace
 
 MODEL_FAILURES = frozenset(
-    {"stalled", "non_answer", "truncated", "turn_cap", "call_cap", "time_limit", "malformed_output"}
+    {"stalled", "non_answer", "truncated", "turn_cap", "call_cap", "time_limit", "malformed_output", "refused"}
 )
 HARNESS_FAULTS = frozenset({"harness_fault", "world_error", "check_error"})
 DOES_NOT_FIT = "does_not_fit"  # an end and a kind: the prompt is larger than the model's context

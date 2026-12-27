@@ -12,7 +12,7 @@ build, and it is never scored by the checks of another. Otherwise:
 
 - an end the world can see (answered, stalled, non_answer, truncated, turn_cap, call_cap) is `replayed`, and
   must come out as it did live, else the item is `diverged`;
-- an end set from outside the world (time_limit, malformed_output) is `carried` from the record after the
+- an end set from outside the world (time_limit, malformed_output, refused) is `carried` from the record after the
   stored turns replay; the checks are evaluated on the replayed trace, and the item cannot pass;
 - a harness fault is `carried` with no check rows, excluded, and stays owed (`store.owed`);
 - an item that does not fit (`does_not_fit`) is `carried` the same way, with no check rows; it is not owed a run.
@@ -44,7 +44,7 @@ if TYPE_CHECKING:
 
     from nite_engine.family import Case, Family
 
-STOPPED = frozenset({"time_limit", "malformed_output"})  # set by Episode.stop(), from outside the world
+STOPPED = frozenset({"time_limit", "malformed_output", "refused"})  # set by Episode.stop(), from outside the world
 CARRIED = HARNESS_FAULTS | {DOES_NOT_FIT}  # ends with no verdict: carried as they are, never replayed
 REPO = Path(__file__).resolve().parents[2]
 

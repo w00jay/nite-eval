@@ -3,12 +3,14 @@
 The loop asks the model for one turn at a time, hands the turn to the episode, and sends back what the episode
 returns: a result per call that ran, each with its call's id, or a released user reply. So the end rule is the
 episode's: replaying an item's stored turns through `play()` gives the same end for every end the world can
-see. Three ends come from outside the world, and cannot be reproduced by replaying turns, so a re-score has to
+see. Four ends come from outside the world, and cannot be reproduced by replaying turns, so a re-score has to
 carry them from the record:
 
 - the case's wall time, cut through a request in flight: `time_limit`, a model failure;
 - the server refusing the model's output (llama-server's 500 naming the format the output did not match):
   `malformed_output`, a model failure;
+- a hosted model's provider marking its reply as a refusal: `refused`, a model failure. No turn is taken, and the
+  refusing reply is kept in the log as a request that did not become one;
 - the server refusing a request because its prompt is larger than the model's context (llama-server's 400 of
   type `exceed_context_size_error`): `does_not_fit`, with no verdict, in no count;
 - a `WorldError` or `CheckError`: a harness fault, recorded with its kind and excluded from scoring.
@@ -44,6 +46,7 @@ if TYPE_CHECKING:
 STORE_KEY = "nite_engine"
 TRUNCATED = ("max_tokens", "model_length")
 REJECTIONS = ("model produced output that does not match",)
+REFUSAL = "content_filter"  # Inspect's stop reason for a reply the model's provider marks as a refusal
 TOO_LONG = "exceed_context_size_error"  # llama-server's error type for a prompt at or over the slot's context
 
 
@@ -101,6 +104,14 @@ def rejection(exc: BaseException) -> tuple[str, str] | None:
     return None
 
 
+def refusal_words(out) -> str:
+    """What a refusing reply says of itself: the provider's category and explanation where it gives them, and any
+    text."""
+    details = getattr(out.choices[0], "stop_details", None) if out.choices else None
+    parts = [getattr(details, k, None) for k in ("category", "explanation")] + [out.message.text]
+    return "; ".join(str(p) for p in parts if p) or "the model refused"
+
+
 @solver
 def family_loop(family: Family, wall_seconds: float | None = None):
     async def solve(state: TaskState, generate: Generate) -> TaskState:
@@ -120,6 +131,10 @@ def family_loop(family: Family, wall_seconds: float | None = None):
                             raise
                         episode.stop(refused[0])
                         fault = refused[1]
+                        break
+                    if out.stop_reason == REFUSAL:  # no turn is taken: the item ends as the model's refusal
+                        episode.stop("refused")
+                        fault = refusal_words(out)
                         break
                     msg = out.message
                     state.messages.append(msg)

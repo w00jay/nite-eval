@@ -27,6 +27,17 @@ file above the checkout could set variables for a run. Every path into Inspect t
 `run`, and `run` and `launch` refuse when that walk would find a non-empty `.env`, before any request or log; an
 empty one, or none, is accepted. `allow_dotenv=True` (`--allow-dotenv`) lets one through on purpose. `main()`
 exits 3 on a refusal and prints the file's path, never its contents.
+
+`--path api` runs a hosted Anthropic model instead (`api_path`), named by its API id and not looked up in the
+config. Nothing is loaded and none of the llama settings above is sent. It needs `--effort` and `--max-cost`, and
+the key in the environment by way of `hook.api_key run`:
+
+    python -m nite_engine.hook.api_key run --scan results/api -- python -m nite_engine.hook.launch \\
+        --family gated_alert --model claude-haiku-5-5 --path api --effort medium --max-cost 2 \\
+        --log-dir results/api/logs --db results/api/api.db
+
+The JSON then also holds `spent_usd` and `max_cost_usd`. Exit 3 as well when the key is missing or did not come
+through the wrapper, and 5 when the cap was reached: the items not started are harness faults, excluded and owed.
 """
 
 from __future__ import annotations
@@ -47,7 +58,8 @@ from nite_engine import store
 from nite_engine.episode import UNSCORED
 from nite_engine.families import registered
 from nite_engine.family import CONDITIONS
-from nite_engine.hook import native_path, text_path  # noqa: F401  (register "nite-native" and "nite-text")
+from nite_engine.hook import api_path, native_path, text_path  # noqa: F401  (the last two register model APIs)
+from nite_engine.hook.api_prices import PRICES, dollars
 from nite_engine.hook.export import ExportError, export_log
 from nite_engine.hook.task import STORE_KEY, family_task
 from nite_eval.model_manager import warm_up_model
@@ -57,7 +69,7 @@ if TYPE_CHECKING:
 
     from nite_engine.family import Family
 
-PATHS = ("native", "text")
+PATHS = ("native", "text", "api")
 LOAD_TIMEOUT = 600.0
 
 
@@ -105,8 +117,10 @@ def request_config(entry: dict) -> GenerateConfig:
     return GenerateConfig(temperature=0, max_retries=0, max_connections=1, extra_body=body)
 
 
-def make_model(name: str, path: str, base_url: str, entry: dict) -> Model:
+def make_model(name: str, path: str, base_url: str | None, entry: dict) -> Model:
     """`native`: the server parses tool calls and gets a `tools` field (`native_path`). `text`: see `text_path`."""
+    if path == "api":  # a hosted model: no llama settings, and `base_url` is None but in a test
+        return api_path.make(name, entry["effort"], entry["max_cost"], base_url, entry.get("api_key"))
     config = request_config(entry)
     if path == "native":
         return get_model(f"nite-native/local/{name}", base_url=base_url, api_key="local", config=config, max_retries=0)
@@ -129,11 +143,17 @@ def load(name: str, base_url: str, timeout: float = LOAD_TIMEOUT) -> float:
     return time.monotonic() - start
 
 
-def launch(family: Family, name: str, path: str, base_url: str, entry: dict, log_dir: str | Path, **kw: Any):
+def launch(family: Family, name: str, path: str, base_url: str | None, entry: dict, log_dir: str | Path, **kw: Any):
     """Load the model, then run the family against it. A failed load raises `LoadError` before any item runs."""
     refuse_dotenv(kw.get("allow_dotenv", False))
-    seconds = load(name, base_url, kw.pop("load_timeout", LOAD_TIMEOUT))
-    return seconds, run(family, make_model(name, path, base_url, entry), log_dir, **kw)
+    timeout = kw.pop("load_timeout", LOAD_TIMEOUT)
+    if path != "api":
+        seconds = load(name, base_url or "", timeout)
+        return seconds, run(family, make_model(name, path, base_url, entry), log_dir, **kw)
+    model = make_model(name, path, base_url, entry)  # nothing to load; refuses a key the wrapper did not set
+    log = run(family, model, log_dir, **kw)
+    entry["spent"] = api_path.spent(model)
+    return 0.0, log
 
 
 def run(
@@ -197,10 +217,17 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--load-timeout", type=float, default=LOAD_TIMEOUT)
     p.add_argument("--allow-dotenv", action="store_true", help="let Inspect load a non-empty .env it finds")
     p.add_argument("--db", help="export the run into this results database afterwards")
+    p.add_argument("--effort", choices=api_path.EFFORTS, help="--path api: the effort level, required")
+    p.add_argument("--max-cost", type=dollars, metavar="USD", help="--path api: stop at this spend; required")
     which.add_argument("--owed", metavar="DB", help="run only the items this database lists as owed for the model")
     a = p.parse_args(argv)
     family = next(f for f in registered() if f.name == a.family)
-    entry, url = model_entry(a.model, a.config), a.base_url or default_base_url(a.config)
+    if a.path == "api":  # named by its API id, not looked up in the config: the nightly runs what the config lists
+        if a.effort is None or a.max_cost is None or a.model not in PRICES:
+            p.error(f"--path api needs --effort, --max-cost and a priced model ({', '.join(sorted(PRICES))})")
+        entry, url = {"effort": a.effort, "max_cost": a.max_cost}, a.base_url
+    else:
+        entry, url = model_entry(a.model, a.config), a.base_url or default_base_url(a.config)
     cases = a.cases
     if a.owed:
         conn = store.connect(a.owed)
@@ -220,8 +247,11 @@ def main(argv: list[str] | None = None) -> int:
     except LoadError as e:
         print(json.dumps({"status": "load_failed", "model": a.model, "error": str(e), "items": []}, indent=1))
         return 2
+    except api_path.CredentialError as e:
+        print(json.dumps({"status": "no_credential", "model": a.model, "error": str(e), "items": []}, indent=1))
+        return 3
     out = {"status": log.status, "model": a.model, "load_seconds": round(seconds, 3), "log": log.location,
-           "items": item_results(log)}  # fmt: skip
+           "items": item_results(log)} | entry.get("spent", {})  # fmt: skip
     exported = True
     if a.db:
         try:
@@ -229,6 +259,8 @@ def main(argv: list[str] | None = None) -> int:
         except ExportError as e:
             out["export_error"], exported = str(e), False
     print(json.dumps(out, indent=1))
+    if out.get("spent_usd", 0) >= out.get("max_cost_usd", float("inf")):
+        return 5  # the cap was reached: the items not started are harness faults, owed
     return 0 if log.status == "success" and exported else 1
 
 

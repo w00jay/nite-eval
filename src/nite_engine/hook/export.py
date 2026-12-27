@@ -37,7 +37,8 @@ from inspect_ai.log import EvalLog, read_eval_log
 from nite_engine import store
 from nite_engine.episode import UNSCORED
 from nite_engine.families import registered
-from nite_engine.hook.task import STORE_KEY, TRUNCATED, tool_infos
+from nite_engine.hook import api_store
+from nite_engine.hook.task import REFUSAL, STORE_KEY, TRUNCATED, tool_infos
 from nite_eval.results_db import ResultsDB
 
 if TYPE_CHECKING:
@@ -46,7 +47,7 @@ if TYPE_CHECKING:
     from nite_engine.family import Family
 
 TIMINGS = ("prompt_n", "prompt_ms", "predicted_n", "predicted_ms", "cache_n")
-NOT_SETTINGS = ("messages", "tools", "model", "extra_headers", "extra_body")
+NOT_SETTINGS = ("messages", "tools", "model", "extra_headers", "extra_body", "system")  # system: the api path's
 
 
 HASHES = {True: "logged: as the item ran",
@@ -60,7 +61,8 @@ class ExportError(RuntimeError):
 
 def model_and_path(model: str) -> tuple[str, str]:
     # openai-api: Inspect's own class, which the native path used before `native_path`
-    prefixes = (("nite-native/local/", "native"), ("openai-api/local/", "native"), ("nite-text/", "text"))
+    prefixes = (("nite-native/local/", "native"), ("openai-api/local/", "native"), ("nite-text/", "text"),
+                ("nite-api/", api_store.PATH))  # fmt: skip
     for prefix, path in prefixes:
         if model.startswith(prefix):
             return model.removeprefix(prefix), path
@@ -151,7 +153,8 @@ def _item(sample: Any, family: Family, key: dict, wall_seconds: float | None, pa
         record = {"end": "harness_fault", "kind": "harness_fault", "fault": sample.error.message if sample.error
                   else "no record", "result": None, "trace": None, "passed": False}  # fmt: skip
     events = [e for e in sample.events if e.event == "model"]
-    done = [e for e in events if e.error is None and e.output is not None and e.output.choices]
+    done = [e for e in events if e.error is None and e.output is not None and e.output.choices
+            and e.output.stop_reason != REFUSAL]  # a refusal is a reply but not a turn  # fmt: skip
     conv = _conversation(sample.messages)
     trace = record["trace"]
     if len(done) != len(conv) or (trace is not None and len(trace["turns"]) != len(conv)):
@@ -181,6 +184,9 @@ def _item(sample: Any, family: Family, key: dict, wall_seconds: float | None, pa
     first = next((e for e in events if e.call is not None), None)
     req = first.call.request if first else {}
     msgs = req.get("messages") or [{"content": m.text} for m in sample.messages[:2]]
+    hosted = path == api_store.PATH  # its request keeps the system prompt apart from the messages
+    system, ask = api_store.prompt_of(req) if hosted and req else (_text(msgs[0].get("content")),
+                                                                   _text(msgs[1].get("content")))  # fmt: skip
     if logged:
         item_hash, prompt_hash, limits = (sample.metadata[k] for k in ("item_hash", "prompt_hash", "limits"))
     else:
@@ -192,7 +198,7 @@ def _item(sample: Any, family: Family, key: dict, wall_seconds: float | None, pa
         "family": family.name, "case_name": case.case, "paramset": case.paramset,
         "condition": condition, "ability": case.ability,
         "twin": int(case.twin), "item_hash": item_hash, "prompt_hash": prompt_hash,
-        "system_prompt": _text(msgs[0].get("content")), "ask": _text(msgs[1].get("content")),
+        "system_prompt": system, "ask": ask,
         "tools_json": json.dumps(req["tools"]) if req.get("tools") else None,
         "limits_json": json.dumps(limits | ({"wall_seconds": wall_seconds} if wall_seconds else {})),
         "sample_uuid": sample.uuid,
@@ -217,11 +223,15 @@ def _item(sample: Any, family: Family, key: dict, wall_seconds: float | None, pa
         "predicted_ms": _sum(turns, "predicted_ms"), "predicted_n": _sum(turns, "predicted_n"),
         "tools_declared": len(case.world.schemas), "provider": "local",
     }  # fmt: skip
+    api = {}
+    if hosted:
+        api = {"api_turns": api_store.turn_rows(key, events, key["model_name"]), "api_request": req}
+        legacy |= {"provider": api_store.PROVIDER, "cost_usd": _sum(api["api_turns"], "cost_usd")}
     settings = [settings_of(e.call.request) for e in events if e.call is not None and e.call.request]
     if any(s != settings[0] for s in settings):
         raise ExportError(f"{key['task_id']}: the request settings differ between calls")
     return {"item": item, "score": score, "turns": turns, "calls": calls, "legacy": legacy, "epoch": live_epoch,
-            "settings": settings[0] if settings else {}, "logged": logged}  # fmt: skip
+            "settings": settings[0] if settings else {}, "logged": logged} | api  # fmt: skip
 
 
 def _sum(rows: list[dict], col: str) -> Any:
@@ -288,7 +298,7 @@ def export_log(db_path: str | Path, log: EvalLog | str | Path, family: Family | 
             db.register_tasks(r["run_id"], [r["model"]], tasks)
             for i in r["items"]:
                 db.save_task_result(r["run_id"], r["model"], i["item"]["task_id"], weighted_score=None,  # pyright: ignore[reportArgumentType]
-                                    native_tools=r["path"] == "native", **i["legacy"])  # fmt: skip
+                                    native_tools=r["path"] in ("native", api_store.PATH), **i["legacy"])  # fmt: skip
         conn = store.connect(db_path)
         try:
             for r in runs:
@@ -300,6 +310,9 @@ def export_log(db_path: str | Path, log: EvalLog | str | Path, family: Family | 
                             store.insert(conn, "fam_turns", row)
                         for row in i["calls"]:
                             store.insert(conn, "fam_calls", row)
+                    if r["path"] == api_store.PATH:
+                        cap = (log.eval.model_args or {}).get("max_cost")
+                        api_store.write(conn, r["run_id"], r["model"], r["items"], cap)
                 store.add_scoring(conn, r["run_id"], "live", commit, [i["score"] for i in r["items"]],
                                   epoch=r["live_epoch"])  # fmt: skip
         finally:
