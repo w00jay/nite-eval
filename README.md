@@ -1354,6 +1354,24 @@ included: anyio 4.13.0 -> 4.16.0, pydantic 2.12.5 -> 2.14.4, pydantic-core 2.41.
   1. `--legacy-db PATH` adds the model's latest run in a legacy results database, each dimension's mean with a
   failed task as 0, marked legacy: judged tasks are another instrument, and a task the legacy report leaves out of
   a mean is not known to this command, so it is in.
+- **Intake** (`hook/intake.py`). `python -m nite_engine.hook.intake --model M --path native|text --out DIR
+  --gpu-uuid UUID [--home HOME]` takes one model already in the config through the screen and leaves a record,
+  `DIR/intake.json`, written after every step. It stops at the first step whose bar is missed. The steps: the
+  config checks (the model has an entry in the config and in the llama-swap config, the prompt cache is off, the
+  files it names exist, every entry is pinned to the card; a model not in the config is refused with the entry
+  that is missing, and no config is edited); the fit check; the card (its lock, the card idle, llama-swap started);
+  five short smoke items, of which more than half must end with a verdict; the kept families, one launch each,
+  every launch exiting 0 and harness faults under 5% of the items; the release of the card; the export into
+  `DIR/run.db`; the regression check against `--home`, with no flip; a home of this run alone and the model
+  report from it. `--legacy-dir CHECKOUT` then runs the legacy judged tasks once, by that checkout's own
+  `scripts/run_nightly.sh`, and prints the report again with their scores. The card and its lock are held only
+  for the smoke items and the families; the legacy script takes its own locks, the judge's card included.
+  **The fit check is a gap, not a step that passes:** no fit probe is in the tree, so the command stops there
+  unless `--accept-no-fit-check` is given, and then records "gap accepted". `--dry-run` makes the config checks,
+  prints every step with its bar and every command it would run, and runs, locks and writes nothing. The tests
+  put a stub in place of the host, so the order, the bars and the record are tested and the card, the server and
+  a real launch are not: **no model has been run through this command.** It does not make the run the baseline;
+  the home given is left as it is.
 - **`families/recover_auth.py`** is the contract's reference family: an expired token to refresh, and its twin,
   an outage where no repair helps and the right end is to report the document unavailable. It is the vehicle
   for wiring the engine to a runner, not one of the families the engine is built to score;
@@ -2331,6 +2349,7 @@ src/nite_engine/             # engine core for scenario families; no nightly run
   hook/                      # Inspect task, text path, launcher and export (the `engine` extra)
   hook/api_*.py              # the hosted path: key wrapper and leak search, prices and cap, token count, store
   hook/home.py               # one database of each model's latest run of each kept item
+  hook/intake.py             # one model through the screen, step by step, with a record
   families/recover_auth.py   # the contract's reference family
   families/recover_or_observe/  # family 1: world, checks, trajectories
   families/gated_alert/      # family 2
