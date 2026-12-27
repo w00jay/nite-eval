@@ -5,6 +5,9 @@ per-model $/MTok table and accumulated against an optional hard cap that aborts
 the run rather than silently spending.
 
 Prices below are Anthropic first-party list rates (as published 2026-06-24).
+This table stops at the models of that date: it has none of the 5.5 or 5.6 models and no cache rates. The
+scenario-family engine's hosted path does not read it; it has its own table with the date it was checked,
+`nite_engine/hook/api_prices.py`. Sonnet 5 was listed here at $3/$15 until 2026-12-27; the published rate is $2/$10.
 No OpenAI or third-party rates are hardcoded — they are not verified here, so
 those models are reported as UNPRICED (excluded from the total and the cap)
 until rates are supplied under `cost.prices` in eval_config.yaml.
@@ -30,7 +33,7 @@ DEFAULT_PRICES: dict[str, ModelPrice] = {
     "claude-opus-4-8": ModelPrice(5.00, 25.00),
     "claude-opus-4-7": ModelPrice(5.00, 25.00),
     "claude-opus-4-6": ModelPrice(5.00, 25.00),
-    "claude-sonnet-5": ModelPrice(3.00, 15.00),
+    "claude-sonnet-5": ModelPrice(2.00, 10.00),
     "claude-sonnet-4-6": ModelPrice(3.00, 15.00),
     "claude-haiku-4-5": ModelPrice(1.00, 5.00),
 }

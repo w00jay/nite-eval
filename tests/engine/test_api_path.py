@@ -8,6 +8,8 @@ export stores of it beside a local run's rows.
 
 import json
 import sqlite3
+import subprocess
+import sys
 from typing import Any, cast  # noqa: F401
 
 import pytest
@@ -346,3 +348,47 @@ def test_a_local_runs_database_gets_neither_hosted_table(tmp_path):
     tables = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
     assert not tables & set(api_store.TABLES)
     assert conn.execute("SELECT provider, cost_usd FROM task_results").fetchone() == ("local", None)
+
+
+def table_of(db, *args):
+    out = subprocess.run([sys.executable, "-m", "nite_engine.table", "--db", str(db), *args],
+                         capture_output=True, text=True)  # fmt: skip
+    assert out.returncode == 0 and out.stderr == "", out.stderr
+    return out.stdout
+
+
+@pytest.mark.parametrize("form", ["wide", "narrow"])
+def test_the_table_marks_a_hosted_column_and_says_once_that_it_is_in_no_keep_bar(api_stub, tmp_path, form):
+    from nite_engine.families.recover_auth import FAMILY as LOCAL
+    from nite_engine.families.recover_auth import P1
+
+    from .hook_support import scripted
+
+    _, log = go(api_stub(script_of(trajectory("quiet"))), tmp_path, cases=("quiet",))
+    db, _, conn = exported(log, tmp_path)
+    conn.close()
+    local = run(LOCAL, scripted(LOCAL.trajectories("expired_token", P1)[0]), tmp_path / "l", cases=["expired_token"])
+    export_log(db, local)
+    out = table_of(db, "--form", form, "--width", "200")
+    hosted, plain = (f"{MODEL}{table.HOSTED}", "mockllm/model") if form == "wide" else (f"m1{table.HOSTED}", "m2")
+    heads = [line for line in out.splitlines() if line.split() == [hosted, plain]]
+    assert len(heads) == 3, "over the scores and over each of the two families; the local column carries no mark"
+    assert out.count(table.HOSTED_LINE) == 1 and "counted in no keep bar" in table.HOSTED_LINE
+    lines = out.splitlines()
+    assert lines.index(table.HOSTED_LINE) < lines.index(f"== {FAMILY.name}"), "under the table of scores"
+    assert f"  {hosted} {FAMILY.name}: " in out, "the runs shown name the column as it is headed"
+
+
+def test_a_table_of_local_runs_alone_has_no_hosted_mark_or_line(tmp_path):
+    from nite_engine.families.recover_auth import FAMILY as LOCAL
+    from nite_engine.families.recover_auth import P1
+
+    from .hook_support import scripted
+
+    log = run(LOCAL, scripted(LOCAL.trajectories("expired_token", P1)[0]), tmp_path / "logs", cases=["expired_token"])
+    db = tmp_path / "local.db"
+    ResultsDB(db).close()
+    export_log(db, log)
+    for form in ("wide", "narrow"):
+        out = table_of(db, "--form", form)
+        assert table.HOSTED not in out and "hosted" not in out

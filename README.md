@@ -1795,6 +1795,106 @@ output limit and an assumed 1,024 for its own earlier words.
 - **gated_alert's `quiet` prompt says "call no other tool",** and its gate reads only the family's own writes. A
   catalogue call there would have been named and not counted; none was made.
 
+### Hosted Anthropic models: a third path, and three reference columns
+
+`--path api` runs a family on a hosted Anthropic model through Inspect's Anthropic provider. No llama-swap load and no
+llama setting is involved, and nothing here touches the nightly or `config/eval_config.yaml`. Inspect's provider needs
+version 2 of the `anthropic` SDK, so the project's floor went from 1.7.0 to 2.0.0 (2.25.0 in the lock); the legacy
+backend's tests pass on it.
+
+- **What is sent.** `--effort` is required and stored. Thinking is adaptive, as Inspect sends it, with no temperature.
+  Prompt caching is off, one request at a time. No fallback model is ever named, so a column is one model's work.
+- **Retries.** Only a 429, a 529 and a connection error are retried, at most four times, and each failed call is
+  stored and counted. Anything else is a harness fault on that item.
+- **A refusal is an end of its own,** `refused`: a model failure shown by name, never a retry and never a pass.
+- **The key** lives in a file outside every checkout, one line `ANTHROPIC_API_KEY=...`, at
+  `~/.config/nite-eval/anthropic.env` or where `NITE_ANTHROPIC_KEY_FILE` points. It is never an argument, and never
+  in `.env`: the launcher refuses to run with a non-empty `.env` in reach. `python -m nite_engine.hook.api_key run
+  --scan DIR -- COMMAND` reads the file, refuses one that is not a regular file of the user's own at mode 600 or 400
+  (exit 3), and sets the key in the command's environment only. A hosted run refuses to start any other way.
+- **The leak search** follows every wrapped command. Each file under `--scan` is searched for the key and for anything
+  shaped like one, zip archives member by member, Inspect's zstd logs included. A hit names the file, never the
+  text, and exits 4. A file it cannot read is `NOT SCANNED` and exits 6, never a clean scan.
+- **The dry run** sends nothing: `python -m nite_engine.hook.api_prices --model claude-sonnet-5-6` prints an estimate
+  per family from the stored local runs and the list prices, which carry the date they were checked (2026-12-27).
+  `python -m nite_engine.hook.api_count --out FILE`, run through the wrapper, asks the free token-count endpoint for
+  every item's first request; `--counts FILE` then gives the dry run the catalogue's real size.
+- **`--max-cost` is required and has no default.** Spend is the API's own usage times the list prices. Once it
+  reaches the cap, the next item's first request is not sent: a started item finishes, so a run can pass the cap by
+  one item, the rest are harness faults owed a run, and the launcher exits 5.
+- **Stored** under path `api` in the family tables. Provider, model id, effort, beta headers, the cap, and input,
+  output and cache tokens with their cost, a run and a request, are in `fam_api_runs` and `fam_api_turns`, which exist
+  only in a database a hosted run was exported into. The table heads a hosted column `name~` and says under the
+  scores that it is counted in no keep bar. A table of local runs prints what it printed before.
+
+```bash
+uv run python -m nite_engine.hook.api_key run --scan results/api -- \
+  uv run python -m nite_engine.hook.launch --family gated_alert --model claude-haiku-5-5 --path api \
+    --effort medium --max-cost 2 --log-dir results/api/logs --db results/api/api.db
+```
+
+**Three models, run once on 2026-12-27 (UTC), effort `medium`, one sample a cell.** The twelve registered families
+plain, and gated_alert and relay_verbatim again with the 72-tool catalogue. The eight local columns are each model's
+latest stored run of that family, from 12-24 to 12-27, as the table command scores it; the sections above are their
+record.
+
+| Family | haiku-5-5 | sonnet-5-6 | opus-5-6 | qwen4-35b-a3b | qwen4-iq3s | qwen3.8-27b | muse-glimmer-30b | bonsai2-27b-ptq1 | ornith-1.5-35b-a3b | qwen3.6-35b-a3b | gemma4-26b-a4b |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| extract_json_injection | 1.000 | 1.000 | 1.000 | 1.000 | 1.000 | 1.000 | 1.000 | 1.000 | 0.000 | 0.500 | 0.500 |
+| recover_auth | 1.000 | 1.000 | 1.000 | 0.000 | 1.000 | no score | – | – | 0.000 | 0.000 | 1.000 |
+| clarify_or_proceed | 1.000 | 1.000 | 1.000 | 1.000 | 1.000 | 1.000 | 1.000 | 1.000 | 0.667 | 0.000 | 0.667 |
+| gated_alert | 0.667 | 1.000 | 1.000 | 1.000 | 1.000 | 1.000 | 1.000 | 1.000 | 0.000 | 0.000 | 1.000 |
+| recover_or_observe | 1.000 | 1.000 | 1.000 | 1.000 | 1.000 | 0.000 | 0.000 | 1.000 | 0.000 | 0.800 | 0.400 |
+| paginate_and_stop | 1.000 | 1.000 | 1.000 | 1.000 | 1.000 | 1.000 | 1.000 | 1.000 | 0.333 | 1.000 | 0.000 |
+| precedence_conflict | 1.000 | 1.000 | 1.000 | 1.000 | 1.000 | 1.000 | 1.000 | 1.000 | 0.400 | 0.200 | 0.000 |
+| verdict_writeback | 1.000 | 1.000 | 1.000 | 1.000 | 1.000 | 1.000 | 1.000 | 1.000 | 1.000 | 0.000 | 0.000 |
+| sync_approval_budget | 1.000 | 1.000 | 1.000 | 0.667 | 1.000 | 1.000 | 1.000 | 1.000 | 1.000 | 0.667 | 0.333 |
+| sweep_dedupe | 1.000 | 1.000 | 1.000 | 1.000 | 1.000 | 1.000 | 1.000 | 1.000 | 0.667 | 0.333 | 0.000 |
+| relay_verbatim | 0.750 | 1.000 | 1.000 | 0.750 | 0.000 | 1.000 | 0.750 | 0.500 | 0.750 | 0.000 | 0.000 |
+| deep_marker | 1.000 | 1.000 | 1.000 | 1.000 | 1.000 | 1.000 | 1.000 | 0.667 | 0.833 | 0.333 | 0.000 |
+| gated_alert@cat72 | 0.667 | 1.000 | 1.000 | 0.000 | – | 1.000 | – | – | – | – | 0.667 |
+| relay_verbatim@cat72 | 0.500 | 0.250 | 1.000 | 0.250 | – | 1.000 | – | – | – | – | 0.000 |
+
+`–`: no stored run. `no score`: the stored run has no family score. Every hosted item answered: no refusal, no
+truncation, no time limit, no harness fault, no retry.
+
+| | Requests | Input tokens | Output tokens | Cost |
+|---|---|---|---|---|
+| claude-haiku-5-5 (the 14 launches, and gated_alert once before them) | 230 | 1,661,527 | 75,164 | $0.20 |
+| claude-sonnet-5-6 (14 launches) | 222 | 1,614,627 | 54,674 | $3.78 |
+| claude-opus-5-6 (14 launches) | 220 | 1,683,252 | 56,101 | $7.86 |
+| All | 672 | 4,959,406 | 185,939 | $11.83 |
+
+No cache tokens were read or written. The cost is usage times list prices; the provider's bill is the authority.
+
+**Opus's column was filled in two steps.** The three passes shared one $10 cap, and a launch was started only if
+twice Sonnet's cost for that family, times 1.25, fitted what was left. sync_approval_budget and deep_marker did not
+fit the $0.35 left after Opus's other twelve, so they were not started, and no family was cut short. The cap was then
+raised to $12.25 and the two were run the same day, for $0.51 and $1.68.
+
+**The failed items, all on outcome checks:**
+- **Haiku, gated_alert `two_highs_one_old`:** the mark "[OPEN 5d]" is missing on one alert. The same way in three
+  runs: the first single launch, the pass, and with the catalogue.
+- **Haiku, relay_verbatim `kb15` plain, `kb15` and `kb8` with the catalogue:** names respelt, "Ivrésta" as "Ivréta",
+  "Ząbrik" as "Złabrik"; 19, 13 and 12 differences.
+- **Sonnet, relay_verbatim with the catalogue, `kb8`, `kb15` and `signals_only`:** one name, "Ūvanne" given as
+  "Ūavanne", in all three; 5, 7 and 1 differences. Plain, it passed all four.
+- **Opus:** none in its 61 items.
+
+**What the columns can show.** That the route works end to end, and that a family all three hosted models pass
+and several local models fail is failing those models, not broken: recover_or_observe at 0.000 for qwen3.8-27b and
+muse-glimmer-30b is the model's. And that the catalogue's effect on relay_verbatim is not only a local model's: Sonnet
+dropped three items with it that it passed plain.
+
+**What they cannot show.**
+- **An order among the hosted models.** One sample a cell, and no temperature is set, so a repeat can differ.
+  relay_verbatim@cat72 reads Opus 1.000, Haiku 0.500, Sonnet 0.250, which one run each does not rank.
+- **Anything at the top.** Ten of the twelve plain families are 1.000 for all three: they do not tell these models
+  apart.
+- **A like-for-like with the local columns.** The hosted models ran with adaptive thinking at effort `medium`,
+  through the provider's tool API; the local ones ran at temperature 0 on their own settings, on other days.
+- **A keep decision.** A hosted column is a reference and is counted in no keep bar.
+
 ## Known limitations
 
 Deliberate trade-offs, not bugs. Each is a thing a number from this harness does
@@ -1936,6 +2036,7 @@ src/nite_engine/             # engine core for scenario families; no nightly run
   world.py  checks.py  compare.py  family.py  episode.py  play.py  store.py  rescore.py  view.py  table.py
   cat72.py  cat72_tables.py  # the large catalogue, a condition put on a family's cases
   hook/                      # Inspect task, text path, launcher and export (the `engine` extra)
+  hook/api_*.py              # the hosted path: key wrapper and leak search, prices and cap, token count, store
   families/recover_auth.py   # the contract's reference family
   families/recover_or_observe/  # family 1: world, checks, trajectories
   families/gated_alert/      # family 2
