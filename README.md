@@ -1119,10 +1119,10 @@ included: anyio 4.13.0 -> 4.16.0, pydantic 2.12.5 -> 2.14.4, pydantic-core 2.41.
     one (`Reply.rule`); the condition itself is code. The store keeps the reply on its turn, the view prints it
     there, and a re-score replays it: a reply that differs from the stored one makes the item `diverged`.
 - **A condition changes a family's built cases and is asked for by name:** `--condition cat72` on the launcher,
-  `Family.build(case, condition="cat72")` in code. The only one so far is the large catalogue (`cat72.py`): 72
-  invented tools, about 95 KB of schemas, declared round the family's own, to ask whether an ability survives the
-  length of tool list that agents really carry. Three models have run each reviewed family with it, once (see "The
-  large catalogue" and "move_ticket's first run" below).
+  `Family.build(case, condition="cat72")` in code. The one made for more than one family is the large catalogue
+  (`cat72.py`): 72 invented tools, about 95 KB of schemas, declared round the family's own, to ask whether an ability
+  survives the length of tool list that agents really carry. Three models have run each reviewed family with it, once
+  (see "The large catalogue" and "move_ticket's first run" below).
   - **What it adds to a case:** the 72 schemas, with the family's tools among them in their order; a diagnostic,
     `catalogue_calls`; and 40 seconds of wall time a turn, since every request reads the whole list again. The
     system prompt, the ask, the family's own tools and checks and the output limit are the family's.
@@ -1139,6 +1139,11 @@ included: anyio 4.13.0 -> 4.16.0, pydantic 2.12.5 -> 2.14.4, pydantic-core 2.41.
   - **Both tool paths send its schemas whole.** Inspect's own native class takes out `pattern`, the lengths and the
     bounds, so the native path uses a subclass that keeps them (`hook/native_path.py`). No family's own tools use
     any of these, so what a plain item sends has not changed.
+  - **Two more conditions reword one rule of one item** (`role_reword.py`): `reword_a` and `reword_b`, for
+    `recover_or_observe.observe_only` alone. The item lists the only six tools a probe may call, and three models called
+    a seventh. `reword_a` says the same in other words in the last sentence; `reword_b` adds that a fix that needs any
+    other tool is not the probe's to make. They ask whether the failure is the model's or the sentence's. No model has
+    run them yet. They are not scored: a run of one case has no family score.
 - **Every family proves its own checks with no model** (`tests/engine/test_family_contract.py`, run over every
   family in `families/`): at least two valid trajectories per case pass, "Done." and the echoed ask fail,
   always-act fails the twin, never-act fails the base cases, and wrong trajectories each fail exactly the
@@ -2012,6 +2017,7 @@ src/nite_eval/
 src/nite_engine/             # engine core for scenario families; no nightly runs it yet
   world.py  checks.py  compare.py  family.py  episode.py  play.py  store.py  rescore.py  view.py  table.py
   cat72.py  cat72_tables.py  # the large catalogue, a condition put on a family's cases
+  role_reword.py             # two more wordings of one rule, conditions on one item
   hook/                      # Inspect task, text path, launcher and export (the `engine` extra)
   families/recover_auth.py   # the contract's reference family
   families/recover_or_observe/  # family 1: world, checks, trajectories
