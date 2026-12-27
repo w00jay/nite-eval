@@ -7,7 +7,8 @@ The key lives in one file outside every checkout, `~/.config/nite-eval/anthropic
 `NITE_ANTHROPIC_KEY_FILE` names), holding one line, `ANTHROPIC_API_KEY=...`. The file must be a regular file owned
 by the user running the command with mode 600 or 400; anything else is refused before the command starts. The key
 is never an argument: it is set in the command's environment only, so it is in no process list and no shell
-history. It must not go in the checkout's `.env`: the launcher refuses to run when Inspect would load one.
+history. It must not go in the checkout's `.env`: the launcher refuses to run when Inspect would load one. The
+command's environment also gets `NITE_API_KEY_WRAPPED=1`; a hosted run refuses to start without it (`api_path`).
 
 `run` needs at least one `--scan`: after the command ends, whatever it exited with, every file under those paths
 is searched for the key itself and for anything shaped like an Anthropic key. Zip archives are searched member by
@@ -33,6 +34,7 @@ from typing import BinaryIO
 
 ENV_VAR = "ANTHROPIC_API_KEY"
 FILE_VAR = "NITE_ANTHROPIC_KEY_FILE"
+WRAPPED_VAR = "NITE_API_KEY_WRAPPED"  # set to 1 beside the key, so a run can tell it was started here
 DEFAULT_FILE = "~/.config/nite-eval/anthropic.env"
 MODES = (0o600, 0o400)
 SHAPE = re.compile(rb"sk-ant-[A-Za-z0-9_\-]{16,}")  # long enough that the bare prefix in a doc or a test is no hit
@@ -123,7 +125,7 @@ def report(hits: list[tuple[str, str]]) -> None:
 def run(command: list[str], scan_paths: list[Path], path: Path | None = None) -> int:
     """Run `command` with the key in its environment, then scan. The command's status, or 4 on a hit."""
     key = load_key(path)
-    status = subprocess.run(command, env={**os.environ, ENV_VAR: key}, check=False).returncode
+    status = subprocess.run(command, env={**os.environ, ENV_VAR: key, WRAPPED_VAR: "1"}, check=False).returncode
     hits = scan([p for p in scan_paths if p.exists()], key)
     missing = [str(p) for p in scan_paths if not p.exists()]
     report(hits)
