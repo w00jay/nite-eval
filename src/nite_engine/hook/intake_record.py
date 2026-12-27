@@ -78,3 +78,9 @@ def checked_against(facts: dict) -> str:
         f"{facts.get('regression') or 'no regression line'}\n"
         "The home named at the top of this page is the home of this run alone, not the baseline.\n"
     )
+
+
+def fit_lines(facts: dict) -> str:
+    """The page's line on the fit as this run measured it; the report itself reads no fit."""
+    fit = next((s["why"] for s in facts["steps"] if s["name"] == "fit"), None)
+    return f"fit at intake: {fit}\n" if fit else ""

@@ -14,19 +14,30 @@ pytest.importorskip("inspect_ai")
 
 from nite_engine.families import registered  # noqa: E402
 from nite_engine.hook import intake, intake_host, intake_record  # noqa: E402
+from nite_eval import gpu_check as gpu  # noqa: E402
 
 CARD = "GPU-aaaaaaaa-0000-0000-0000-000000000000"
 KEPT = [f.name for f in registered()]
 CASES = {f.name: list(f.cases) for f in registered()}
 SMOKED = dict(intake.SMOKE)
 N = sum(len(c) for c in CASES.values())
+FITS = {
+    "loaded": True,
+    "load_seconds": 12.5,
+    "used_mib": 19000,
+    "total_mib": 24576,
+    "headroom_mib": 5300,
+    "on_card": 1,
+    "elsewhere": [],
+}
 
 
 class Stub(intake.Host):
     """Stands in for the host. `answers` maps a step's word to (exit code, launcher items or text)."""
 
-    def __init__(self, answers=None, card_problem=None, raises=None, slow=None):
+    def __init__(self, answers=None, card_problem=None, raises=None, slow=None, fit=None):
         super().__init__()
+        self.fit = fit or FITS
         self.calls, self.answers, self.card_problem, self.raises = [], answers or {}, card_problem, raises
         self.slow, self.timeouts, self.cases = slow, [], {}
 
@@ -37,6 +48,13 @@ class Stub(intake.Host):
     def release_card(self):
         self.calls.append("release_card")
         return None
+
+    def measure_fit(self, plan, timeout):
+        self.calls.append("measure_fit")
+        self.fit_asked = (plan["model"], timeout)
+        if self.raises == "measure_fit":
+            raise RuntimeError("the host broke")
+        return dict(self.fit)
 
     def command(self, argv, cwd=None, env=None, timeout=None):
         is_module = len(argv) > 2 and argv[1] == "-m"
@@ -75,13 +93,14 @@ def host(tmp_path):
         "target:\n  base_url: http://127.0.0.1:9\n  llama_swap_config: swap.yaml\nmodels:\n  - name: m\n  - name: n\n"
     )
     (tmp_path / "swap.yaml").write_text(
-        f"models:\n  m:\n    cmd: llama-server --no-cache-prompt\n    env:\n      - CUDA_VISIBLE_DEVICES={CARD}\n"
+        "models:\n  m:\n    cmd: llama-server --ctx-size 65536 --no-cache-prompt\n"
+        f"    env:\n      - CUDA_VISIBLE_DEVICES={CARD}\n"
     )
     (tmp_path / "home.db").write_text("")
     return tmp_path
 
 
-def args(host, *extra, model="m", fit=True):
+def args(host, *extra, model="m", fit=False):
     base = ["--model", model, "--path", "native", "--out", str(host / "out"), "--config", str(host / "eval.yaml"),
             "--swap-config", str(host / "swap.yaml"), "--swap-bin", "/bin/true", "--gpu-uuid", CARD,
             "--home", str(host / "home.db")]  # fmt: skip
@@ -101,14 +120,13 @@ def test_a_whole_intake_runs_the_steps_in_order_and_holds_the_card_only_round_th
     stub = Stub()
     assert intake.main(args(host), runner=stub) == 0
     smoke = [f"smoke:{f}" for f, _ in intake.SMOKE]
-    assert stub.words == ["take_card", *smoke, *[f"launch:{f}" for f in KEPT], "release_card", "export", "regress",
-                          "home", "model_report"]  # fmt: skip
+    assert stub.words == ["take_card", "measure_fit", *smoke, *[f"launch:{f}" for f in KEPT], "release_card", "export",
+                          "regress", "home", "model_report"]  # fmt: skip
     rec = record(host)
     assert rec["verdict"] == "completed" and rec["model"] == "m"
-    assert [s["name"] for s in rec["steps"]] == ["config", "fit", "card", "smoke", "families", "release", "export",
+    assert [s["name"] for s in rec["steps"]] == ["config", "card", "fit", "smoke", "families", "release", "export",
                                                  "regress", "report"]  # fmt: skip
-    assert [s["status"] for s in rec["steps"]] == ["passed", "gap accepted", *["passed"] * 7]
-    assert "no fit probe" in step(rec, "fit")["why"]
+    assert [s["status"] for s in rec["steps"]] == ["passed"] * 9
     assert step(rec, "families")["why"] == (
         f"{len(KEPT)} launches exited 0; 58 items, 5 of them from the smoke step, 0 harness faults"
     )
@@ -142,14 +160,53 @@ def test_a_swap_entry_with_the_cache_on_or_on_another_card_is_refused(host):
     assert "--no-cache-prompt" in why and "pins CUDA_VISIBLE_DEVICES=GPU-bbbbbbbb-1111" in why
 
 
-def test_the_fit_check_is_a_named_gap_that_only_the_flag_passes(host):
+def test_the_fit_step_loads_the_model_once_on_the_card_and_records_what_the_load_took(host):
     stub = Stub()
-    assert intake.main(args(host, fit=False), runner=stub) == 1
-    assert stub.calls == []
+    assert intake.main(args(host), runner=stub) == 0
+    assert stub.words[:3] == ["take_card", "measure_fit", f"smoke:{intake.SMOKE[0][0]}"]
+    assert stub.words.count("measure_fit") == 1 and stub.fit_asked == ("m", 600.0)
     rec = record(host)
-    assert rec["verdict"].startswith("stopped at fit") and step(rec, "fit")["status"] == "missed"
-    assert "--accept-no-fit-check" in step(rec, "fit")["why"]
-    assert [s["name"] for s in rec["steps"]] == ["config", "fit"]
+    assert rec["fit"] == FITS | {"context": 65536}
+    assert step(rec, "fit") | {"at": 0} == {
+        "name": "fit", "status": "passed", "at": 0, "commands": [],
+        "why": "loaded in 12.5 s at context 65536; 19000 MiB used on the card, 5300 of 24576 MiB free; "
+               "nothing started on another card",
+    }  # fmt: skip
+    assert "fit at intake: loaded in 12.5 s at context 65536" in (host / "out" / "report.txt").read_text()
+
+
+@pytest.mark.parametrize(
+    ("fit", "why"),
+    [
+        ({"loaded": False, "error": "m did not load at http://127.0.0.1:9/v1"},
+         "the model did not load: m did not load at http://127.0.0.1:9/v1"),
+        (FITS | {"elsewhere": [{"pid": 77, "card": "GPU-bbbbbbbb", "mib": 2048}]},
+         "1 process started on another card during the load: PID 77 on GPU-bbbbbbbb, 2048 MiB"),
+        (FITS | {"on_card": 0, "used_mib": 0}, "no process computes on the card after the load"),
+    ],
+)  # fmt: skip
+def test_a_load_that_fails_or_lands_elsewhere_stops_the_intake_at_fit_with_the_card_released(host, fit, why):
+    stub = Stub(fit=fit)
+    assert intake.main(args(host), runner=stub) == 1
+    assert stub.words == ["take_card", "measure_fit", "release_card"]
+    rec = record(host)
+    assert rec["verdict"] == f"stopped at fit: {why}"
+    assert step(rec, "fit")["status"] == "missed" and step(rec, "release")["status"] == "passed"
+    assert rec["fit"]["context"] == 65536
+
+
+def test_the_old_flag_is_still_taken_and_changes_nothing(host, capsys):
+    stub = Stub()
+    assert intake.main(args(host, fit=True), runner=stub) == 0
+    assert "measure_fit" in stub.words and step(record(host), "fit")["status"] == "passed"
+    assert "--accept-no-fit-check is no longer needed" in capsys.readouterr().out
+
+
+def test_a_host_that_breaks_in_the_fit_step_is_recorded_there(host):
+    stub = Stub(raises="measure_fit")
+    assert intake.main(args(host), runner=stub) == 1
+    assert stub.words[-1] == "release_card"
+    assert record(host)["verdict"] == "stopped at fit: RuntimeError: the host broke"
 
 
 def test_a_card_that_cannot_be_taken_stops_it_before_any_launch(host):
@@ -236,12 +293,11 @@ def test_a_dry_run_prints_every_launch_runs_none_and_writes_nothing(host, capsys
     launches = [x for x in out.splitlines() if "nite_engine.hook.launch" in x]
     assert len(launches) == len(intake.SMOKE) + len(KEPT)
     assert all("--model m --path native" in x for x in launches)
-    for word in ("config: passed", "fit: gap accepted", "card:", "release:", "nite_engine.hook.export",
+    for word in ("config: passed", "fit: load m once", "card:", "release:", "nite_engine.hook.export",
                  "nite_engine.regress", "nite_engine.hook.home", "nite_engine.model_report", "DRY RUN"):  # fmt: skip
         assert word in out, word
     assert "--listen 127.0.0.1:9" in out and "GPU-aaaaaaaa.lock" in out
-    assert intake.main(args(host, "--dry-run", fit=False), runner=stub) == 0
-    assert "fit: WOULD STOP HERE" in capsys.readouterr().out
+    assert out.index("card:") < out.index("fit: load m once") < out.index("smoke:")
 
 
 def test_a_record_is_left_and_the_card_released_when_the_host_breaks(host):
@@ -280,7 +336,7 @@ def test_each_step_is_printed_as_it_starts_and_ends_with_progress_inside_the_fam
     assert intake.main(args(host), runner=Watching()) == 0
     out = capsys.readouterr().out.splitlines()
     said = [x.split(" ", 1)[1] for x in out[:-1]]  # each line begins with the time; the last is the verdict
-    for name in ("config", "fit", "card", "smoke", "families", "release", "export", "regress", "report"):
+    for name in ("config", "card", "fit", "smoke", "families", "release", "export", "regress", "report"):
         started, ended = said.index(f"{name}: started"), next(i for i, x in enumerate(said) if x.startswith(f"{name}: "
                                                               ) and not x.endswith("started"))  # fmt: skip
         assert started < ended, name
@@ -292,7 +348,7 @@ def test_each_step_is_printed_as_it_starts_and_ends_with_progress_inside_the_fam
     # the record on disk already says what is going on while a launch runs
     during = seen[len(intake.SMOKE) + 1]
     assert during["verdict"] == "running" and during["doing"].startswith(f"families: launch 2 of {len(KEPT)}")
-    assert [s["name"] for s in during["steps"]] == ["config", "fit", "card", "smoke"]
+    assert [s["name"] for s in during["steps"]] == ["config", "card", "fit", "smoke"]
 
 
 def test_the_record_holds_the_server_command_the_baseline_the_passed_count_and_the_regression_line(host):
@@ -335,7 +391,7 @@ def test_the_time_on_the_card_has_a_cap_of_its_own_and_reaching_it_stops_the_run
     a[5] = str(host / "out2")
     assert intake.main(a, runner=spent) == 1
     assert spent.words == ["take_card", "release_card"]
-    assert json.loads((host / "out2" / "intake.json").read_text())["verdict"].startswith("stopped at smoke: the cap")
+    assert json.loads((host / "out2" / "intake.json").read_text())["verdict"].startswith("stopped at fit: the cap")
 
 
 def test_a_time_estimate_from_the_baseline_is_printed_at_the_start_or_said_to_be_missing(host, capsys, monkeypatch):
@@ -366,3 +422,23 @@ def test_the_release_says_so_when_the_card_is_not_clear_after_the_server_has_gon
     assert h.release_card() == f"the card is not clear after the release: processes [4242] still compute on {CARD}"
     monkeypatch.setattr(h, "_computing", lambda uuid: [])
     assert h.release_card() is None
+
+
+def test_the_host_reads_the_load_and_the_card_from_the_driver_and_names_what_started_elsewhere(monkeypatch):
+    other = "GPU-bbbbbbbb-1111-1111-1111-111111111111"
+    procs = [[gpu.Process(5, other, 900, "old")], [gpu.Process(5, other, 900, "old"), gpu.Process(9, CARD, 19000, "s"),
+                                                   gpu.Process(11, other, 2048, "s")]]  # fmt: skip
+    monkeypatch.setattr(intake_host.gpu_check, "list_compute_processes", lambda: procs.pop(0))
+    monkeypatch.setattr(intake_host.gpu_check, "list_gpus", lambda: [gpu.Gpu(1, CARD, "card", 24576, 19276)])
+    monkeypatch.setattr(intake_host, "load", lambda name, base, timeout: 12.54)
+    plan = {"model": "m", "gpu_uuid": CARD, "base_v1": "http://127.0.0.1:9/v1"}
+    assert intake_host.Host().measure_fit(plan, 600.0) == FITS | {
+        "elsewhere": [{"pid": 11, "card": "GPU-bbbbbbbb", "mib": 2048}]
+    }
+
+    def fails(name, base, timeout):
+        raise intake_host.LoadError("m did not load")
+
+    monkeypatch.setattr(intake_host, "load", fails)
+    monkeypatch.setattr(intake_host.gpu_check, "list_compute_processes", list)
+    assert intake_host.Host().measure_fit(plan, 600.0) == {"loaded": False, "error": "m did not load"}

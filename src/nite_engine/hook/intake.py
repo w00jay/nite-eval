@@ -1,7 +1,7 @@
 """Intake: take one model already in the config through the screen, in one command, and leave a record.
 
     python -m nite_engine.hook.intake --model M --path native|text --out DIR --gpu-uuid UUID
-        [--home HOME] [--accept-no-fit-check] [--legacy-dir CHECKOUT] [--dry-run]
+        [--home HOME] [--legacy-dir CHECKOUT] [--dry-run]
         [--config config/eval_config.yaml] [--swap-config PATH] [--swap-bin PATH] [--card-minutes 180]
 
 DIR must not exist. The steps, in order; the command stops at the first whose bar is missed. `DIR/intake.json` is
@@ -15,11 +15,15 @@ model, or says that it has none (`hook/intake_record.py`).
   the prompt cache off, every file it names exists, every entry is pinned to the card named, and no non-empty
   `.env` is in reach of the launcher. A model not in the config is refused, saying which entry is missing; this
   command edits no config.
-- fit: a named gap. No fit probe is in this tree, so nothing measures whether the model fits the card at the
-  context the config gives it. The step is missed unless `--accept-no-fit-check` is given, and then it is recorded
-  as a gap accepted, never as passed.
 - card: take the card's lock (the file the nightly and the day jobs lock), see that nothing is computing on the
   card, start llama-swap on it and wait for it to answer.
+- fit: have the server load the model, at the context its llama-swap entry gives it, and read from the driver
+  what that took: the seconds, the memory its processes use on the card, what the card has left, and any compute
+  process that started on another card meanwhile (`fit` in the record). Bar: the model loads, a process of it
+  computes on the card, and nothing started on another card. This is the run's one load: the launches after it
+  find the model loaded. It is a short check and not the fit probe, which measures speed, a filled context and a
+  larger one and stays a tool of its own. `--accept-no-fit-check`, from when this step was a gap, is still taken
+  and does nothing.
 - smoke: five short items, one of each of five families (`SMOKE`). Bar: more than half end with a verdict, which
   says the path, the template and the tools work before 58 items are spent on finding out that they do not.
 - families: every kept family, one launch each (`hook.launch`), without the five items the smoke step has run:
@@ -61,7 +65,7 @@ import yaml
 
 from nite_engine.families import registered
 from nite_engine.hook.intake_host import Host
-from nite_engine.hook.intake_record import Record, checked_against, estimate, now
+from nite_engine.hook.intake_record import Record, checked_against, estimate, fit_lines, now
 from nite_engine.hook.launch import PATHS, dotenv_in_reach
 from nite_eval import config_check, gpu_check
 
@@ -73,12 +77,9 @@ SMOKE = (  # the quickest stored item of each of five families, by the eight loc
     ("recover_or_observe", "renamed_id"),
 )
 FAULT_BAR = 0.05
-FIT_GAP = (
-    "no fit probe is in this tree, so whether the model fits the card at its context is not measured; "
-    "pass --accept-no-fit-check to go on without it"
-)
+LOAD_SECONDS = 600.0
 LEGACY_DB = "results/runs/eval_results.db"
-PASSED, MISSED, SKIPPED, GAP = "passed", "missed", "skipped", "gap accepted"
+PASSED, MISSED, SKIPPED = "passed", "missed", "skipped"
 
 
 class CardCap(Exception):  # noqa: N818  (a stop the record words itself, not an error to name)
@@ -152,7 +153,8 @@ def plan_of(a: argparse.Namespace) -> dict:
         else None,
         "home": _py("nite_engine.hook.home", "--out", str(out / "home.db"), str(out / "run.db")),
         "report": report,
-        "fit_accepted": a.accept_no_fit_check,
+        "fit_flag": a.accept_no_fit_check,
+        "base_v1": f"{base}/v1",
         "timeout": a.launch_timeout,
         "legacy_dir": str(legacy_dir) if legacy_dir else None,
         "legacy": [str(legacy_dir / "scripts/run_nightly.sh")] if legacy_dir else None,
@@ -201,6 +203,28 @@ def _verdicts(stdout: str) -> tuple[list[dict], str | None]:
     return out.get("items") or [], out.get("log")
 
 
+def _context(plan: dict) -> int | None:
+    """The context the model's llama-swap entry asks for, or None when its command names none."""
+    cmd = str(config_check._load_entries(Path(plan["swap_config"]))[0].get(plan["model"], {}).get("cmd", "")).split()
+    at = cmd.index("--ctx-size") if "--ctx-size" in cmd else cmd.index("-c") if "-c" in cmd else None
+    return int(cmd[at + 1]) if at is not None and cmd[at + 1 : at + 2] and cmd[at + 1].isdigit() else None
+
+
+def fit_verdict(facts: dict) -> tuple[str, str]:
+    """The fit step's bar: the model loaded, it computes on the card, and nothing started on another card."""
+    if not facts.get("loaded"):
+        return MISSED, f"the model did not load: {facts.get('error')}"
+    if spilt := facts["elsewhere"]:
+        where = "; ".join(f"PID {p['pid']} on {p['card']}, {p['mib']} MiB" for p in spilt)
+        return MISSED, f"{len(spilt)} process{'es' * (len(spilt) > 1)} started on another card during the load: {where}"
+    if not facts["on_card"]:
+        return MISSED, "no process computes on the card after the load"
+    return PASSED, (
+        f"loaded in {facts['load_seconds']} s at context {facts['context']}; {facts['used_mib']} MiB used on the card, "
+        f"{facts['headroom_mib']} of {facts['total_mib']} MiB free; nothing started on another card"
+    )
+
+
 def run(plan: dict, host: Host, rec: Record) -> str | None:  # noqa: C901, PLR0912, PLR0915
     """Run the steps, each said as it starts and recorded as it ends. Returns the step it stopped at, or None."""
     done: list[dict] = []
@@ -231,17 +255,22 @@ def run(plan: dict, host: Host, rec: Record) -> str | None:  # noqa: C901, PLR09
     problems = config_problems(plan)
     if step("config", MISSED if problems else PASSED, "; ".join(problems)):
         return "config"
-    begin("fit")
-    if step("fit", GAP if plan["fit_accepted"] else MISSED, FIT_GAP):
-        return "fit"
     logs: list[str] = []
     stopped, crash = None, None
     try:
         begin("card")
         problem = host.take_card(plan)
-        deadline = time.monotonic() + plan["card_minutes"] * 60
+        due = deadline = time.monotonic() + plan["card_minutes"] * 60
         stopped = step("card", MISSED if problem else PASSED, problem or f"lock {plan['lock']}")
         items: list[dict] = []
+        if not stopped:
+            begin("fit")
+            if (left := due - time.monotonic()) <= 0:
+                raise CardCap
+            facts = host.measure_fit(plan, min(LOAD_SECONDS, left)) | {"context": _context(plan)}
+            rec.set(fit=facts)
+            status, why = fit_verdict(facts)
+            stopped = step("fit", status, why)
         if not stopped:
             begin("smoke")
             for argv in plan["smoke"]:
@@ -329,7 +358,7 @@ def run(plan: dict, host: Host, rec: Record) -> str | None:  # noqa: C901, PLR09
             kw = {"cwd": plan["legacy_dir"], "env": {"NITE_MODELS": plan["model"]}} if name == "legacy" else {}
             rc, out = do(argv, **kw)
             if name != "legacy":
-                Path(plan["out"], "report.txt").write_text(out + checked_against(rec.data))
+                Path(plan["out"], "report.txt").write_text(out + checked_against(rec.data) + fit_lines(rec.data))
         if step(name, PASSED if rc == 0 else MISSED, "" if rc == 0 else f"exit {rc}"):
             return name
     return None
@@ -344,9 +373,10 @@ def dry_run(plan: dict) -> str:
         f"DRY RUN: intake of {plan['model']} ({plan['path']}); nothing below is run, locked or written",
         estimate(plan)[1],
         "config: " + ("WOULD STOP HERE: " + "; ".join(problems) if problems else "passed"),
-        "fit: " + ("gap accepted" if plan["fit_accepted"] else "WOULD STOP HERE") + f": {FIT_GAP}",
         f"card: lock {plan['lock']}, see the card idle, then start and wait for {plan['health']}",
         cmd(plan["swap"]),
+        f"fit: load {plan['model']} once at context {_context(plan)}, read the seconds, the card's memory and any "
+        "process started on another card; bar: it loads, it is on the card, nothing is elsewhere",
         f"smoke: {len(plan['smoke'])} items; bar: more than half end with a verdict; not run again below",
         *map(cmd, plan["smoke"]),
         f"families: {len(plan['families'])} launches; bar: each exits 0 and harness faults are under 5%",
@@ -381,7 +411,7 @@ def main(argv: list[str] | None = None, runner: Host | None = None) -> int:
     p.add_argument("--swap-config", help="default: the config's target.llama_swap_config")
     p.add_argument("--swap-bin", default=os.environ.get("LLAMA_SWAP_BIN"), help="default: LLAMA_SWAP_BIN")
     p.add_argument("--home", help="the home database to check against")
-    p.add_argument("--accept-no-fit-check", action="store_true", help="go on though nothing measures the fit")
+    p.add_argument("--accept-no-fit-check", action="store_true", help="no longer needed: the fit step measures")
     p.add_argument("--legacy-dir", help="a checkout whose scripts/run_nightly.sh runs the legacy tasks once")
     p.add_argument("--legacy-db", help=f"default: the legacy checkout's {LEGACY_DB}")
     p.add_argument("--launch-timeout", type=float, default=7200.0, help="seconds one command may take")
@@ -415,12 +445,14 @@ def main(argv: list[str] | None = None, runner: Host | None = None) -> int:
         },
     )
     rec.say(line)
+    if a.accept_no_fit_check:
+        rec.say("--accept-no-fit-check is no longer needed and does nothing: the fit step measures the load")
     stopped = run(plan, runner or Host(), rec)
     steps = rec.data["steps"]
     crash = next((s["why"] for s in steps if s["name"] == "crashed"), None)
     if crash:  # the crash belongs to the step it happened in: the last one named before it, or the card
         names = [s["name"] for s in steps]
-        at = ("card", "smoke", "families")[sum(n in names for n in ("card", "smoke"))]
+        at = ("card", "fit", "smoke", "families")[sum(n in names for n in ("card", "fit", "smoke"))]
         verdict = f"stopped at {at}: {crash}"
     elif stopped:
         verdict = f"stopped at {stopped}: {next(s['why'] for s in steps if s['name'] == stopped)}"

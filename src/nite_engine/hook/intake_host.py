@@ -13,6 +13,7 @@ from pathlib import Path
 
 import httpx
 
+from nite_engine.hook.launch import LoadError, load
 from nite_eval import gpu_check
 
 CLEAR_WAIT = 30.0  # seconds the card may take to show no process after the server has stopped
@@ -76,6 +77,32 @@ class Host:
                 pass
             time.sleep(1)
         return f"llama-swap did not answer at {plan['health']} in 60s"
+
+    def measure_fit(self, plan: dict, timeout: float) -> dict:
+        """Have the server load the model, the one load of the run, and read from the driver what it took.
+
+        `elsewhere` is every compute process on another card that was not there before the load. The headroom is
+        the card's total less everything the driver counts as used on it.
+        """
+        uuid = plan["gpu_uuid"]
+        before = {(p.pid, p.gpu_uuid) for p in gpu_check.list_compute_processes()}
+        try:
+            seconds = load(plan["model"], plan["base_v1"], timeout)
+        except LoadError as e:
+            return {"loaded": False, "error": str(e)}
+        procs = gpu_check.list_compute_processes()
+        card = next(g for g in gpu_check.list_gpus() if g.uuid == uuid)
+        here = [p for p in procs if p.gpu_uuid == uuid]
+        new = [p for p in procs if p.gpu_uuid != uuid and (p.pid, p.gpu_uuid) not in before]
+        return {
+            "loaded": True,
+            "load_seconds": round(seconds, 1),
+            "used_mib": sum(p.used_mib for p in here),
+            "total_mib": card.total_mib,
+            "headroom_mib": card.total_mib - card.used_mib,
+            "on_card": len(here),
+            "elsewhere": [{"pid": p.pid, "card": p.gpu_uuid[:12], "mib": p.used_mib} for p in new],
+        }
 
     def release_card(self) -> str | None:
         """Stop the llama-swap this command started, by its PID, see the card clear, let the lock go.

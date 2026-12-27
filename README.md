@@ -1362,7 +1362,7 @@ included: anyio 4.13.0 -> 4.16.0, pydantic 2.12.5 -> 2.14.4, pydantic-core 2.41.
   from the seconds the baseline stores for the model. It stops at the first step whose bar is missed. The steps: the
   config checks (the model has an entry in the config and in the llama-swap config, the prompt cache is off, the
   files it names exist, every entry is pinned to the card; a model not in the config is refused with the entry
-  that is missing, and no config is edited); the fit check; the card (its lock, the card idle, llama-swap started);
+  that is missing, and no config is edited); the card (its lock, the card idle, llama-swap started); the fit (below);
   five short smoke items, of which more than half must end with a verdict; the kept families, one launch each
   and without those five items, so every kept item runs once, every launch exiting 0 and harness faults under 5%
   of the items; the release of the card, which checks that no process still computes on it; the export into
@@ -1371,8 +1371,14 @@ included: anyio 4.13.0 -> 4.16.0, pydantic 2.12.5 -> 2.14.4, pydantic-core 2.41.
   `--card-minutes` (180); at the cap the run stops, the card is released and the record says so. `--legacy-dir CHECKOUT` then runs the legacy judged tasks once, by that checkout's own
   `scripts/run_nightly.sh`, and prints the report again with their scores. The card and its lock are held only
   for the smoke items and the families; the legacy script takes its own locks, the judge's card included.
-  **The fit check is a gap, not a step that passes:** no fit probe is in the tree, so the command stops there
-  unless `--accept-no-fit-check` is given, and then records "gap accepted". `--dry-run` makes the config checks,
+  **The fit step is a short measured load, not the fit probe.** It has the server load the model once, at the
+  context its llama-swap entry gives it, and reads from the driver the seconds the load took, the memory the
+  model's processes use on the card, what the card has left, and any compute process that started on another
+  card meanwhile; these go in the record under `fit` and on the page. The run stops there if the model does not
+  load, if no process of it computes on the card, or if anything started on another card. It is the run's only
+  load. It measures no speed, no filled context and no larger context: those are the fit probe's, a separate
+  tool that is not in this tree. `--accept-no-fit-check`, from when this step was a gap, is still taken and does
+  nothing. `--dry-run` makes the config checks,
   prints every step with its bar and every command it would run, and runs, locks and writes nothing. The tests
   put a stub in place of the host, so the order, the bars and the record are tested and the card, the server and
   a real launch are not. One model was run through the command as first built (qwen3.8-27b, 58 items, 52
