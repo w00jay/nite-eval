@@ -148,8 +148,8 @@ def test_an_anchor_night_goes_through_the_intakes_steps_and_leaves_one_record(ni
     assert job["model"] == "m" and job["kind"] == "anchor" and job["items"] == 2 and job["verdict"] == "completed"
     assert job["ran"] == {i: ITEMS[i][2] for i in FIVE_IDS}
     inner = json.loads((night["dir"] / "nights" / job["out"] / "intake.json").read_text())
-    assert [s["name"] for s in inner["steps"]] == ["config", "card", "fit", "families", "release", "export", "regress",
-                                                   "report"]  # fmt: skip
+    assert [s["name"] for s in inner["steps"]] == ["config", "card", "fit", "smoke", "families", "release", "export",
+                                                   "regress", "report"]  # fmt: skip
     assert inner["card_minutes"] == 60
     assert "completed" in capsys.readouterr().out
 
@@ -276,3 +276,59 @@ def test_the_stacks_parts_follow_the_server_its_libraries_the_swap_binary_and_th
     assert nightly_stack.changed(parts(), first) == ["settings"]  # another model's entry is not this stack's
     cfg.write_text(cfg.read_text().replace("false", "true"))
     assert set(nightly_stack.changed(parts() | {"driver": "2.0"}, first)) == {"settings", "driver"}
+
+
+def inner_of(night, job):
+    return json.loads((night["dir"] / "nights" / job["out"] / "intake.json").read_text())
+
+
+def test_a_job_of_some_items_says_its_smoke_step_was_skipped_and_is_worded_as_a_part_and_not_the_screen(night):
+    adopt(night)
+    assert nightly.main(args(night), runner=Stub()) == 0
+    steps = {s["name"]: s for s in inner_of(night, records(night)[0]["jobs"][0])["steps"]}
+    assert steps["smoke"]["status"] == "skipped" and "some items" in steps["smoke"]["why"]
+    assert steps["families"]["why"] == "2 launches exited 0; 2 items, 0 harness faults"
+    assert "--part" in steps["regress"]["commands"][0]["argv"]  # no list of what a part did not run
+    assert "--part" in steps["report"]["commands"][-1]["argv"]  # the page gives the share, not the screen's word
+
+
+def test_a_whole_intake_on_a_night_keeps_its_smoke_step_and_is_not_worded_as_a_part(night):
+    adopt(night)
+    night["have"] = {k: v for k, v in night["have"].items() if k[0] != "n"}
+    assert nightly.main(args(night), runner=Stub()) == 0
+    steps = {s["name"]: s for s in inner_of(night, records(night)[0]["jobs"][0])["steps"]}
+    assert steps["smoke"]["status"] == "passed" and "from the smoke step" in steps["families"]["why"]
+    assert "--part" not in steps["regress"]["commands"][0]["argv"]
+    assert "--part" not in steps["report"]["commands"][-1]["argv"]
+
+
+def test_the_nights_record_holds_each_jobs_minutes_on_the_card_its_loads_and_every_items_verdict(night):
+    adopt(night)
+    assert nightly.main(args(night), runner=Stub({"launch:gated_alert": (0, ["harness_fault"])})) == 1
+    job = records(night)[0]["jobs"][0]
+    assert job["results"] == {FIVE_IDS[0]: "harness_fault", FIVE_IDS[1]: "pass"}
+    assert isinstance(job["card_minutes"], float) and job["card_minutes"] == round(job["card_minutes"], 2)
+    assert job["loads"] is None  # the stub starts no llama-swap, so there is no log of its to count loads in
+    assert inner_of(night, job)["card"] == {"held_minutes": job["card_minutes"], "loads": None}
+
+
+def test_the_cap_a_job_is_given_is_a_round_number_of_minutes(night):
+    adopt(night)
+    cfg = night["dir"] / "nightly.yaml"
+    cfg.write_text(cfg.read_text().replace("card_minutes: 60", "card_minutes: 600"))
+    assert nightly.main(args(night), runner=Stub()) == 0
+    assert inner_of(night, records(night)[0]["jobs"][0])["card_minutes"] == 480.0  # what is left of the night
+
+
+def test_a_line_is_printed_before_the_home_is_read_and_the_nights_name_and_start_are_one_clock_reading(
+    night, capsys, monkeypatch
+):
+    adopt(night)
+    capsys.readouterr()
+    seen, real = [], nightly.read_home
+    monkeypatch.setattr(nightly, "read_home", lambda path: (seen.append(capsys.readouterr().out), real(path))[1])
+    assert nightly.main(args(night), runner=Stub()) == 0
+    (rec,) = records(night)
+    assert rec["night"] in seen[0] and "reading" in seen[0]
+    assert rec["started"] in seen[0]
+    assert rec["night"] == "".join(ch for ch in rec["started"][:19] if ch.isdigit() or ch == "T")

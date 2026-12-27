@@ -132,3 +132,11 @@ def test_the_command_exits_0_with_no_flip_1_with_a_flip_and_2_when_it_cannot_rea
     none = run_command("--home", base, "--db", tmp_path / "none.db")
     assert none.returncode == 2 and "does not exist" in none.stderr and none.stdout == ""
     assert state(tmp_path) == before
+
+
+def test_a_run_of_some_items_by_design_is_not_told_what_it_did_not_run(base, tmp_path):
+    add_run(tmp_path / "same.db", "fam-9", GATED, all_pass(GATED) | {B: FAIL}, started=T2)
+    out = run_command("--home", base, "--db", tmp_path / "same.db", "--part")
+    assert out.returncode == 0 and out.stderr == ""
+    assert "m: 4 same, 0 flips, 0 new, 0 without a verdict (4 items run of the baseline's 9)" in out.stdout
+    assert "lacking" not in out.stdout and "LACKS" not in out.stdout

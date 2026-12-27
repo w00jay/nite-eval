@@ -26,7 +26,9 @@ started, and none is started after a card that was not released. A job that stop
 does not stop the jobs after it.
 
 `DIR/<night>/night.json` is the night's one record: the case and why, the home and its sha256, the stack, and a
-row a job with its verdict, its regression line and the items it ran. It is rewritten after every job. The home
+row a job with its verdict, its regression line, the items it ran, each item's verdict, the minutes it held the
+card and the loads llama-swap's log shows. It is rewritten after every job. The night's name and `started` are
+one reading of the clock, and a line is printed with them before anything is read. The home
 is never changed: entering a night's results in it is a decision, not a step. After a full pass in which every
 job ran its items, the stack is stored, flips or no flips, so that the next night is not a full pass again.
 
@@ -230,10 +232,13 @@ def carry_out(a: argparse.Namespace, cfg: dict, plan: dict, kept: dict, secs: di
             row["verdict"] = f"not started: {room} and its items take about {need:.0f}"
         else:
             stopped, verdict = intake.carry_out(
-                job_plan(a, job, kept, out, min(cfg["card_minutes"], left)), runner or Host()
+                job_plan(a, job, kept, out, round(min(cfg["card_minutes"], left), 2)), runner or Host()
             )
             inner = json.loads((out / job["model"] / "intake.json").read_text())
-            row |= {"verdict": verdict, "stopped": stopped, "regression": inner.get("regression")}
+            card = inner.get("card") or {}
+            row |= {"verdict": verdict, "stopped": stopped, "regression": inner.get("regression"),
+                    "card_minutes": card.get("held_minutes"), "loads": card.get("loads"),
+                    "results": inner.get("results")}  # fmt: skip
             if any(s["name"] == "export" and s["status"] == intake.PASSED for s in inner["steps"]):
                 row["ran"] = {item: kept[item][2] for item in job["items"]}
             if stopped == "release":
@@ -267,8 +272,10 @@ def main(argv: list[str] | None = None, runner: Host | None = None) -> int:
     p.add_argument("--dry-run", action="store_true", help="print the plan; run and write nothing")
     p.add_argument("--adopt-stack", action="store_true", help="store the stack as it is now; run nothing")
     a = p.parse_args(argv)
-    nights, kept = Path(a.nights).resolve(), kept_items()
-    out = nights / "".join(ch for ch in now()[:19] if ch.isdigit() or ch == "T")
+    started, nights = now(), Path(a.nights).resolve()
+    out = nights / "".join(ch for ch in started[:19] if ch.isdigit() or ch == "T")
+    print(f"{started} {out.name}: reading the configs, the home and the stack", flush=True)
+    kept = kept_items()
     try:
         cfg = load_config(a.nightly, kept)
         have, secs = read_home(a.home)
@@ -300,7 +307,7 @@ def main(argv: list[str] | None = None, runner: Host | None = None) -> int:
     out.mkdir(parents=True)
     print(f"{now()} the night {out.name}: {plan['case']}: {plan['why']}", flush=True)
     home = Path(a.home).resolve()
-    record = {"night": out.name, "started": now(), "case": plan["case"], "why": plan["why"],
+    record = {"night": out.name, "started": started, "case": plan["case"], "why": plan["why"],
               "home": {"path": str(home), "sha256": hashlib.sha256(home.read_bytes()).hexdigest()},
               "stack": stack, "stack_changed": changed, "verdict": "running", "jobs": []}  # fmt: skip
     carry_out(a, cfg, plan, kept, secs, out, record, runner)

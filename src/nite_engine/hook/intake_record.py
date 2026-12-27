@@ -41,6 +41,19 @@ class Record:
         self.say(f"{name}: {status}" + (f": {why}" if why else ""))
 
 
+def loads(out: Path) -> int | None:
+    """How many times llama-swap brought a model up, by its own log in the run's folder: it writes "Health check
+    passed" once for each. None when there is no log, which is a run that started no llama-swap."""
+    log = out / "llama-swap.log"
+    return log.read_text(errors="replace").count("Health check passed") if log.is_file() else None
+
+
+def verdict_word(item: dict) -> str:
+    """A launched item's verdict in a word: pass, fail, or the kind of end that has no verdict."""
+    passed = item.get("passed")
+    return str(item.get("kind")) if passed is None else "pass" if passed else "fail"
+
+
 def stored_seconds(home: str | None, model: str, only: list[str] | None = None) -> tuple[float, int] | None:
     """The seconds the baseline stores for the model's items (those in `only`, when given), and how many items
     store them; None when it has none."""

@@ -7,9 +7,10 @@
 DIR must not exist. The steps, in order; the command stops at the first whose bar is missed. `DIR/intake.json` is
 rewritten when a step starts, when it ends and after every launch of the families step, and the same lines are
 printed as they happen, so a record saying where it is, or where it stopped and why, is always there. The record
-also holds the llama-swap command, the baseline's path and sha256, the items run and passed, and the regression
-check's line for the model. The first line printed is a time estimate from the seconds the baseline stores for the
-model, or says that it has none (`hook/intake_record.py`).
+also holds the llama-swap command, the baseline's path and sha256, the items run and passed, each item's verdict
+(`results`), the minutes the card was held and the loads llama-swap's log shows (`card`; `card_minutes` is the
+cap), and the regression check's line for the model. The first line printed is a time estimate from the seconds
+the baseline stores for the model, or says that it has none (`hook/intake_record.py`).
 
 - config: the model has an entry under `models:` in the config and in the llama-swap config, its command turns
   the prompt cache off, every file it names exists, every entry is pinned to the card named, and no non-empty
@@ -67,7 +68,15 @@ import yaml
 
 from nite_engine.families import registered
 from nite_engine.hook.intake_host import Host
-from nite_engine.hook.intake_record import Record, checked_against, estimate, fit_words, now
+from nite_engine.hook.intake_record import (
+    Record,
+    checked_against,
+    estimate,
+    fit_words,
+    loads,
+    now,
+    verdict_word,
+)
 from nite_engine.hook.launch import PATHS, dotenv_in_reach
 from nite_eval import config_check, gpu_check
 
@@ -96,7 +105,8 @@ def plan_of(a: argparse.Namespace, only: dict[str, list[str]] | None = None) -> 
     """Everything the run would do, decided before anything runs: paths, the server's command, every launch.
 
     `only` (family -> cases) is for a caller that runs some items and not the screen, as the nightly does: those
-    cases alone are launched, a launch a family, and there is no smoke step.
+    cases alone are launched, a launch a family, there is no smoke step (the record says it was skipped), and the
+    regression check and the page are told it is a part (`--part`), so neither words it as the whole screen.
     """
     out = Path(a.out).resolve()
     cfg = yaml.safe_load(Path(a.config).read_text())
@@ -128,7 +138,8 @@ def plan_of(a: argparse.Namespace, only: dict[str, list[str]] | None = None) -> 
         return launch(f.name, "logs", *(["--cases", *rest] if f.name in smoked else []))
 
     legacy_dir = Path(a.legacy_dir).resolve() if a.legacy_dir else None
-    report = _py("nite_engine.model_report", "--home", str(out / "home.db"), "--model", a.model)
+    part = ["--part"] if only else []
+    report = _py("nite_engine.model_report", "--home", str(out / "home.db"), "--model", a.model, *part)
     return {
         "model": a.model,
         "path": a.path,
@@ -157,6 +168,7 @@ def plan_of(a: argparse.Namespace, only: dict[str, list[str]] | None = None) -> 
             str(out / "run.db"),
             "--model",
             a.model,
+            *part,
         )
         if a.home
         else None,
@@ -267,9 +279,11 @@ def run(plan: dict, host: Host, rec: Record) -> str | None:  # noqa: C901, PLR09
         return "config"
     logs: list[str] = []
     stopped, crash = None, None
+    taken: float | None = None  # when the card was taken, if it was
     try:
         begin("card")
         problem = host.take_card(plan)
+        taken = None if problem else time.monotonic()
         due = deadline = time.monotonic() + plan["card_minutes"] * 60
         stopped = step("card", MISSED if problem else PASSED, problem or f"lock {plan['lock']}")
         items: list[dict] = []
@@ -297,6 +311,8 @@ def run(plan: dict, host: Host, rec: Record) -> str | None:  # noqa: C901, PLR09
                 PASSED if verdicts * 2 > n else MISSED,
                 f"{verdicts} of {n} smoke items ended with a verdict; the bar is more than half",
             )
+        elif not stopped:
+            step("smoke", SKIPPED, "a job of some items has no smoke step")
         if not stopped:
             begin("families")
             why, smoked = "", len(items)
@@ -318,7 +334,8 @@ def run(plan: dict, host: Host, rec: Record) -> str | None:  # noqa: C901, PLR09
                     "with_verdict": sum(i.get("passed") is not None for i in items),
                     "passed": sum(i.get("passed") is True for i in items),
                     "harness_faults": faults,
-                }
+                },
+                results={i.get("item_id", "?"): verdict_word(i) for i in items},
             )
             if not why and items and faults / len(items) >= FAULT_BAR:
                 why = f"{faults} of {len(items)} items were harness faults; the bar is under 5%"
@@ -326,8 +343,9 @@ def run(plan: dict, host: Host, rec: Record) -> str | None:  # noqa: C901, PLR09
                 "families",
                 MISSED if why else PASSED,
                 why
-                or f"{len(plan['families'])} launches exited 0; {len(items)} items, {smoked} of them from the smoke "
-                f"step, {faults} harness faults",
+                or f"{len(plan['families'])} launches exited 0; {len(items)} items, "
+                + (f"{smoked} of them from the smoke step, " if plan["smoke"] else "")
+                + f"{faults} harness faults",
             )
     except Exception as e:  # the host broke: say so in the record, and still release the card below
         capped = isinstance(e, CardCap)
@@ -342,6 +360,9 @@ def run(plan: dict, host: Host, rec: Record) -> str | None:  # noqa: C901, PLR09
         begin("release")
         problem = host.release_card()
         rec.step("release", MISSED if problem else PASSED, problem or "llama-swap stopped and the lock let go", [])
+        if taken is not None:
+            held = round((time.monotonic() - taken) / 60, 2)
+            rec.set(card={"held_minutes": held, "loads": loads(Path(plan["out"]))})
     if stopped or problem:
         return stopped or "release"
     begin("export")

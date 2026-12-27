@@ -1400,8 +1400,11 @@ included: anyio 4.13.0 -> 4.16.0, pydantic 2.12.5 -> 2.14.4, pydantic-core 2.41.
   changed item is lacked by every model, and only those items run, for those models. Otherwise the anchor: five
   items on one model, both named in the config with the reasons. Each model's items are one job in its own
   folder, with the intake's record, lock, load, cap, export, regression check and page; a job of some items has
-  no smoke step. The home is never changed, so an item a night ran is listed in that night's record and not run
-  again while it waits to be entered. After a full pass in which every job ran its items the stack is stored,
+  no smoke step: its record says the step was skipped, and its regression line and its page are worded as a
+  part of the items, with no list of what it did not run and no word on the screen. The night's record holds, a
+  job, the minutes the card was held, the loads llama-swap's log shows and each item's verdict. The home is
+  never changed, so an item a night ran is listed in that night's record and not run again while it waits to
+  be entered. After a full pass in which every job ran its items the stack is stored,
   flips or no flips. `--adopt-stack` stores the stack as it is and runs nothing; `--dry-run` prints the case, the
   jobs with their minutes and commands, and runs, locks and writes nothing. The config also caps a job on the
   card (`card_minutes`) and the night (`night_minutes`): a job with no room left is not started, and none is

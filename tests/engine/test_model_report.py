@@ -230,3 +230,11 @@ def test_a_fit_measured_elsewhere_is_the_pages_one_statement_of_fit(built, capsy
     fit = page(built, "m", "--fit", "measured at intake: loaded in 3 s", capsys=capsys).split("== Fit\n")[1]
     assert fit.startswith("measured at intake: loaded in 3 s\n") and "not measured" not in fit
     assert "Items whose prompt the server refused are counted on the screen line." in fit
+
+
+def test_a_page_of_a_part_of_the_items_gives_the_share_and_not_the_screens_word(built, capsys):
+    out = page(built, "top", "--part", capsys=capsys)
+    assert line(out, "top:") == (
+        "top: 9 of 9 passed (1.000), a part of the items and not the screen; with no verdict: 0 does not fit, "
+        f"0 harness faults; not run: {KEPT - 9}"
+    )

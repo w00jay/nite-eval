@@ -18,7 +18,8 @@ Per model in the run, every item it ran falls in one place:
   and the other side differs. Listed, and not a flip: nothing was measured on one side.
 
 And the baseline items of that model the run did not run are counted as lacking, by family. A model the run does
-not hold is not reported.
+not hold is not reported. With `--part` the run is some items by design, as a night's anchor is: what it did not
+run is not counted or listed, and the line says how many items it ran of the baseline's.
 
 Exit code: 0 when no item flipped, 1 when one did, 2 when a file or a run could not be read.
 """
@@ -118,12 +119,14 @@ def flipped(result: dict[str, dict]) -> int:
     return sum(len(m["flips"]) for m in result.values())
 
 
-def render(result: dict[str, dict]) -> str:
+def render(result: dict[str, dict], part: bool = False) -> str:
     lines = []
     for model, got in result.items():
+        ran = got["same"] + len(got["flips"]) + len(got["new"]) + len(got["no_verdict"])
+        lacking = "" if part else f"{len(got['lacks'])} lacking, "
+        of = f"{ran} items run of the baseline's {got['baseline']}" if part else f"baseline {got['baseline']}"
         lines.append(f"{model}: {got['same']} same, {len(got['flips'])} flips, {len(got['new'])} new, "
-                     f"{len(got['lacks'])} lacking, {len(got['no_verdict'])} without a verdict "
-                     f"(baseline {got['baseline']})")  # fmt: skip
+                     f"{lacking}{len(got['no_verdict'])} without a verdict ({of})")  # fmt: skip
         for f in got["flips"]:
             lines.append(f"  FLIP {f['way']}  {f['item']}: was {f['was']} ({f['baseline_run']}); now {f['now']} "
                          f"({f['run']})")  # fmt: skip
@@ -132,7 +135,7 @@ def render(result: dict[str, dict]) -> str:
                          f"({n['run']})")  # fmt: skip
         for n in got["new"]:
             lines.append(f"  NEW  {n['item']}: {n['why']}; now {n['now']} ({n['run']})")
-        if got["lacks"]:
+        if got["lacks"] and not part:
             by: dict[str, int] = {}
             for t in got["lacks"]:
                 by[t.split(".")[0]] = by.get(t.split(".")[0], 0) + 1
@@ -147,6 +150,7 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--db", required=True, help="the results database holding the run to check")
     p.add_argument("--run", action="append", help="check only this family run (repeatable); default: every run")
     p.add_argument("--model", action="append", help="check only this model (repeatable)")
+    p.add_argument("--part", action="store_true", help="the run is some items by design: do not list what it lacks")
     a = p.parse_args(argv)
     conns = []
     try:
@@ -160,7 +164,7 @@ def main(argv: list[str] | None = None) -> int:
         for c in conns:
             c.close()
     print(f"Regression check: {a.db} against {a.home} (engine epoch {store.ENGINE_EPOCH})")
-    print(render(result))
+    print(render(result, a.part))
     return 1 if flipped(result) else 0
 
 
