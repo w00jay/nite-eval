@@ -99,6 +99,7 @@ class World:
     tools: dict[str, tuple[ToolFn, dict]]  # name -> (fn(state, args), schema)
     extra_schemas: list[dict] = field(default_factory=list)  # declared to the model, not implemented
     catch_all: Callable[[str, Any], dict] = default_catch_all
+    order: list[str] | None = None  # every declared tool's name, as the model is shown them; None: tools, then extras
     events: list[dict] = field(default_factory=list)
     user_turns: int = 0
 
@@ -108,7 +109,10 @@ class World:
 
     @property
     def schemas(self) -> list[dict]:
-        return [s for _, s in self.tools.values()] + self.extra_schemas
+        declared = [s for _, s in self.tools.values()] + self.extra_schemas
+        if self.order is None:
+            return declared
+        return sorted(declared, key=lambda s: self.order.index(s["function"]["name"]))  # type: ignore[union-attr]
 
     def call(self, tool: str, arguments: Any, turn: int | None = None) -> dict:
         """Run one tool call as the model sent it. Returns `{"content": ...}` or `{"error": ...}`.

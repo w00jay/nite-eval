@@ -59,7 +59,9 @@ class ExportError(RuntimeError):
 
 
 def model_and_path(model: str) -> tuple[str, str]:
-    for prefix, path in (("openai-api/local/", "native"), ("nite-text/", "text")):
+    # openai-api: Inspect's own class, which the native path used before `native_path`
+    prefixes = (("nite-native/local/", "native"), ("openai-api/local/", "native"), ("nite-text/", "text"))
+    for prefix, path in prefixes:
         if model.startswith(prefix):
             return model.removeprefix(prefix), path
     return model, "other"
@@ -141,7 +143,8 @@ def _item(sample: Any, family: Family, key: dict, wall_seconds: float | None, pa
     The item and prompt hashes and the limits are the ones the log kept when the item ran. A log written before
     they were kept gets this tree's, and only when what the log shows was sent equals what this tree's case sends;
     otherwise the export is refused, naming the commit the log was run at."""
-    case = family.build(sample.metadata["case"], sample.metadata["paramset"])
+    condition = sample.metadata.get("condition", "")  # a log from before there were any has none
+    case = family.build(sample.metadata["case"], sample.metadata["paramset"], condition)
     logged = "item_hash" in (sample.metadata or {})
     record = sample.store.get(STORE_KEY) if sample.error is None else None
     if record is None:
@@ -186,7 +189,8 @@ def _item(sample: Any, family: Family, key: dict, wall_seconds: float | None, pa
                               f"case; export it with the tree it ran at, {commit}")  # fmt: skip
         (item_hash, prompt_hash), limits = store.case_hashes(case), dataclasses.asdict(case.limits)
     item = key | {
-        "family": family.name, "case_name": case.case, "paramset": case.paramset, "ability": case.ability,
+        "family": family.name, "case_name": case.case, "paramset": case.paramset,
+        "condition": condition, "ability": case.ability,
         "twin": int(case.twin), "item_hash": item_hash, "prompt_hash": prompt_hash,
         "system_prompt": _text(msgs[0].get("content")), "ask": _text(msgs[1].get("content")),
         "tools_json": json.dumps(req["tools"]) if req.get("tools") else None,

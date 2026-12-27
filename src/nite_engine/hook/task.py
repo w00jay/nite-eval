@@ -104,7 +104,7 @@ def rejection(exc: BaseException) -> tuple[str, str] | None:
 @solver
 def family_loop(family: Family, wall_seconds: float | None = None):
     async def solve(state: TaskState, generate: Generate) -> TaskState:
-        case = family.build(state.metadata["case"], state.metadata["paramset"])
+        case = family.build(state.metadata["case"], state.metadata["paramset"], state.metadata["condition"])
         episode, model = Episode(case), get_model()
         tools, config = tool_infos(case.world.schemas), GenerateConfig(max_tokens=case.limits.max_tokens)
         state.messages = [ChatMessageSystem(content=case.system_prompt), ChatMessageUser(content=case.ask)]
@@ -190,14 +190,18 @@ def as_run(case) -> dict:
 
 
 def family_task(
-    family: Family, cases: list[str] | None = None, epochs: int = 1, wall_seconds: float | None = None
+    family: Family,
+    cases: list[str] | None = None,
+    epochs: int = 1,
+    wall_seconds: float | None = None,
+    condition: str = "",
 ) -> Task:
-    """One sample per case (all of them by default), id `<family>.<case>.p1`. `wall_seconds` overrides every
-    case's own wall time."""
+    """One sample per case (all of them by default), id `<family>.<case>.p1`, with `@<condition>` when they are built
+    under one. `wall_seconds` overrides every case's own wall time."""
     samples = []
     for name in cases or list(family.cases):
-        built = family.build(name)
-        meta = {"case": name, "paramset": built.paramset} | as_run(built)
+        built = family.build(name, condition=condition)
+        meta = {"case": name, "paramset": built.paramset, "condition": condition} | as_run(built)
         samples.append(Sample(input=built.ask, id=built.item_id, metadata=meta))
     return Task(
         dataset=samples,

@@ -113,7 +113,8 @@ def case_hashes(case: Case) -> tuple[str, str]:
     (each one's text, and the sentence saying when it is released, where a reply gives one)
     and its checks' ids, kinds and abilities (their code is identified by the harness commit). The prompt hash
     covers only what the model was shown up front: the system prompt, the ask and the tools. A re-score treats a
-    changed prompt hash as divergence; a changed check alone is what a re-score is for.
+    changed prompt hash as divergence; a changed check alone is what a re-score is for. A case built under a
+    condition has its name in the item hash as well.
     """
     prompt = {"system_prompt": case.system_prompt, "ask": case.ask, "tools": case.world.schemas}
     item = prompt | {
@@ -124,6 +125,8 @@ def case_hashes(case: Case) -> tuple[str, str]:
     rules = [r.rule for r in case.replies]
     if any(rules):  # only when a reply names its rule, so an item with none hashes as it always did
         item["reply_rules"] = rules
+    if case.condition:  # likewise
+        item["condition"] = case.condition
     return _digest(item), _digest(prompt)
 
 
@@ -207,6 +210,14 @@ def item_scores(conn: sqlite3.Connection, scoring_id: int) -> list[sqlite3.Row]:
         "WHERE s.scoring_id = ? ORDER BY s.task_id",
         (scoring_id,),
     ).fetchall()
+
+
+def condition_of(conn: sqlite3.Connection, run_id: str) -> str:
+    """The condition a run's items were built under, "" for none. A run has one."""
+    found = [r[0] for r in conn.execute("SELECT DISTINCT condition FROM fam_items WHERE run_id = ?", (run_id,))]
+    if len(found) > 1:
+        raise StoreError(f"{run_id} holds items under more than one condition: {', '.join(map(repr, sorted(found)))}")
+    return found[0] if found else ""
 
 
 def item_counts(rows: list[sqlite3.Row]) -> dict[str, int]:

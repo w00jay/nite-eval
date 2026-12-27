@@ -248,7 +248,8 @@ def short(r: sqlite3.Row, failed: list[sqlite3.Row]) -> str:
 def run_header(p: Printer, conn: sqlite3.Connection, run: sqlite3.Row, sc: sqlite3.Row, n: int, chosen: bool,
                rows: list[sqlite3.Row]) -> None:  # fmt: skip
     p.say(f"## run {run['run_id']}")
-    p.say(f"family {run['family']}, model {run['model_name']}, path {run['path']}")
+    condition = store.condition_of(conn, run["run_id"])
+    p.say(f"family {run['family']}{'@' if condition else ''}{condition}, model {run['model_name']}, path {run['path']}")
     if run["family"] in DROPPED:
         p.say("this family is dropped; its stored runs are kept to be read")
     p.say("log:")
