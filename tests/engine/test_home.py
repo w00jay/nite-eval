@@ -36,9 +36,13 @@ def item_id(fam, case, condition=""):
 
 
 def add_run(
-    path, run_id, fam, results, model="m", started=T1, condition="", stale=False, rescored=None, api=False, log=None
-):
-    """One stored run. `results` maps case -> (end, kind, passed); `rescored` is a second scoring's results."""
+    path, run_id, fam, results, model="m", started=T1, condition="", stale=False, rescored=None, api=False, log=None,
+    row=None,
+):  # fmt: skip
+    """One stored run. `results` maps case -> (end, kind, passed); `rescored` is a second scoring's results; `row`
+    is what to store in each item's legacy row in place of the defaults (its final text, time, tokens)."""
+    stored = {"final_response": None, "total_turns": 1, "total_tool_calls": 1, "total_latency_ms": 1.0,
+              "reached_max_turns": False, "weighted_score": None} | (row or {})  # fmt: skip
     if not path.exists():
         path.parent.mkdir(parents=True, exist_ok=True)
         ResultsDB(path).close()
@@ -46,17 +50,8 @@ def add_run(
     db.create_run(run_id, [model], None, {"harness_commit": "abc"})
     db.register_tasks(run_id, [model], [(item_id(fam, c, condition), "family", "base") for c in results])
     for c in results:
-        db.save_task_result(
-            run_id,
-            model,
-            item_id(fam, c, condition),
-            final_response=f"did {c}",
-            total_turns=1,
-            total_tool_calls=1,
-            total_latency_ms=1.0,
-            reached_max_turns=False,
-            weighted_score=None,  # pyright: ignore[reportArgumentType]
-        )
+        text = stored["final_response"] or f"did {c}"
+        db.save_task_result(run_id, model, item_id(fam, c, condition), **(stored | {"final_response": text}))  # pyright: ignore[reportArgumentType]
     db.finish_run(run_id, "completed")
     db.close()
     conn = store.connect(path)
