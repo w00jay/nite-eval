@@ -12,11 +12,17 @@ command's environment also gets `NITE_API_KEY_WRAPPED=1`; a hosted run refuses t
 
 `run` needs at least one `--scan`: after the command ends, whatever it exited with, every file under those paths
 is searched for the key itself and for anything shaped like an Anthropic key. Zip archives are searched member by
-member, because Inspect's `.eval` logs are zip files and a search of their bytes would find nothing. A hit is
-printed as a path and what matched, never the text, and the exit status is 4. Without a hit the status is the
-command's own. `scan` does the search alone and needs no key file; with one in place it looks for that key too.
+member, because Inspect's `.eval` logs are zip files and a search of their bytes would find nothing. Inspect
+compresses them with zstd, which `zipfile` reads only once `zipfile_zstd` is imported (before Python 3.14); it is
+installed with Inspect. A hit is printed as a path and what matched, never the text, and the exit status is 4.
 
-Exit status: the command's; 3 when the key file is refused (nothing ran); 4 when the scan found a key.
+A file, an archive or a member of one that cannot be read is never passed over: it is printed as NOT SCANNED with
+the reason, the rest is still searched, and the exit status is 6 when no key was found elsewhere. With neither a
+hit nor an unread file the status is the command's own. `scan` does the search alone and needs no key file; with
+one in place it looks for that key too.
+
+Exit status: the command's; 3 when the key file is refused (nothing ran); 4 when the scan found a key; 6 when it
+found none but could not read everything.
 """
 
 from __future__ import annotations
@@ -29,8 +35,12 @@ import stat
 import subprocess
 import sys
 import zipfile
+from contextlib import suppress
 from pathlib import Path
 from typing import BinaryIO
+
+with suppress(ImportError):  # before Python 3.14 the zstd method comes from this package, which Inspect installs
+    import zipfile_zstd  # noqa: F401  (importing it teaches `zipfile` the method)
 
 ENV_VAR = "ANTHROPIC_API_KEY"
 FILE_VAR = "NITE_ANTHROPIC_KEY_FILE"
@@ -40,7 +50,8 @@ MODES = (0o600, 0o400)
 SHAPE = re.compile(rb"sk-ant-[A-Za-z0-9_\-]{16,}")  # long enough that the bare prefix in a doc or a test is no hit
 CHUNK = 1 << 20
 OVERLAP = 512  # longer than any key, so one cut across two chunks is still found
-REFUSED, LEAKED = 3, 4
+REFUSED, LEAKED, UNSCANNED = 3, 4, 6
+UNREAD = "could not be read"
 
 
 class KeyFileError(RuntimeError):
@@ -88,24 +99,40 @@ def _search(stream: BinaryIO, needles: list[bytes]) -> set[str]:
     return found
 
 
+def _unread(where: str, e: Exception) -> tuple[str, str]:
+    return where, f"{UNREAD}: {type(e).__name__}: {e}"
+
+
 def _scan_file(path: Path, needles: list[bytes]) -> list[tuple[str, str]]:
+    """A file's hits, and those of each member when it is a zip archive. Whatever cannot be read, the file, the
+    archive or one member of it, is returned as a finding of its own and the rest is still searched."""
     hits: list[tuple[str, str]] = []
-    with path.open("rb") as f:
-        hits += [(str(path), what) for what in sorted(_search(f, needles))]
-    if zipfile.is_zipfile(path):
-        with zipfile.ZipFile(path) as z:
-            for member in z.infolist():
-                if member.is_dir():
-                    continue
+    try:
+        with path.open("rb") as f:
+            hits += [(str(path), what) for what in sorted(_search(f, needles))]
+        if not zipfile.is_zipfile(path):
+            return hits
+        archive = zipfile.ZipFile(path)
+    except Exception as e:  # nothing here may end the scan: an unread file is reported, never skipped
+        return [*hits, _unread(str(path), e)]
+    with archive as z:
+        for member in z.infolist():
+            if member.is_dir():
+                continue
+            where = f"{path}!{member.filename}"
+            try:
                 with z.open(member) as f:
                     inner = io.BufferedReader(f)  # type: ignore[arg-type]
-                    hits += [(f"{path}!{member.filename}", what) for what in sorted(_search(inner, needles))]
+                    hits += [(where, what) for what in sorted(_search(inner, needles))]
+            except Exception as e:  # an unsupported compression, a damaged or encrypted member
+                hits.append(_unread(where, e))
     return hits
 
 
 def scan(paths: list[Path], key: str | None = None) -> list[tuple[str, str]]:
-    """(where, what) for every file under `paths` that holds `key` or a key-shaped string. A path that does not
-    exist is an error: a scan of nothing must not read as a clean scan."""
+    """(where, what) for every file under `paths` that holds `key` or a key-shaped string, and for every file or
+    archive member that could not be read (`unread` picks those out). A path that does not exist is an error: a
+    scan of nothing must not read as a clean scan, and neither must a scan of something it could not open."""
     needles = [key.encode()] if key else []
     hits: list[tuple[str, str]] = []
     for root in paths:
@@ -117,9 +144,23 @@ def scan(paths: list[Path], key: str | None = None) -> list[tuple[str, str]]:
     return hits
 
 
+def unread(hits: list[tuple[str, str]]) -> list[tuple[str, str]]:
+    return [h for h in hits if h[1].startswith(UNREAD)]
+
+
+def status_of(hits: list[tuple[str, str]], clean: int = 0) -> int:
+    """4 when a key was found, 6 when none was but something could not be read, else `clean`."""
+    if len(unread(hits)) < len(hits):
+        return LEAKED
+    return UNSCANNED if hits else clean
+
+
 def report(hits: list[tuple[str, str]]) -> None:
     for where, what in hits:
-        print(f"KEY LEAK: {where} holds {what}", file=sys.stderr)
+        if what.startswith(UNREAD):
+            print(f"NOT SCANNED: {where} {what}", file=sys.stderr)
+        else:
+            print(f"KEY LEAK: {where} holds {what}", file=sys.stderr)
 
 
 def run(command: list[str], scan_paths: list[Path], path: Path | None = None) -> int:
@@ -131,7 +172,7 @@ def run(command: list[str], scan_paths: list[Path], path: Path | None = None) ->
     report(hits)
     if missing:
         print(f"not scanned, absent after the run: {', '.join(missing)}", file=sys.stderr)
-    return LEAKED if hits else status
+    return status_of(hits, clean=status)
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -151,8 +192,9 @@ def main(argv: list[str] | None = None) -> int:
             key = None  # the shape is still looked for
         hits = scan(a.paths, key)
         report(hits)
-        print(f"{len(hits)} hit(s) under {', '.join(str(x) for x in a.paths)}")
-        return LEAKED if hits else 0
+        where = ", ".join(str(x) for x in a.paths)
+        print(f"{len(hits) - len(unread(hits))} hit(s), {len(unread(hits))} not read, under {where}")
+        return status_of(hits)
     command = a.command[1:] if a.command[:1] == ["--"] else a.command
     if not command:
         p.error("run needs a command after --")
