@@ -56,7 +56,7 @@ from inspect_ai.model import GenerateConfig, Model, get_model
 
 from nite_engine import store
 from nite_engine.episode import UNSCORED
-from nite_engine.families import registered
+from nite_engine.families import EXPERIMENTS, registered
 from nite_engine.family import CONDITIONS
 from nite_engine.hook import api_path, native_path, text_path  # noqa: F401  (the last two register model APIs)
 from nite_engine.hook.api_prices import PRICES, dollars
@@ -203,7 +203,7 @@ def item_results(log: EvalLog) -> list[dict]:
 
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(description="Run a scenario family against one model through Inspect.")
-    p.add_argument("--family", required=True, choices=[f.name for f in registered()])
+    p.add_argument("--family", required=True, choices=[f.name for f in registered()] + sorted(EXPERIMENTS))
     p.add_argument("--model", required=True, help="a model name from the config's models list")
     p.add_argument("--path", required=True, choices=PATHS)
     p.add_argument("--log-dir", required=True)
@@ -221,7 +221,7 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--max-cost", type=dollars, metavar="USD", help="--path api: stop at this spend; required")
     which.add_argument("--owed", metavar="DB", help="run only the items this database lists as owed for the model")
     a = p.parse_args(argv)
-    family = next(f for f in registered() if f.name == a.family)
+    family = next(f for f in registered(dropped=a.family in EXPERIMENTS) if f.name == a.family)
     if a.path == "api":  # named by its API id, not looked up in the config: the nightly runs what the config lists
         if a.effort is None or a.max_cost is None or a.model not in PRICES:
             p.error(f"--path api needs --effort, --max-cost and a priced model ({', '.join(sorted(PRICES))})")

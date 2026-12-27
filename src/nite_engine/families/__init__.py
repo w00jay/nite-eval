@@ -3,6 +3,9 @@ dropped ones included.
 
 A dropped family stays in the tree, unchanged, so the runs already stored of it can still be read and its tests
 still run, but nothing offers it for a new run: `registered()` leaves it out unless asked for it.
+
+An experiment is left out the same way, for another reason: it asks one question, so it is counted nowhere. The
+launcher runs one when it is named.
 """
 
 from __future__ import annotations
@@ -21,7 +24,12 @@ DROPPED = {  # family name -> why, in a line; the README's engine section has th
 }
 
 
+EXPERIMENTS = {  # family name -> what it asks; in no table, no count and no keep bar, and run only by name
+    "many_tickets": "one ranking experiment: nine tickets in move_ticket's tracker, scored by the share of checks met",
+}
+
+
 def registered(dropped: bool = False) -> list[Family]:
-    """The kept families; with `dropped`, the dropped ones too."""
+    """The kept families; with `dropped`, the dropped ones and the experiments too."""
     every = [importlib.import_module(f"{__name__}.{m.name}").FAMILY for m in pkgutil.iter_modules(__path__)]
-    return every if dropped else [f for f in every if f.name not in DROPPED]
+    return every if dropped else [f for f in every if f.name not in DROPPED and f.name not in EXPERIMENTS]

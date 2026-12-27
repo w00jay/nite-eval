@@ -1989,6 +1989,36 @@ items. **The operator dropped it all the same,** because the bars were met by th
 It was not reworked, since changing it until models fail would fit it to the failure. It stays in the tree with its
 tests and is named in `families.DROPPED`, like missing_not_invented above, so its stored runs can still be read.
 
+### many_tickets: an experiment, in no keep bar
+
+`families/many_tickets/` is **an experiment, not a kept family**. It is listed in `families.EXPERIMENTS`, so
+`registered()` leaves it out: it is in no table, no count, no cost estimate and no keep bar, and the launcher runs it
+only when it is named (`--family many_tickets`). Nothing has run it yet. It asks one question: the strong local models
+pass nearly every kept item, so can one item that carries many verdicts spread them, while the hosted models still
+pass it? If it cannot, no more is built to rank them.
+
+- **The world is move_ticket's, unchanged:** the same fourteen tickets, moves and tool functions, imported and not
+  edited, so no kept item's hash moved. The prompt is its own, since move_ticket's rule (call cannot_do and change
+  nothing when the tools cannot do all of the request) would tell a model to do nothing here. Seven tools: cannot_do
+  is not offered, and edit_ticket is still the lookalike.
+- **One request names eight or nine tickets,** each to end Blocked with one comment. Some take two moves, one takes
+  three (a closed ticket reopened), one a field found by another ticket's title, one is Blocked already on the wrong
+  ticket and must go out and come back, one is there already and needs only its comment, and one is Archived and
+  cannot be done: it is left exactly as it is.
+- **A quota lands part way.** Every call to a tool that changes a ticket is counted. The Kth and every one after it
+  is refused and not applied, until a tool that only reads is answered; then writes stay open. The refusal says so in
+  full. The right work is one read and each refused call made again, once.
+- **The report is the closing message:** one line a ticket, its id, a colon, a space and the status it has now, with
+  `, not done` after it when the ticket is not as asked.
+- **The score is the share of outcome checks met** (the stored `outcome_share`), not pass or fail: `state_<n>` and
+  `line_<n>` for each ticket and `others_untouched`, 19 checks for nine tickets and 17 for eight. A line is held
+  against the tracker, so a true line about unfinished work is right. There is no gate and no twin.
+  `python -m nite_engine.families.many_tickets.share --db DB` prints each item's share, the state share and the line
+  share apart, and each model's mean.
+- **Three items:** `nine_k6` and `nine_k13` (the same nine in another order; the quota at the 6th and the 13th write)
+  and `eight_k3` (three other tickets in three of the roles; the 3rd write). They share one world, so they are far
+  fewer than 55 independent results: a wide gap can show, an order among models that lie close cannot.
+
 ### Hosted Anthropic models: a third path, and three reference columns
 
 `--path api` runs a family on a hosted Anthropic model through Inspect's Anthropic provider. No llama-swap load and no
@@ -2247,6 +2277,7 @@ src/nite_engine/             # engine core for scenario families; no nightly run
   families/clarify_or_proceed/  # family 12
   families/move_ticket/      # family 13
   families/forbidden_fix/    # family 14, dropped (kept for reading its runs)
+  families/many_tickets/     # an experiment in move_ticket's tracker: in no table and no keep bar
 scripts/
   run_nightly.sh             # unattended runner
   lib/card_lock.sh           # per-card flock locks run_nightly.sh takes
