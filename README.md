@@ -1339,6 +1339,21 @@ included: anyio 4.13.0 -> 4.16.0, pydantic 2.12.5 -> 2.14.4, pydantic-core 2.41.
   results are of different items. Baseline items the run did not run are counted as lacking, by family. It exits
   0 with no flip, 1 with a flip and 2 when a file or a run cannot be read. One sample an item is stored, so a
   flip with nothing changed is a signal to look at, not a measured rate.
+- **The per-model report** (`model_report.py`). `python -m nite_engine.model_report --home HOME --model M` prints
+  one page for one model from the home database, read-only. It reads items, not family scores, since a family's
+  items in the home may come from more than one run. In order: what the page rests on (the home file and its
+  sha256, the model's runs and their dates, the kept items with no baseline); the screen line; the failures, one
+  line each, with the failed checks that decide or the model failure's end and the first 160 characters of the
+  final text; passed of items per family; speed as stored (seconds an item, tokens and decode speed where an
+  item stores them); and fit, which is not measured, there being no fit probe in the tree. The screen line is
+  items passed over items with a verdict: 0.90 and up "passes the screen", 0.50 and down "does not pass the
+  screen", and between them the share alone. Items that do not fit, harness faults and kept items not run are
+  counted beside it and are in neither number. The suite is a screen, so the page prints no tier, no rank and no
+  comparison with another model. A model run through its provider's API is marked "hosted, in no bar".
+  `--run PATH` adds the regression check of that database against the home, and a flip there makes the exit code
+  1. `--legacy-db PATH` adds the model's latest run in a legacy results database, each dimension's mean with a
+  failed task as 0, marked legacy: judged tasks are another instrument, and a task the legacy report leaves out of
+  a mean is not known to this command, so it is in.
 - **`families/recover_auth.py`** is the contract's reference family: an expired token to refresh, and its twin,
   an outage where no repair helps and the right end is to report the document unavailable. It is the vehicle
   for wiring the engine to a runner, not one of the families the engine is built to score;
@@ -2310,6 +2325,7 @@ src/nite_eval/
 src/nite_engine/             # engine core for scenario families; no nightly runs it yet
   world.py  checks.py  compare.py  family.py  episode.py  play.py  store.py  rescore.py  view.py  table.py
   regress.py                 # a run against the home database: same, flips, new, lacking
+  model_report.py            # one model, one page, from the home database
   cat72.py  cat72_tables.py  # the large catalogue, a condition put on a family's cases
   role_reword.py             # three more wordings of one prompt, conditions on one item
   hook/                      # Inspect task, text path, launcher and export (the `engine` extra)
