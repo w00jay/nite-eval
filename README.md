@@ -1354,7 +1354,10 @@ included: anyio 4.13.0 -> 4.16.0, pydantic 2.12.5 -> 2.14.4, pydantic-core 2.41.
   `--run PATH` adds the regression check of that database against the home, and a flip there makes the exit code
   1. `--legacy-db PATH` adds the model's latest run in a legacy results database, each dimension's mean with a
   failed task as 0, marked legacy: judged tasks are another instrument, and a task the legacy report leaves out of
-  a mean is not known to this command, so it is in.
+  a mean is not known to this command, so it is in. Under the means it prints one line for each of the four legacy
+  coding tasks in that run: hidden tests passed of those run where the run stored the count (else `no count`),
+  then `finished` or the task's stored error as written, and `not run` for a task with no result. No judge, no
+  score and no rank is in those lines.
 - **Intake** (`hook/intake.py`). `python -m nite_engine.hook.intake --model M --path native|text --out DIR
   --gpu-uuid UUID [--home HOME]` takes one model already in the config through the screen and leaves a record,
   `DIR/intake.json`. The record is rewritten as each step starts and ends and after every launch of the
