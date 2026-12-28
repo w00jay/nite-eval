@@ -80,14 +80,49 @@ def test_a_changed_item_hash_is_new_and_never_a_flip(base, tmp_path):
     assert not regress.flipped(got)
 
 
-def test_an_item_with_no_verdict_on_one_side_is_listed_apart_and_is_no_flip(base, tmp_path):
+def test_a_verdict_the_baseline_had_and_the_run_lost_is_listed_apart_is_no_flip_and_is_counted_as_lost(base, tmp_path):
     add_run(tmp_path / "r.db", "fam-9", GATED, {A: FAULT, B: FAULT}, started=T2)
-    got = check(base, tmp_path / "r.db")["m"]
+    result = check(base, tmp_path / "r.db")
+    got = result["m"]
     assert got["flips"] == [] and got["same"] == 0
-    assert {(n["item"], n["was"], n["now"]) for n in got["no_verdict"]} == {
-        (item_id(GATED, A), "PASS", "harness_fault: world_error"),
-        (item_id(GATED, B), "FAIL outcome: ok", "harness_fault: world_error"),
+    assert {(n["item"], n["was"], n["now"], n["lost"]) for n in got["no_verdict"]} == {
+        (item_id(GATED, A), "PASS", "harness_fault: world_error", True),
+        (item_id(GATED, B), "FAIL outcome: ok", "harness_fault: world_error", True),
     }
+    assert regress.lost(result) == 2 and not regress.flipped(result)
+    text = regress.render(result)
+    assert "m: 0 same, 0 flips, 0 new, 7 lacking, 2 verdicts lost, 0 without a verdict (baseline 9)" in text
+    assert f"  LOST VERDICT  {item_id(GATED, A)}: was PASS (fam-1); now harness_fault: world_error (fam-9)" in text
+    assert text.endswith("verdicts lost: 2\nflips: 0")
+
+
+@pytest.fixture
+def faulted(tmp_path):
+    """A home in which case B of gated_alert has no verdict for `m`, and the rest passed."""
+    add_run(tmp_path / "fsrc" / "a.db", "fam-1", GATED, all_pass(GATED) | {B: FAULT})
+    home.build(tmp_path / "fhome.db", [tmp_path / "fsrc"])
+    return tmp_path / "fhome.db"
+
+
+def test_no_verdict_on_both_sides_is_the_same_does_not_miss_and_is_counted_apart_in_the_line(faulted, tmp_path):
+    add_run(tmp_path / "r.db", "fam-9", GATED, all_pass(GATED) | {B: FAULT}, started=T2)
+    result = check(faulted, tmp_path / "r.db")
+    got = result["m"]
+    assert got["same"] == 4 and got["same_no_verdict"] == 1 and got["no_verdict"] == []
+    assert regress.lost(result) == 0
+    line = regress.render(result).splitlines()[0]
+    assert line == ("m: 4 same (1 of them with no verdict on either side), 0 flips, 0 new, 0 lacking, "
+                    "0 verdicts lost, 0 without a verdict (baseline 4)")  # fmt: skip
+    assert run_command("--home", faulted, "--db", tmp_path / "r.db").returncode == 0
+
+
+def test_a_verdict_the_run_has_and_the_baseline_had_not_is_without_a_verdict_and_not_lost(faulted, tmp_path):
+    add_run(tmp_path / "r.db", "fam-9", GATED, {B: PASS}, started=T2)
+    result = check(faulted, tmp_path / "r.db")
+    assert [(n["item"], n["lost"]) for n in result["m"]["no_verdict"]] == [(item_id(GATED, B), False)]
+    assert regress.lost(result) == 0
+    text = regress.render(result)
+    assert "0 verdicts lost, 1 without a verdict" in text and "  NO VERDICT  " in text and "LOST" not in text
 
 
 def test_the_latest_run_of_an_item_is_the_one_checked_and_runs_and_models_narrow_it(base, tmp_path):
@@ -115,13 +150,18 @@ def state(folder):
     return {p.name: hashlib.sha256(p.read_bytes()).hexdigest() for p in sorted(folder.iterdir()) if p.is_file()}
 
 
-def test_the_command_exits_0_with_no_flip_1_with_a_flip_and_2_when_it_cannot_read_and_writes_nothing(base, tmp_path):
+def test_the_command_exits_0_when_clean_1_with_a_flip_or_a_lost_verdict_2_when_it_cannot_read_and_writes_nothing(
+    base, tmp_path
+):
     add_run(tmp_path / "same.db", "fam-9", GATED, all_pass(GATED) | {B: FAIL}, started=T2)
     add_run(tmp_path / "flip.db", "fam-9", GATED, all_pass(GATED), started=T2)
+    add_run(tmp_path / "lost.db", "fam-9", GATED, all_pass(GATED) | {B: FAULT}, started=T2)
     before = state(tmp_path)
+    lost = run_command("--home", base, "--db", tmp_path / "lost.db")
+    assert lost.returncode == 1 and lost.stdout.rstrip().endswith("verdicts lost: 1\nflips: 0")
     same = run_command("--home", base, "--db", tmp_path / "same.db")
     assert same.returncode == 0 and same.stderr == ""
-    assert "m: 4 same, 0 flips, 0 new, 5 lacking, 0 without a verdict (baseline 9)" in same.stdout
+    assert "m: 4 same, 0 flips, 0 new, 5 lacking, 0 verdicts lost, 0 without a verdict (baseline 9)" in same.stdout
     assert "LACKS 5: move_ticket 5" in same.stdout and same.stdout.rstrip().endswith("flips: 0")
     flip = run_command("--home", base, "--db", tmp_path / "flip.db")
     assert flip.returncode == 1
@@ -138,5 +178,6 @@ def test_a_run_of_some_items_by_design_is_not_told_what_it_did_not_run(base, tmp
     add_run(tmp_path / "same.db", "fam-9", GATED, all_pass(GATED) | {B: FAIL}, started=T2)
     out = run_command("--home", base, "--db", tmp_path / "same.db", "--part")
     assert out.returncode == 0 and out.stderr == ""
-    assert "m: 4 same, 0 flips, 0 new, 0 without a verdict (4 items run of the baseline's 9)" in out.stdout
+    assert ("m: 4 same, 0 flips, 0 new, 0 verdicts lost, 0 without a verdict (4 items run of the baseline's 9)"
+            in out.stdout)  # fmt: skip
     assert "lacking" not in out.stdout and "LACKS" not in out.stdout

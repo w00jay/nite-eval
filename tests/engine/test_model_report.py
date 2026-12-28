@@ -168,7 +168,7 @@ def test_a_run_adds_the_regression_checks_lines_and_a_flip_sets_the_exit_code(bu
     add_run(tmp_path / "r.db", "fam-21", GATED, all_pass(GATED), model="low", started=T2)
     out = page(built, "m", "--run", tmp_path / "r.db", code=1, capsys=capsys)
     block = out[out.index("== Against the baseline") :]
-    assert "m: 3 same, 1 flips, 0 new, 5 lacking, 0 without a verdict (baseline 9)" in block
+    assert "m: 3 same, 1 flips, 0 new, 5 lacking, 0 verdicts lost, 0 without a verdict (baseline 9)" in block
     assert f"FLIP fail to pass  {item_id(GATED, B)}" in block and "low:" not in block
     add_run(tmp_path / "same.db", "fam-22", GATED, all_pass(GATED) | {B: FAIL}, started=T2)
     assert "flips: 0" in page(built, "m", "--run", tmp_path / "same.db", capsys=capsys)

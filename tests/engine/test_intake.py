@@ -252,11 +252,10 @@ def test_harness_faults_at_5_percent_or_more_stop_it_after_the_families(host):
 
 
 def test_a_flip_stops_it_at_the_regression_check_with_the_checks_own_lines_kept(host):
-    stub = Stub({"regress": (1, "m: 0 same, 1 flips\nflips: 1\n")})
+    stub = Stub({"regress": (1, "m: 0 same, 1 flips\nverdicts lost: 2\nflips: 1\n")})
     assert intake.main(args(host), runner=stub) == 1
     assert stub.words[-1] == "regress"
-    rec = record(host)
-    assert rec["verdict"].startswith("stopped at regress")
+    assert record(host)["verdict"] == "stopped at regress: verdicts lost: 2; flips: 1; see regress.txt"
     assert (host / "out" / "regress.txt").read_text().endswith("flips: 1\n")
 
 
