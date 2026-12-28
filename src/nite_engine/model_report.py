@@ -27,7 +27,10 @@ own family score is not the family's. In order:
 flip there makes the exit code 1. `--legacy-db PATH` adds the model's latest run in a legacy results database: the
 mean score of each dimension as the legacy code averages it, a failed task as 0, over every task stored. It is
 marked legacy: those tasks are judged, are another instrument, and a task the legacy report leaves out of a mean is
-not known here, so it is in.
+not known here, so it is in. Under the means, one line for each of the four legacy coding tasks in that run: hidden
+tests passed of those run, where the run stored that count from the test runner (else `no count`), then
+`finished` or the task's stored error as written; `not run` for a task with no result there. No judge is in those
+lines, and nothing is scored or ranked from them.
 
 Exit code: 0; 1 when `--run` shows a flip; 2 when a file or the model cannot be read.
 """
@@ -36,6 +39,7 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import json
 import sqlite3
 import statistics
 import sys
@@ -49,6 +53,8 @@ TEXT = 160
 HOSTED_PATH = "api"
 REFUSED = "Items whose prompt the server refused are counted on the screen line."
 ITEM = "run_id = ? AND model_name = ? AND task_id = ?"
+CODING_TASKS = ("coding_mcp_easy_01", "coding_wine_medium_01", "coding_artemis_medium_01", "coding_mcp_hard_01")
+WIDTH = max(len(t) for t in CODING_TASKS)
 
 
 class ReportError(RuntimeError):
@@ -178,6 +184,25 @@ def _speed(items: list[dict]) -> list[str]:
     return lines
 
 
+def _coding(conn: sqlite3.Connection, run_id: str, model: str) -> list[str]:
+    """Each legacy coding task in that run: hidden tests passed of those run, and how the task ended, as stored."""
+    lines = ["hidden tests of the coding tasks in that run, then the task's stored error; no judge in these lines"]
+    for task in CODING_TASKS:
+        key = (run_id, model, task)
+        ended = f"SELECT error FROM task_results WHERE {ITEM} AND status IN ('completed', 'failed')"
+        row = conn.execute(ended, key).fetchone()
+        if row is None:
+            lines.append(f"{task:{WIDTH}}  not run")
+            continue
+        hidden = f"SELECT details_json FROM score_details WHERE {ITEM} AND dimension = 'test_pass_rate'"
+        stored = conn.execute(hidden, key).fetchone()
+        d = json.loads(stored["details_json"] or "{}") if stored else {}
+        counted = isinstance(d.get("passed"), int) and isinstance(d.get("total"), int)
+        count = f"{d['passed']} of {d['total']}" if counted else "no count"
+        lines.append(f"{task:{WIDTH}}  {count:8}  {row['error'] or 'finished'}")
+    return lines
+
+
 def legacy(path: str | Path, model: str) -> list[str]:
     """The model's latest run in a legacy results database: each dimension's mean, a failed task as 0."""
     if not Path(path).exists():
@@ -208,7 +233,7 @@ def legacy(path: str | Path, model: str) -> list[str]:
             "legacy: judged tasks, another instrument; each mean is over every task stored, a failed task as 0",
         ]
         lines += [f"{r['dimension']:10}  {r['mean']:.2f}  ({r['n']} tasks, {r['failed']} failed)" for r in rows]
-        return lines
+        return lines + _coding(conn, run["run_id"], model)
     except sqlite3.DatabaseError as e:
         raise ReportError(f"{path} could not be read as a legacy results database: {e}") from e
     finally:

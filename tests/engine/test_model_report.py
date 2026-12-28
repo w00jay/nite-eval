@@ -209,6 +209,67 @@ def test_a_legacy_database_adds_the_latest_runs_dimension_means_marked_legacy_an
     assert "no legacy run of low" in other[other.index("== Legacy scores") :]
 
 
+LENGTH = "truncated: finish_reason=length (93287 chars, max_tokens=32768)"
+EASY, WINE, ARTEMIS, HARD = model_report.CODING_TASKS
+
+
+def coding_db(path, tasks, pending=()):
+    """One legacy run of `m`: `tasks` is {task: (hidden-test details or None for no such row, error or None)}."""
+    db = ResultsDB(path)
+    db.create_run("run-9", ["m"], None, {"scoring_epoch": 7})
+    db.register_tasks("run-9", ["m"], [(t, "coding", "easy") for t in [*tasks, *pending]])
+    for t, (details, error) in tasks.items():
+        db.save_task_result("run-9", "m", t, "x", 1, 0, 1.0, False, 0.0 if error else 0.7, error=error)
+        if details is not None:
+            db.save_score("run-9", "m", t, "test_pass_rate", "automated", 0.5, 0.5, 0.4, details=details)
+            db.save_score("run-9", "m", t, "code_quality", "judge_rubric", 4.0, 0.75, 0.3, reasoning="the judge's")
+    db.finish_run("run-9", "completed")
+    db.close()
+    return path
+
+
+def coding_lines(out):
+    block = out[out.index("== Legacy scores") :].splitlines()
+    return [" ".join(x.split()) for x in block if x.startswith(model_report.CODING_TASKS)]
+
+
+def test_a_legacy_database_adds_one_line_for_each_coding_task_with_its_stored_count_and_its_stored_end(
+    built, capsys, tmp_path
+):
+    path = coding_db(
+        tmp_path / "legacy.db",
+        {
+            EASY: ({"passed": 7, "total": 8}, None),
+            WINE: ({"passed": None, "total": None}, None),
+            ARTEMIS: (None, LENGTH),
+        },
+    )
+    out = page(built, "m", "--legacy-db", path, capsys=capsys)
+    assert coding_lines(out) == [
+        f"{EASY} 7 of 8 finished",
+        f"{WINE} no count finished",
+        f"{ARTEMIS} no count {LENGTH}",
+        f"{HARD} not run",
+    ]
+    block = out[out.index("== Legacy scores") :]
+    assert "the judge's" not in block and "code_quality" not in block and "0.75" not in block
+
+
+def test_the_coding_lines_call_a_task_registered_and_never_run_not_run_and_keep_the_stored_error_whole(
+    built, capsys, tmp_path
+):
+    error = "unparsed_tool_call: 1 on turn 4 (malformed_json), and a long tail " + "x" * 300
+    path = coding_db(tmp_path / "legacy.db", {EASY: (None, error)}, pending=[WINE])
+    lines = coding_lines(page(built, "m", "--legacy-db", path, capsys=capsys))
+    assert lines == [f"{EASY} no count {error}", f"{WINE} not run", f"{ARTEMIS} not run", f"{HARD} not run"]
+
+
+def test_a_legacy_run_with_no_coding_task_still_gets_the_four_lines(built, capsys, tmp_path):
+    path = legacy_db(tmp_path / "legacy.db", [("run-1", {("p1", "planning"): 0.5})])
+    lines = coding_lines(page(built, "m", "--legacy-db", path, capsys=capsys))
+    assert lines == [f"{t} not run" for t in model_report.CODING_TASKS]
+
+
 def test_a_model_the_home_does_not_hold_and_a_file_it_cannot_read_exit_2(built, capsys, tmp_path):
     rc = model_report.main(["--home", str(built / "home.db"), "--model", "nobody"])
     err = capsys.readouterr()
