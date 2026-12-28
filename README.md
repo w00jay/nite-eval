@@ -2419,6 +2419,7 @@ src/nite_engine/             # engine core for scenario families; no nightly run
   hook/home.py               # one database of each model's latest run of each kept item
   hook/intake.py             # one model through the screen, step by step, with a record
   hook/intake_host.py        # its host: commands, the card's lock, llama-swap, the card clear at release
+  hook/intake_plan.py        # its plan, decided before anything runs, and the dry run's words
   hook/intake_record.py      # its record file, the lines it prints, the time estimate
   hook/nightly.py            # what tonight needs, run through the intake's steps; off, with no timer
   hook/nightly_stack.py      # the stack's fingerprint: runner, server, llama-swap, driver, settings
