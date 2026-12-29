@@ -9,19 +9,24 @@ under its latest scoring at the current engine epoch.
 
 Per model in the run, every item it ran falls in one place:
 
-- same: the baseline holds the item at the same item hash with the same result;
+- same: the baseline holds the item at the same item hash with the same result. An item with no verdict on either
+  side, for the same kind of reason, is the same; the line says how many of the same are those;
 - a flip: the same item hash, a verdict on both sides, and the verdicts differ. `pass to fail` or `fail to pass`,
   named with what failed: the failed checks that decide (gate, outcome), or a model failure's end;
 - new: the baseline has no result of this item for this model, or has one at another item hash. A changed item is
   never a flip: the two results are of different items;
-- without a verdict: the same item hash, but one side has no verdict (a harness fault, an item that does not fit)
-  and the other side differs. Listed, and not a flip: nothing was measured on one side.
+- a verdict lost: the same item hash, the baseline has a verdict (pass or fail) and the run has none (a harness
+  fault, an item that does not fit). Listed, and not a flip: nothing was measured tonight. It fails the check all
+  the same, because an item that stops being measured would otherwise pass unseen;
+- without a verdict: the same item hash and no verdict in the baseline, where the run has a verdict or has none
+  for another kind of reason. Listed, and neither a flip nor a loss.
 
 And the baseline items of that model the run did not run are counted as lacking, by family. A model the run does
 not hold is not reported. With `--part` the run is some items by design, as a night's anchor is: what it did not
 run is not counted or listed, and the line says how many items it ran of the baseline's.
 
-Exit code: 0 when no item flipped, 1 when one did, 2 when a file or a run could not be read.
+Exit code: 0 when no item flipped and no verdict was lost, 1 when one did or was, 2 when a file or a run could not
+be read. The last two lines printed are the counts: `verdicts lost: N` and `flips: N`.
 """
 
 from __future__ import annotations
@@ -91,7 +96,8 @@ def compare(home: sqlite3.Connection, run: sqlite3.Connection, runs: list[str] |
     out: dict[str, dict] = {}
     for model in sorted({m for m, _ in ran}):
         mine = {t: v for (m, t), v in baseline.items() if m == model}
-        got: dict = {"same": 0, "flips": [], "new": [], "no_verdict": [], "baseline": len(mine)}
+        got: dict = {"same": 0, "same_no_verdict": 0, "flips": [], "new": [], "no_verdict": [],
+                     "baseline": len(mine)}  # fmt: skip
         for task in sorted(t for m, t in ran if m == model):
             now, was = ran[(model, task)], mine.get(task)
             if was is None or was["hash"] != now["hash"]:
@@ -101,11 +107,12 @@ def compare(home: sqlite3.Connection, run: sqlite3.Connection, runs: list[str] |
             if (was["passed"], was["passed"] is None and was["kind"]) == (
                 now["passed"], now["passed"] is None and now["kind"]):  # fmt: skip
                 got["same"] += 1
+                got["same_no_verdict"] += now["passed"] is None
                 continue
             row = {"item": task, "was": was["result"], "now": now["result"], "baseline_run": was["run"],
                    "run": now["run"]}  # fmt: skip
             if was["passed"] is None or now["passed"] is None:
-                got["no_verdict"].append(row)
+                got["no_verdict"].append(row | {"lost": was["passed"] is not None})
             else:
                 got["flips"].append(row | {"way": "pass to fail" if was["passed"] else "fail to pass"})
         got["lacks"] = sorted(
@@ -119,19 +126,28 @@ def flipped(result: dict[str, dict]) -> int:
     return sum(len(m["flips"]) for m in result.values())
 
 
+def lost(result: dict[str, dict]) -> int:
+    """The items whose baseline has a verdict and whose run has none."""
+    return sum(n["lost"] for m in result.values() for n in m["no_verdict"])
+
+
 def render(result: dict[str, dict], part: bool = False) -> str:
     lines = []
     for model, got in result.items():
         ran = got["same"] + len(got["flips"]) + len(got["new"]) + len(got["no_verdict"])
         lacking = "" if part else f"{len(got['lacks'])} lacking, "
         of = f"{ran} items run of the baseline's {got['baseline']}" if part else f"baseline {got['baseline']}"
-        lines.append(f"{model}: {got['same']} same, {len(got['flips'])} flips, {len(got['new'])} new, "
-                     f"{lacking}{len(got['no_verdict'])} without a verdict ({of})")  # fmt: skip
+        both = got["same_no_verdict"]
+        same = f"{got['same']} same" + (f" ({both} of them with no verdict on either side)" if both else "")
+        gone = sum(n["lost"] for n in got["no_verdict"])
+        lines.append(f"{model}: {same}, {len(got['flips'])} flips, {len(got['new'])} new, {lacking}"
+                     f"{gone} verdicts lost, {len(got['no_verdict']) - gone} without a verdict ({of})")  # fmt: skip
         for f in got["flips"]:
             lines.append(f"  FLIP {f['way']}  {f['item']}: was {f['was']} ({f['baseline_run']}); now {f['now']} "
                          f"({f['run']})")  # fmt: skip
         for n in got["no_verdict"]:
-            lines.append(f"  NO VERDICT  {n['item']}: was {n['was']} ({n['baseline_run']}); now {n['now']} "
+            word = "LOST VERDICT" if n["lost"] else "NO VERDICT"
+            lines.append(f"  {word}  {n['item']}: was {n['was']} ({n['baseline_run']}); now {n['now']} "
                          f"({n['run']})")  # fmt: skip
         for n in got["new"]:
             lines.append(f"  NEW  {n['item']}: {n['why']}; now {n['now']} ({n['run']})")
@@ -140,7 +156,7 @@ def render(result: dict[str, dict], part: bool = False) -> str:
             for t in got["lacks"]:
                 by[t.split(".")[0]] = by.get(t.split(".")[0], 0) + 1
             lines.append(f"  LACKS {len(got['lacks'])}: " + ", ".join(f"{f} {n}" for f, n in by.items()))
-    lines.append(f"flips: {flipped(result)}")
+    lines += [f"verdicts lost: {lost(result)}", f"flips: {flipped(result)}"]
     return "\n".join(lines)
 
 
@@ -165,7 +181,7 @@ def main(argv: list[str] | None = None) -> int:
             c.close()
     print(f"Regression check: {a.db} against {a.home} (engine epoch {store.ENGINE_EPOCH})")
     print(render(result, a.part))
-    return 1 if flipped(result) else 0
+    return 1 if flipped(result) or lost(result) else 0
 
 
 if __name__ == "__main__":

@@ -36,8 +36,11 @@ job ran its items, the stack is stored, flips or no flips, so that the next nigh
 no lock and writes nothing. `--adopt-stack` stores the stack as it is now and runs nothing: it says that the
 home's results were made on this stack.
 
+The last line printed is the night's verdict and its counts (`tally`): jobs completed of those planned, items run,
+passed and without a verdict, flips and verdicts lost, and the minutes on the card.
+
 Exit code: 0 when every job completed, 1 when one stopped or was not started, 2 when the configs or the home
-could not be used.
+could not be used. A job stops at its regression check on a flip or on a verdict the baseline had and it lost.
 """
 
 from __future__ import annotations
@@ -46,6 +49,7 @@ import argparse
 import hashlib
 import json
 import os
+import re
 import shlex
 import sys
 import time
@@ -201,7 +205,8 @@ def describe(a: argparse.Namespace, cfg: dict, plan: dict, kept: dict, secs: dic
         + (f", {len(plan['jobs']) - len(known)} of them with no stored times" if len(known) < len(plan["jobs"]) else "")
         + f", plus a load a job; caps in minutes: {cfg['card_minutes']:g} a job on the card, "
         f"{cfg['night_minutes']:g} the night",
-        f"each job goes through the intake's steps: {STEPS}; bar at regress: no flip against {a.home}",
+        f"each job goes through the intake's steps: {STEPS}",
+        f"bar at regress: no flip and no verdict lost against {a.home}",
         f"record: {out / 'night.json'}",
     ]
     return "\n".join(lines)
@@ -254,6 +259,21 @@ def carry_out(a: argparse.Namespace, cfg: dict, plan: dict, kept: dict, secs: di
     )
     record["finished"] = now()
     save()
+
+
+def tally(jobs: list[dict]) -> str:
+    """The night in counts, from the record's rows: flips and lost verdicts as the regression lines count them."""
+    words = [w for j in jobs for w in (j.get("results") or {}).values()]
+    lines = [j["regression"] for j in jobs if j.get("regression")]
+    flips, gone = (
+        sum(int(n) for x in lines for n in re.findall(rf"(\d+) {w}\b", x)) for w in ("flips", "verdicts lost")
+    )
+    bare = f" ({_n(len(jobs) - len(lines), 'job')} with no regression line)" if len(lines) < len(jobs) else ""
+    return (
+        f"{sum(j['verdict'] == 'completed' for j in jobs)} of {len(jobs)} jobs completed; {len(words)} items run, "
+        f"{words.count('pass')} passed, {sum(w not in ('pass', 'fail') for w in words)} without a verdict; "
+        f"{flips} flips, {gone} verdicts lost{bare}; {sum(j.get('card_minutes') or 0 for j in jobs):.1f} card minutes"
+    )
 
 
 def main(argv: list[str] | None = None, runner: Host | None = None) -> int:
@@ -313,7 +333,8 @@ def main(argv: list[str] | None = None, runner: Host | None = None) -> int:
     carry_out(a, cfg, plan, kept, secs, out, record, runner)
     if plan["case"] == "full pass" and all("ran" in j for j in record["jobs"]):
         stored.write_text(json.dumps({"parts": stack, "at": now(), "by": out.name}, indent=1) + "\n")
-    print(f"{now()} the night {out.name}: {record['verdict']}; record {out / 'night.json'}", flush=True)
+    print(f"{now()} the night {out.name}: {record['verdict']}; {tally(record['jobs'])}; "
+          f"record {out / 'night.json'}", flush=True)  # fmt: skip
     return 0 if record["verdict"] == "completed" else 1
 
 

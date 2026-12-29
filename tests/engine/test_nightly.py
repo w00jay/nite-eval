@@ -151,7 +151,8 @@ def test_an_anchor_night_goes_through_the_intakes_steps_and_leaves_one_record(ni
     assert [s["name"] for s in inner["steps"]] == ["config", "card", "fit", "smoke", "families", "release", "export",
                                                    "regress", "report"]  # fmt: skip
     assert inner["card_minutes"] == 60
-    assert "completed" in capsys.readouterr().out
+    last = capsys.readouterr().out.splitlines()[-1]
+    assert ": completed; 1 of 1 jobs completed; 2 items run, 2 passed, 0 without a verdict; " in last
 
 
 def test_a_flip_on_the_anchor_is_the_nights_verdict_and_its_exit_code(night):

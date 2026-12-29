@@ -37,8 +37,8 @@ the baseline stores for the model, or says that it has none (`hook/intake_record
   families only, and for no longer than `--card-minutes` (180): at the cap the command in flight is stopped, the
   card is released and the record says the cap was reached.
 - export: the families' logs into `DIR/run.db` (`hook.export`).
-- regress: with `--home`, the regression check of `DIR/run.db` against it. Bar: no flip. A model the home has no
-  baseline of shows every item as new and passes.
+- regress: with `--home`, the regression check of `DIR/run.db` against it. Bar: no flip, and no verdict the
+  baseline had lost. A model the home has no baseline of shows every item as new and passes.
 - report: a home of this run alone (`DIR/home.db`) and the model report from it, to `DIR/report.txt`, followed
   by the baseline it was checked against, with its sha256 and the regression line. The home given with `--home`
   is not changed: making this run the baseline is a decision, not a step.
@@ -238,7 +238,9 @@ def run(plan: dict, host: Host, rec: Record) -> str | None:  # noqa: C901, PLR09
         rc, out = do(plan["regress"])
         Path(plan["out"], "regress.txt").write_text(out)
         rec.set(regression=next((x for x in out.splitlines() if x.startswith(f"{plan['model']}:")), None))
-        if step("regress", PASSED if rc == 0 else MISSED, "no flip" if rc == 0 else f"exit {rc}; see regress.txt"):
+        counts = [x for x in out.splitlines() if x.startswith(("verdicts lost:", "flips:"))]
+        missed = "; ".join(counts if rc == 1 and counts else [f"exit {rc}"]) + "; see regress.txt"
+        if step("regress", PASSED if rc == 0 else MISSED, "no flip and no verdict lost" if rc == 0 else missed):
             return "regress"
     else:
         step("regress", SKIPPED, "no home given, so there is no baseline to check against")

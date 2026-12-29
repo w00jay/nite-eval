@@ -176,7 +176,7 @@ def dry_run(plan: dict) -> str:
         "release: stop llama-swap by its PID, let the lock go",
         "export: the families' logs into run.db",
         cmd([*plan["export"], str(Path(plan["out"], "logs", "*.eval"))]),
-        "regress: " + ("bar: no flip" if plan["regress"] else "skipped: no home given"),
+        "regress: " + ("bar: no flip and no verdict lost" if plan["regress"] else "skipped: no home given"),
         *([cmd(plan["regress"])] if plan["regress"] else []),
         "report: a home of this run alone, then the page to report.txt",
         cmd(plan["home"]),

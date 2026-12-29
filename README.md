@@ -1334,10 +1334,12 @@ included: anyio 4.13.0 -> 4.16.0, pydantic 2.12.5 -> 2.14.4, pydantic-core 2.41.
   Both files are opened read-only and nothing is written. An item the run ran is the same (the baseline holds it
   at the same item hash with the same result), a flip (the same item hash, a verdict on both sides, and they
   differ: `pass to fail` or `fail to pass`, with the failed checks that decide or the model failure's end on each
-  side), new (the baseline has no result of it for this model, or has one at another item hash), or without a
-  verdict (one side is a harness fault or an item that does not fit). A changed item is never a flip: the two
+  side), new (the baseline has no result of it for this model, or has one at another item hash), a verdict
+  lost (the baseline has a verdict and the run has none: a harness fault, or an item that does not fit), or
+  without a verdict (the baseline has none and the run differs). An item with no verdict on either side is the
+  same, and the line says how many of the same are those. A changed item is never a flip: the two
   results are of different items. Baseline items the run did not run are counted as lacking, by family. It exits
-  0 with no flip, 1 with a flip and 2 when a file or a run cannot be read. One sample an item is stored, so a
+  0 with no flip and no verdict lost, 1 with either and 2 when a file or a run cannot be read. One sample an item is stored, so a
   flip with nothing changed is a signal to look at, not a measured rate.
 - **The per-model report** (`model_report.py`). `python -m nite_engine.model_report --home HOME --model M` prints
   one page for one model from the home database, read-only. It reads items, not family scores, since a family's
@@ -1370,7 +1372,7 @@ included: anyio 4.13.0 -> 4.16.0, pydantic 2.12.5 -> 2.14.4, pydantic-core 2.41.
   five short smoke items, of which more than half must end with a verdict; the kept families, one launch each
   and without those five items, so every kept item runs once, every launch exiting 0 and harness faults under 5%
   of the items; the release of the card, which checks that no process still computes on it; the export into
-  `DIR/run.db`; the regression check against `--home`, with no flip; a home of this run alone and the model
+  `DIR/run.db`; the regression check against `--home`, with no flip and no verdict lost; a home of this run alone and the model
   report from it, which ends by naming the baseline it was checked against. The card is held for at most
   `--card-minutes` (180); at the cap the run stops, the card is released and the record says so. `--legacy-dir CHECKOUT` then runs the legacy judged tasks once, by that checkout's own
   `scripts/run_nightly.sh`, and prints the report again with their scores. The card and its lock are held only
@@ -1405,7 +1407,8 @@ included: anyio 4.13.0 -> 4.16.0, pydantic 2.12.5 -> 2.14.4, pydantic-core 2.41.
   folder, with the intake's record, lock, load, cap, export, regression check and page; a job of some items has
   no smoke step: its record says the step was skipped, and its regression line and its page are worded as a
   part of the items, with no list of what it did not run and no word on the screen. The night's record holds, a
-  job, the minutes the card was held, the loads llama-swap's log shows and each item's verdict. The home is
+  job, the minutes the card was held, the loads llama-swap's log shows and each item's verdict, and the night's last printed line counts
+  them: jobs completed, items run, passed and without a verdict, flips, verdicts lost, card minutes. The home is
   never changed, so an item a night ran is listed in that night's record and not run again while it waits to
   be entered. After a full pass in which every job ran its items the stack is stored,
   flips or no flips. `--adopt-stack` stores the stack as it is and runs nothing; `--dry-run` prints the case, the
