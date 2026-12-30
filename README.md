@@ -1205,7 +1205,15 @@ included: anyio 4.13.0 -> 4.16.0, pydantic 2.12.5 -> 2.14.4, pydantic-core 2.41.
   line naming the item, what differs and the commit the log ran at, and writes nothing; export that log with
   the tree that ran it. The check cannot see the limits, the user replies or the checks, which the item hash
   also covers. So a stamped run's provenance (`eval_runs.provenance`, key `item_hashes`) says the hashes were
-  stamped and what was not checked; a logged run's says "logged". `python -m nite_engine.rescore --db PATH --all`
+  stamped and what was not checked; a logged run's says "logged". A local run's provenance also says what
+  served it (key `served`, `hook/served.py`): the model file's path, size, modification time and fingerprint
+  (the legacy rule: a sha256 over the size, the first MiB and the last MiB), and the server binary's path and
+  what its `--version` prints, read with every card hidden. So a model file replaced under its own name, or a
+  server built again, is seen in the record of every run after it. Both are read from the llama-swap config
+  (the launcher's `--swap-config`, which the intake passes on; by default the config's own) once the model has
+  loaded, at about 0.1 to 0.3 seconds a launch as measured on this host; what cannot be read is written there
+  as an error and stops nothing. Nothing compares the record yet, a hosted run has none, and neither does a run
+  from before it was kept. `python -m nite_engine.rescore --db PATH --all`
   adds a scoring under the current code:
   each item's stored turns are replayed through `Episode`, an end the world can see must come out as it did
   live, the wall time, a server refusal and a harness fault are carried, and an item whose replayed tool
@@ -2430,6 +2438,7 @@ src/nite_engine/             # engine core for scenario families; no nightly run
   role_reword.py             # three more wordings of one prompt, conditions on one item
   hook/                      # Inspect task, text path, launcher and export (the `engine` extra)
   hook/api_*.py              # the hosted path: key wrapper and leak search, prices and cap, token count, store
+  hook/served.py             # what served a local run, for its record: model file fingerprint, server version
   hook/home.py               # one database of each model's latest run of each kept item
   hook/intake.py             # one model through the screen, step by step, with a record
   hook/intake_host.py        # its host: commands, the card's lock, llama-swap, the card clear at release

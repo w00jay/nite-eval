@@ -59,7 +59,7 @@ from nite_engine import store
 from nite_engine.episode import UNSCORED
 from nite_engine.families import EXPERIMENTS, registered
 from nite_engine.family import CONDITIONS
-from nite_engine.hook import api_path, native_path, text_path  # noqa: F401  (the last two register model APIs)
+from nite_engine.hook import api_path, native_path, served, text_path  # noqa: F401  (two register model APIs)
 from nite_engine.hook.api_prices import PRICES, dollars
 from nite_engine.hook.export import ExportError, export_log
 from nite_engine.hook.task import STORE_KEY, family_task
@@ -111,6 +111,12 @@ def default_base_url(config_path: str | Path = "config/eval_config.yaml") -> str
     return cfg["target"]["base_url"].rstrip("/") + "/v1"
 
 
+def default_swap_config(config_path: str | Path = "config/eval_config.yaml") -> str:
+    """The llama-swap config the intake would use: the config's own, from the working directory."""
+    cfg = yaml.safe_load(Path(config_path).read_text())
+    return (cfg.get("target") or {}).get("llama_swap_config") or "config/llama_swap_config.yaml"
+
+
 def request_config(entry: dict) -> GenerateConfig:
     body: dict[str, Any] = {"cache_prompt": False}
     if entry.get("chat_template_kwargs"):
@@ -145,11 +151,16 @@ def load(name: str, base_url: str, timeout: float = LOAD_TIMEOUT) -> float:
 
 
 def launch(family: Family, name: str, path: str, base_url: str | None, entry: dict, log_dir: str | Path, **kw: Any):
-    """Load the model, then run the family against it. A failed load raises `LoadError` before any item runs."""
+    """Load the model, then run the family against it. A failed load raises `LoadError` before any item runs.
+
+    With `swap_config`, a local run's log says what served it (`hook/served.py`), read once the model has loaded."""
     refuse_dotenv(kw.get("allow_dotenv", False))
     timeout = kw.pop("load_timeout", LOAD_TIMEOUT)
+    swap_config = kw.pop("swap_config", None)
     if path != "api":
         seconds = load(name, base_url or "", timeout)
+        if swap_config:
+            kw["metadata"] = {served.KEY: served.record(Path(swap_config), name)}
         return seconds, run(family, make_model(name, path, base_url, entry), log_dir, **kw)
     model = make_model(name, path, base_url, entry)  # nothing to load; refuses a key the wrapper did not set
     log = run(family, model, log_dir, **kw)
@@ -166,14 +177,17 @@ def run(
     wall_seconds: float | None = None,
     allow_dotenv: bool = False,
     condition: str = "",
+    metadata: dict[str, Any] | None = None,
     **model_args: Any,
 ) -> EvalLog:
-    """One family, one model, one sample at a time. `model_args` go to `get_model` for a model named by string."""
+    """One family, one model, one sample at a time. `model_args` go to `get_model` for a model named by string.
+    `metadata` is written into the log as the run's own."""
     refuse_dotenv(allow_dotenv)
     return inspect_eval(
         family_task(family, cases=cases, epochs=epochs, wall_seconds=wall_seconds, condition=condition),
         model=model,
         model_args=model_args,
+        metadata=metadata,
         log_dir=str(log_dir),
         log_model_api=True,
         fail_on_error=False,
@@ -210,6 +224,7 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--log-dir", required=True)
     p.add_argument("--config", default="config/eval_config.yaml")
     p.add_argument("--base-url", help="default: the config's target.base_url plus /v1")
+    p.add_argument("--swap-config", help="read for the run's record; default: the config's target.llama_swap_config")
     p.add_argument("--epochs", type=int, default=1)
     which = p.add_mutually_exclusive_group()
     which.add_argument("--cases", nargs="*")
@@ -226,9 +241,10 @@ def main(argv: list[str] | None = None) -> int:
     if a.path == "api":  # named by its API id, not looked up in the config: the nightly runs what the config lists
         if a.effort is None or a.max_cost is None or a.model not in PRICES:
             p.error(f"--path api needs --effort, --max-cost and a priced model ({', '.join(sorted(PRICES))})")
-        entry, url = {"effort": a.effort, "max_cost": a.max_cost}, a.base_url
+        entry, url, swap_config = {"effort": a.effort, "max_cost": a.max_cost}, a.base_url, None
     else:
         entry, url = model_entry(a.model, a.config), a.base_url or default_base_url(a.config)
+        swap_config = a.swap_config or default_swap_config(a.config)
     cases = a.cases
     if a.owed:
         conn = store.connect(a.owed)
@@ -241,7 +257,7 @@ def main(argv: list[str] | None = None) -> int:
     try:
         seconds, log = launch(family, a.model, a.path, url, entry, a.log_dir, epochs=a.epochs, cases=cases,
                               wall_seconds=a.wall_seconds, load_timeout=a.load_timeout,
-                              allow_dotenv=a.allow_dotenv, condition=a.condition)  # fmt: skip
+                              allow_dotenv=a.allow_dotenv, condition=a.condition, swap_config=swap_config)  # fmt: skip
     except DotenvError as e:
         print(json.dumps({"status": "dotenv_refused", "model": a.model, "dotenv": e.path, "items": []}, indent=1))
         return 3

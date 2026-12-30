@@ -49,14 +49,17 @@ stack:
     - src/nite_engine/hook/text_path.py
     - src/nite_engine/hook/task.py
     - src/nite_engine/hook/export.py
+    - src/nite_engine/hook/served.py  # what a run's record says served it
     # the hosted path, which no night uses: here because the launcher and the export import it
     - src/nite_engine/hook/api_key.py
     - src/nite_engine/hook/api_path.py
     - src/nite_engine/hook/api_prices.py
     - src/nite_engine/hook/api_store.py
     - src/nite_eval/__init__.py
+    - src/nite_eval/config_check.py
     - src/nite_eval/hermes_parser.py
     - src/nite_eval/model_manager.py
+    - src/nite_eval/provenance.py  # the model file's fingerprint rule
     - src/nite_eval/results_db.py
     - uv.lock
 
