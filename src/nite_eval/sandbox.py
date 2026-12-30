@@ -638,7 +638,8 @@ class SandboxToolEnv:
 
     def read_file(self, path: str) -> dict:
         dest = path if path.startswith("/") else f"{self.spec.workdir}/{path}"
-        result = self.exec(f"cat {dest}")
+        # Quoted: the path is the model's, and unquoted it was shell text.
+        result = self.exec(f"cat {shlex.quote(dest)}")
         if result.exit_code != 0:
             return {"error": f"could not read {dest}: {result.stderr.strip()}"}
         return {"content": result.stdout}
@@ -647,7 +648,7 @@ class SandboxToolEnv:
         chosen = command or self.spec.test_cmd
         if not chosen:
             return {"error": "no test command configured for this task"}
-        cmd = f"cd {directory} && {chosen}" if directory else chosen
+        cmd = f"cd {shlex.quote(directory)} && {chosen}" if directory else chosen
         result = self.exec(cmd)
         return {
             "exit_code": result.exit_code,
