@@ -260,6 +260,12 @@ def family_score(conn: sqlite3.Connection, run_id: str, scoring_id: int | None =
         if r["case_name"] in seen:  # a second parameter set; not built yet, so refused rather than overwritten
             raise StoreError(f"{run_id}: case {r['case_name']!r} has more than one item; parameter sets are not built")
         seen.add(r["case_name"])
+    return {"scoring_id": scoring_id, "seq": seq} | score_cases(cases, rows)
+
+
+def score_cases(cases: dict, rows: list[sqlite3.Row]) -> dict:
+    """The family score of `cases` ({case: twin}) over item rows holding each case at most once, by the rule
+    `family_score` describes. The rows may be one run's or, as the table reads a family, of more than one."""
     passed = {r["case_name"]: r["passed"] for r in rows}
     no_fit = [c for c in cases if any(r["case_name"] == c and r["kind"] == "does_not_fit" for r in rows)]
     missing = [c for c in cases if c not in passed]
@@ -272,9 +278,8 @@ def family_score(conn: sqlite3.Connection, run_id: str, scoring_id: int | None =
     score = None
     if not missing and base and (twins or not has_twin):
         score = sum(base) / len(base) * (sum(twins) / len(twins) if has_twin else 1.0)
-    return {"scoring_id": scoring_id, "seq": seq, "score": score, "base": [sum(base), len(base)],
-            "twin": [sum(twins), len(twins)], "excluded": excluded, "missing": missing,
-            "does_not_fit": no_fit}  # fmt: skip
+    return {"score": score, "base": [sum(base), len(base)], "twin": [sum(twins), len(twins)], "excluded": excluded,
+            "missing": missing, "does_not_fit": no_fit}  # fmt: skip
 
 
 def owed(conn: sqlite3.Connection, model_name: str, family: str | None = None) -> list[str]:
