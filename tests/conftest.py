@@ -23,12 +23,17 @@ def pytest_addoption(parser: pytest.Parser) -> None:
     parser.addoption("--part", default=None, metavar="K/N", help="run only the K-th of N shares of the tests")
 
 
+def pytest_collectreport(report: pytest.CollectReport) -> None:
+    if report.skipped:  # a module skipped as a whole holds no test to share out, so every part reports it
+        WHOLE_SKIPS.append(report.nodeid)
+
+
 def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item]) -> None:
     part = config.getoption("--part")
     if part:
         total = len(items)
         items[:] = [x for x in items if in_part(x.nodeid, part)]
-        config.stash[NOTE] = f"PART {part} collected={total} kept={len(items)}"
+        config.stash[NOTE] = f"PART {part} collected={total} kept={len(items)} module_skips={len(WHOLE_SKIPS)}"
 
 
 def pytest_terminal_summary(terminalreporter: pytest.TerminalReporter, config: pytest.Config) -> None:
@@ -37,3 +42,4 @@ def pytest_terminal_summary(terminalreporter: pytest.TerminalReporter, config: p
 
 
 NOTE = pytest.StashKey[str]()
+WHOLE_SKIPS: list[str] = []
