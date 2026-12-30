@@ -224,7 +224,7 @@ def _render(t: dict, form: str, a: argparse.Namespace) -> list[str]:
                                   for lab, cells in rows]  # fmt: skip
 
     conditioned = [f for f in t["families"] if "@" in f]
-    label_w = max([LABEL, *map(len, conditioned)])
+    label_w = max([LABEL, *map(len, t["families"])])  # a family's name, or its name@condition, may be the longest
     nf, nm = len({f.partition("@")[0] for f in t["families"]}), len(models)
     out = [f"Family table: {nf} famil{'y' if nf == 1 else 'ies'} by {nm} model{'' if nm == 1 else 's'}",
            ""]  # fmt: skip
