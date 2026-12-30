@@ -163,12 +163,14 @@ def collect(conn: sqlite3.Connection, a: argparse.Namespace, words: dict) -> dic
                     )
             hashes = conn.execute("SELECT case_name, item_hash FROM fam_items WHERE run_id = ? ORDER BY case_name",
                                   (run["run_id"],)).fetchall()  # fmt: skip
-            versions[m] = tuple((h["case_name"], h["item_hash"]) for h in hashes)
+            versions[m] = {h["case_name"]: h["item_hash"] for h in hashes}
             cols[m] = {"run": run, "seq": sc["seq"], "fs": fs, "counts": store.item_counts(rows), "cases": per_case,
                        "ends": ends}  # fmt: skip
-        distinct = list(dict.fromkeys(versions.values()))
-        differ = sorted({c for v in distinct for c, h in v if any((c, h) not in w for w in distinct)})
-        version = {m: distinct.index(v) + 1 for m, v in versions.items()} if len(distinct) > 1 else {}
+        # case by case: a run of fewer cases is the same items where its cases have the others' hashes
+        differ = sorted(c for c in cases if len({v[c] for v in versions.values() if c in v}) > 1)
+        signs = {m: tuple(v.get(c) for c in differ) for m, v in versions.items()}
+        distinct = list(dict.fromkeys(signs.values()))
+        version = {m: distinct.index(s) + 1 for m, s in signs.items()} if differ else {}
         blocks[fam] = {"cases": cases, "cols": cols, "version": version, "differ": differ}
     return {"models": models, "paths": paths, "families": families, "blocks": blocks, "excluded": excluded,
             "no_fit": no_fit, "left_out": left_out, "dropped": dropped}  # fmt: skip

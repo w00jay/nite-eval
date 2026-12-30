@@ -9,7 +9,7 @@ pytest.importorskip("inspect_ai")
 
 from nite_engine.families import EXPERIMENTS  # noqa: E402
 
-from .test_home import EXPERIMENT, FAMILIES, GATED, add_run, all_pass  # noqa: E402
+from .test_home import EXPERIMENT, FAMILIES, GATED, PASS, T2, add_run, all_pass  # noqa: E402
 from .test_table import table  # noqa: E402
 
 LONGEST = max(FAMILIES.values(), key=lambda f: len(f.name))
@@ -38,3 +38,17 @@ def test_an_experiments_runs_are_in_no_table_and_named_below_it(tmp_path):
     assert EXPERIMENT.name not in out[: out.index("Excluded, in no count")] and "fam-2" not in out
     why = EXPERIMENTS[EXPERIMENT.name]
     assert f"Not shown: {EXPERIMENT.name}, 1 run. The family is {why}; the view still prints its runs." in flat
+
+
+def test_a_later_run_of_one_case_at_the_same_hash_is_the_same_items_and_another_hash_is_not(tmp_path):
+    path, one = tmp_path / "r.db", next(iter(GATED.cases))
+    add_run(path, "fam-1", GATED, all_pass(GATED), model="a")
+    add_run(path, "fam-2", GATED, all_pass(GATED), model="b")
+    add_run(path, "fam-3", GATED, {one: PASS}, model="b", started=T2)  # the run shown for b: one case of the four
+    rc, out, _ = table(path)
+    assert rc == 0 and "NOT THE SAME ITEMS" not in out and "items version" not in out
+    add_run(path, "fam-4", GATED, {one: PASS}, model="c", stale=True)  # that case at another item hash
+    rc, out, _ = table(path)
+    flat = " ".join(out.split())
+    assert rc == 0 and f"NOT THE SAME ITEMS: the runs differ on {one}; the scores" in flat
+    assert "  version 1: a b" in out and "  version 2: c" in out
