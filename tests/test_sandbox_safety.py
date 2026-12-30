@@ -118,3 +118,38 @@ def test_no_caller_reaps_every_sandbox_on_the_host_at_any_age():
             if name == "reap_orphans" and not said and not node.args:
                 bare.append(f"{path.relative_to(ROOT)}:{node.lineno}")
     assert bare == []
+
+
+# --- model code runs as a user that is not root ---
+
+
+def _run_args() -> list[str]:
+    spec = SandboxSpec(image="some-image", workdir="/app/x")
+    with patch("nite_eval.sandbox._docker", return_value=CompletedProcess([], 0, "abc123\n", "")) as docker:
+        SandboxToolEnv(spec).start()
+    return docker.call_args_list[0].args[0]
+
+
+def test_the_container_is_started_as_the_sandbox_user_whatever_the_image_says():
+    args = _run_args()
+    assert sandbox.SANDBOX_USER == "10001:10001"
+    assert args[args.index("--user") + 1] == sandbox.SANDBOX_USER
+    assert args.index("--user") < args.index("some-image")
+
+
+def test_the_workspace_belongs_to_the_sandbox_user():
+    """`cp -a /skeleton/. <workdir>/` sets the times and mode of the workdir itself, which only its owner may."""
+    mounts = [_run_args()[i + 1] for i, a in enumerate(_run_args()) if a == "--tmpfs"]
+    assert mounts == ["/app/x:rw,exec,size=1g,uid=10001,gid=10001", "/tmp:rw,exec,size=2g"]
+
+
+def test_every_sandbox_image_is_built_to_run_as_the_same_user():
+    dockerfiles = sorted(ROOT.glob("Dockerfile.sandbox-*"))
+    assert len(dockerfiles) == 3
+    for dockerfile in dockerfiles:
+        lines = [ln.strip() for ln in dockerfile.read_text().splitlines()]
+        users = [ln for ln in lines if ln.startswith("USER ")]
+        assert users == [f"USER {sandbox.SANDBOX_USER}"], dockerfile.name
+        after = lines[lines.index(users[0]) + 1 :]
+        assert not [ln for ln in after if ln.startswith(("RUN ", "COPY ", "ADD "))], dockerfile.name
+        assert any(("adduser" in ln or "useradd" in ln) and "10001" in ln for ln in lines), dockerfile.name
