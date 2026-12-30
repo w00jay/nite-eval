@@ -174,6 +174,12 @@ def test_a_run_adds_the_regression_checks_lines_and_a_flip_sets_the_exit_code(bu
     assert "flips: 0" in page(built, "m", "--run", tmp_path / "same.db", capsys=capsys)
 
 
+def test_a_run_that_lost_a_verdict_the_baseline_had_sets_the_exit_code_with_no_flip(built, capsys, tmp_path):
+    add_run(tmp_path / "lost.db", "fam-23", GATED, all_pass(GATED) | {A: FAULT, B: FAIL}, started=T2)
+    out = page(built, "m", "--run", tmp_path / "lost.db", code=1, capsys=capsys)
+    assert out.rstrip().endswith("verdicts lost: 1\nflips: 0")
+
+
 def legacy_db(path, runs):
     """`runs` is [(run id, {(task, dimension): score or None for a failed task})] for model `m`, oldest first."""
     db = ResultsDB(path)
