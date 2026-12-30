@@ -1406,7 +1406,8 @@ included: anyio 4.13.0 -> 4.16.0, pydantic 2.12.5 -> 2.14.4, pydantic-core 2.41.
   it. `python -m nite_engine.hook.nightly --home HOME --nights DIR --gpu-uuid UUID` decides what tonight needs,
   prints it, runs it through the intake's steps and leaves `DIR/<night>/night.json`. Three cases, in this order.
   A full pass of every model in `config/nightly.yaml` when the stack changed: one of five parts
-  (`hook/nightly_stack.py`: the runner files the config names, the server binary with the libraries beside it,
+  (`hook/nightly_stack.py`: the runner files the config names, a list a test keeps closed under this repository's
+  own imports, so a listed file cannot import a module the list lacks; the server binary with the libraries beside it,
   the llama-swap binary, the driver's version, each model's settings) differs from `DIR/stack.json`, or none is
   stored. What is missing when a model lacks a kept item at this tree's item hash: a new model lacks them all, a
   changed item is lacked by every model, and only those items run, for those models. Otherwise the anchor: five

@@ -26,19 +26,38 @@ models:
 
 # The stack: a change in any part means a full pass of every model above (`hook/nightly_stack.py`). The server
 # binary, the llama-swap binary, the driver and each model's settings are read where they are; the runner is
-# these files, with the versions of what they import.
+# these files, with the versions of what they import. The list is closed under this repository's own imports:
+# a listed file that imports a module the list lacks fails `tests/engine/test_stack_list.py`. The family modules
+# are not in it: an item's hash covers what they build, and a changed item is run again for every model.
 stack:
   runner:
+    - src/nite_engine/__init__.py
     - src/nite_engine/episode.py
     - src/nite_engine/play.py
     - src/nite_engine/world.py
     - src/nite_engine/family.py
+    - src/nite_engine/families/__init__.py  # which families are kept, dropped or experiments
     - src/nite_engine/checks.py
+    - src/nite_engine/compare.py
+    - src/nite_engine/cat72.py
+    - src/nite_engine/cat72_tables.py
+    - src/nite_engine/role_reword.py
+    - src/nite_engine/store.py
+    - src/nite_engine/hook/__init__.py
     - src/nite_engine/hook/launch.py
     - src/nite_engine/hook/native_path.py
     - src/nite_engine/hook/text_path.py
     - src/nite_engine/hook/task.py
+    - src/nite_engine/hook/export.py
+    # the hosted path, which no night uses: here because the launcher and the export import it
+    - src/nite_engine/hook/api_key.py
+    - src/nite_engine/hook/api_path.py
+    - src/nite_engine/hook/api_prices.py
+    - src/nite_engine/hook/api_store.py
+    - src/nite_eval/__init__.py
+    - src/nite_eval/hermes_parser.py
     - src/nite_eval/model_manager.py
+    - src/nite_eval/results_db.py
     - uv.lock
 
 card_minutes: 180   # the most one model may hold the card
