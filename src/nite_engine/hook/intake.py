@@ -137,11 +137,20 @@ def run(plan: dict, host: Host, rec: Record) -> str | None:  # noqa: C901, PLR09
         done.clear()
         return name if status == MISSED else None
 
+    def tally() -> int:
+        """Record the items that ran so far and their verdicts; the count of harness faults among them."""
+        faults = sum(i.get("kind") == "harness_fault" for i in items)
+        counts = {"run": len(items), "with_verdict": sum(i.get("passed") is not None for i in items),
+                  "passed": sum(i.get("passed") is True for i in items), "harness_faults": faults}  # fmt: skip
+        rec.set(items=counts, results={i.get("item_id", "?"): verdict_word(i) for i in items})
+        return faults
+
     begin("config")
     problems = config_problems(plan)
     if step("config", MISSED if problems else PASSED, "; ".join(problems)):
         return "config"
     logs: list[str] = []
+    items: list[dict] = []
     stopped, crash = None, None
     taken: float | None = None  # when the card was taken, if it was
     try:
@@ -150,7 +159,6 @@ def run(plan: dict, host: Host, rec: Record) -> str | None:  # noqa: C901, PLR09
         taken = None if problem else time.monotonic()
         due = deadline = time.monotonic() + plan["card_minutes"] * 60
         stopped = step("card", MISSED if problem else PASSED, problem or f"lock {plan['lock']}")
-        items: list[dict] = []
         if not stopped:
             begin("fit")
             if (left := due - time.monotonic()) <= 0:
@@ -191,16 +199,7 @@ def run(plan: dict, host: Host, rec: Record) -> str | None:  # noqa: C901, PLR09
                     break
                 items += got
                 logs += [log] if log else []
-            faults = sum(i.get("kind") == "harness_fault" for i in items)
-            rec.set(
-                items={
-                    "run": len(items),
-                    "with_verdict": sum(i.get("passed") is not None for i in items),
-                    "passed": sum(i.get("passed") is True for i in items),
-                    "harness_faults": faults,
-                },
-                results={i.get("item_id", "?"): verdict_word(i) for i in items},
-            )
+            faults = tally()
             if not why and items and faults / len(items) >= FAULT_BAR:
                 why = f"{faults} of {len(items)} items were harness faults; the bar is under 5%"
             stopped = step(
@@ -213,6 +212,8 @@ def run(plan: dict, host: Host, rec: Record) -> str | None:  # noqa: C901, PLR09
             )
     except Exception as e:  # the host broke: say so in the record, and still release the card below
         capped = isinstance(e, CardCap)
+        if items:  # cut short among the launches: what ran before the cut is still said
+            tally()
         crash = (
             f"the cap of {plan['card_minutes']:g} minutes on the card was reached"
             if capped
