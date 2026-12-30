@@ -36,7 +36,7 @@ from typing import TYPE_CHECKING
 
 from nite_engine import store
 from nite_engine.checks import GATE, OUTCOME
-from nite_engine.families import DROPPED, registered
+from nite_engine.families import DROPPED, EXPERIMENTS, registered
 
 if TYPE_CHECKING:
     import sqlite3
@@ -119,8 +119,9 @@ def _case(conn: sqlite3.Connection, sid: int, r: sqlite3.Row, words: dict) -> tu
 def collect(conn: sqlite3.Connection, a: argparse.Namespace, words: dict) -> dict:
     """Everything the table prints, read once: models, families, cells, exclusions and the runs left out."""
     runs = _runs(conn, a)
-    dropped = [r for r in runs if r["family"] in DROPPED]  # stored, readable in the view, in no count here
-    runs = [r for r in runs if r["family"] not in DROPPED]
+    # a dropped family's runs and an experiment's: stored, readable in the view, in no count here
+    dropped = [r for r in runs if r["family"] in DROPPED or r["family"] in EXPERIMENTS]
+    runs = [r for r in runs if r not in dropped]
     under = {r["run_id"]: store.condition_of(conn, r["run_id"]) for r in runs}
     row_of = {r["run_id"]: r["family"] + (f"@{under[r['run_id']]}" if under[r["run_id"]] else "") for r in runs}
     kept: dict[tuple[str, str], sqlite3.Row] = {}
@@ -281,7 +282,8 @@ def _render(t: dict, form: str, a: argparse.Namespace) -> list[str]:
                  for old, row, new in t["left_out"]]  # fmt: skip
     for f in dict.fromkeys(r["family"] for r in t["dropped"]):
         n = sum(r["family"] == f for r in t["dropped"])
-        foot += ["", f"Not shown: {f}, {n} run{'' if n == 1 else 's'}. The family was {DROPPED[f]}; the view "
+        why = f"was {DROPPED[f]}" if f in DROPPED else f"is {EXPERIMENTS[f]}"
+        foot += ["", f"Not shown: {f}, {n} run{'' if n == 1 else 's'}. The family {why}; the view "
                  "still prints its runs."]  # fmt: skip
     foot += ["", LEGEND if form == "narrow" else WIDE_LEGEND]
     foot += [NO_FIT_LEGEND[form]] if t["no_fit"] else []
