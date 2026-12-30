@@ -44,6 +44,8 @@ from nite_eval.results_db import ResultsDB
 from nite_eval.rubrics import get_rubric
 from nite_eval.run_health import UNHEALTHY_EXIT_CODE, HealthThresholds, assess_run_health
 from nite_eval.sandbox import (
+    ORPHAN_AGE_SECONDS,
+    PROCESS_LABEL,
     SandboxError,
     SandboxSpec,
     SandboxToolEnv,
@@ -864,9 +866,10 @@ def main() -> None:
 
     # Clear sandboxes left by an interrupted previous run. A process killed
     # mid-task never runs stop(), and the container then idles holding memory.
+    # By age, because another run on this host may be mid-task right now.
     have_docker = docker_available()
     if have_docker:
-        orphans = reap_orphans()
+        orphans = reap_orphans(older_than_seconds=ORPHAN_AGE_SECONDS)
         if orphans:
             console.print(f"[yellow]Reaped {len(orphans)} orphaned sandbox container(s)[/yellow]")
 
@@ -1081,10 +1084,11 @@ def main() -> None:
         db.close()
         # A run that ends mid-task — Ctrl-C, an unhandled error, a killed
         # process — leaves its sandbox container running. Reaping only at
-        # startup meant one could idle for hours holding memory.
+        # startup meant one could idle for hours holding memory. Only this
+        # process's own: another run's sandboxes are not ours to remove.
         if docker_available():
             with contextlib.suppress(Exception):
-                leftover = reap_orphans()
+                leftover = reap_orphans(label=PROCESS_LABEL)
                 if leftover:
                     console.print(f"[yellow]Cleaned up {len(leftover)} sandbox container(s)[/yellow]")
 

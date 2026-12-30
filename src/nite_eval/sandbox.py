@@ -52,6 +52,17 @@ MAX_OUTPUT_CHARS = 8000
 # container then idles indefinitely holding memory.
 SANDBOX_LABEL = "nite-eval-sandbox"
 
+# A second label, this process's own. A run cleaning up after itself reaps by
+# it, at any age, and so cannot take a container another run on the host holds.
+PROCESS_LABEL = f"{SANDBOX_LABEL}-{uuid.uuid4().hex[:12]}"
+
+# The age past which a sandbox under the shared label is a leftover. A live
+# task holds its container for the whole task: the longest of 1,199 coding
+# tasks stored up to 2026-12-30 took 36.9 minutes. Four hours is over six
+# times that; a leftover idles until the next run starts, so waiting costs
+# memory and nothing else.
+ORPHAN_AGE_SECONDS = 4 * 60 * 60
+
 
 class SandboxError(RuntimeError):
     """Raised when the sandbox itself fails, as distinct from the code in it."""
@@ -463,8 +474,10 @@ def reap_orphans(older_than_seconds: int = 0, label: str = SANDBOX_LABEL) -> lis
     label destroyed an in-flight evaluation once: the test suite exercises this
     function, and running the tests while an eval was going removed that eval's
     container mid-task, which surfaced as "No such container" and an unscored
-    criterion. Callers that might overlap a run should pass a threshold; tests
-    should pass their own `label`.
+    criterion. Every caller passes one of two things, and a test holds them to
+    it: `older_than_seconds=ORPHAN_AGE_SECONDS` to clear other processes'
+    leftovers, or `label=PROCESS_LABEL` to clear its own at any age. Tests
+    pass their own `label`.
     """
     listing = _docker(["ps", "--quiet", "--filter", f"label={label}=1"], timeout=15)
     if listing.returncode != 0:
@@ -508,6 +521,8 @@ class SandboxToolEnv:
                 name,
                 "--label",
                 f"{SANDBOX_LABEL}=1",
+                "--label",
+                f"{PROCESS_LABEL}=1",
                 "--network",
                 self.spec.network,
                 "--memory",
