@@ -22,6 +22,7 @@ def dotenv_free_cwd(tmp_path_factory, monkeypatch):
 @pytest.fixture
 def stub():
     """Start stub servers from scripts (see `hook_support.Stub`); all are closed after the test."""
+    pytest.importorskip("inspect_ai")  # without Inspect a test that asks for a stub is skipped, not an error
     from .hook_support import Stub  # imported here: it needs Inspect, and this file must load without it
 
     made: list[Stub] = []
