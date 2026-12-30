@@ -37,7 +37,8 @@ the key in the environment by way of `hook.api_key run`:
         --log-dir results/api/logs --db results/api/api.db
 
 The JSON then also holds `spent_usd` and `max_cost_usd`. Exit 3 as well when the key is missing or did not come
-through the wrapper, and 5 when the cap was reached: the items not started are harness faults, excluded and owed.
+through the wrapper, and 5 when the cap was reached with items not started: those are harness faults, excluded and
+owed. A failed export is exit 1 whatever the cap.
 """
 
 from __future__ import annotations
@@ -259,9 +260,12 @@ def main(argv: list[str] | None = None) -> int:
         except ExportError as e:
             out["export_error"], exported = str(e), False
     print(json.dumps(out, indent=1))
-    if out.get("spent_usd", 0) >= out.get("max_cost_usd", float("inf")):
-        return 5  # the cap was reached: the items not started are harness faults, owed
-    return 0 if log.status == "success" and exported else 1
+    if not exported:
+        return 1  # said in `export_error`, and never hidden behind the cap's code
+    capped = out.get("spent_usd", 0) >= out.get("max_cost_usd", float("inf"))
+    if capped and any(i["kind"] == "harness_fault" for i in out["items"]):
+        return 5  # the cap was reached before an item was started: those items are harness faults, owed
+    return 0 if log.status == "success" else 1
 
 
 if __name__ == "__main__":
