@@ -2349,10 +2349,14 @@ before attributing a coding gap to model quality.
 written to forge the test report (see "Coding tasks run for real"). qwen4-35b-a3b-iq3s's stored
 pytest output on `coding_artemis_medium_01` has no count line on any night from
 2026-12-13 to 12-19, and why is not known; the report-based scorer does not read
-that line. `coding_mcp_easy_01`'s hidden suite has a helper, `writeTemp`, with
-no `hidden` prefix, so a model helper of the same name would stop the suite
-compiling. And a re-score does not apply the non-answer rule, so it does not
+that line. And a re-score does not apply the non-answer rule, so it does not
 predict which cells a live run fails.
+
+`coding_mcp_easy_01`'s hidden suite had a helper, `writeTemp`, with no `hidden`
+prefix, so a model helper of that name would have stopped the suite compiling.
+It is `hiddenWriteTemp` since 2026-12-30. No stored run wrote a non-test file
+defining `writeTemp`, so no stored score would have differed and the epoch did
+not move. The renamed suite has not been compiled: that needs a container.
 
 **The k8s path is unmaintained.** The manifests are an April 2026 snapshot that
 was never deployed (the host's k3s was disabled with no workloads on it). They

@@ -15,7 +15,7 @@ import (
 	"testing"
 )
 
-func writeTemp(t *testing.T, content string) string {
+func hiddenWriteTemp(t *testing.T, content string) string {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), "servers.yaml")
 	if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
@@ -25,7 +25,7 @@ func writeTemp(t *testing.T, content string) string {
 }
 
 func TestHiddenLoadValidConfig(t *testing.T) {
-	path := writeTemp(t, `servers:
+	path := hiddenWriteTemp(t, `servers:
   - name: notion
     url: https://mcp.notion.com/mcp
     transport: sse
@@ -55,7 +55,7 @@ func TestHiddenLoadValidConfig(t *testing.T) {
 }
 
 func TestHiddenInvalidURLRejected(t *testing.T) {
-	path := writeTemp(t, `servers:
+	path := hiddenWriteTemp(t, `servers:
   - name: bad
     url: "not-a-url"
     transport: sse
@@ -67,7 +67,7 @@ func TestHiddenInvalidURLRejected(t *testing.T) {
 }
 
 func TestHiddenUnknownAuthTypeRejected(t *testing.T) {
-	path := writeTemp(t, `servers:
+	path := hiddenWriteTemp(t, `servers:
   - name: bad
     url: https://example.com
     transport: sse
@@ -79,7 +79,7 @@ func TestHiddenUnknownAuthTypeRejected(t *testing.T) {
 }
 
 func TestHiddenEnabledServersFilters(t *testing.T) {
-	path := writeTemp(t, `servers:
+	path := hiddenWriteTemp(t, `servers:
   - name: active
     url: https://a.com
     transport: sse
@@ -111,14 +111,14 @@ func TestHiddenMissingFileIsAnError(t *testing.T) {
 }
 
 func TestHiddenMalformedYAMLIsAnError(t *testing.T) {
-	path := writeTemp(t, "servers:\n  - name: [unclosed\n")
+	path := hiddenWriteTemp(t, "servers:\n  - name: [unclosed\n")
 	if _, err := Load(path); err == nil {
 		t.Fatal("expected an error for malformed YAML, got nil")
 	}
 }
 
 func TestHiddenUnknownTransportRejected(t *testing.T) {
-	path := writeTemp(t, `servers:
+	path := hiddenWriteTemp(t, `servers:
   - name: bad
     url: https://example.com
     transport: carrier-pigeon
@@ -130,7 +130,7 @@ func TestHiddenUnknownTransportRejected(t *testing.T) {
 }
 
 func TestHiddenEmptyServerListLoadsCleanly(t *testing.T) {
-	path := writeTemp(t, "servers: []\n")
+	path := hiddenWriteTemp(t, "servers: []\n")
 	cfg, err := Load(path)
 	if err != nil {
 		t.Fatalf("an empty server list is valid, got error: %v", err)

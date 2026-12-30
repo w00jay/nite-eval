@@ -1,6 +1,7 @@
 """Sandbox safety: what a path, a leftover container and the container's user may do."""
 
 import ast
+import re
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from subprocess import CompletedProcess
@@ -10,6 +11,19 @@ from nite_eval import sandbox
 from nite_eval.sandbox import ExecResult, SandboxSpec, SandboxToolEnv
 
 ROOT = Path(__file__).resolve().parent.parent
+GO_SUITES = sorted((ROOT / "tasks" / "coding" / "suites").glob("*/*_test.go"))
+
+
+# --- a hidden Go suite shares the model's package, so its helpers carry a reserved prefix ---
+
+
+def test_every_helper_in_every_go_suite_is_prefixed():
+    assert len(GO_SUITES) == 2, GO_SUITES
+    for suite in GO_SUITES:
+        names = re.findall(r"^(?:func|type|var|const) (\w+)", suite.read_text(), re.MULTILINE)
+        helpers = [n for n in names if not n.startswith("TestHidden")]
+        assert helpers, suite
+        assert all(n.startswith("hidden") for n in helpers), (suite.name, helpers)
 
 
 def _commands(call) -> list[str]:
