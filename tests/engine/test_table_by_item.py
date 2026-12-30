@@ -11,6 +11,9 @@ import pytest
 
 pytest.importorskip("inspect_ai")
 
+from nite_engine import store  # noqa: E402
+from nite_eval.results_db import ResultsDB  # noqa: E402
+
 from .test_home import FAIL, GATED, PASS, T1, T2, T3, add_run, all_pass  # noqa: E402
 from .test_table import block, row, table  # noqa: E402
 
@@ -110,3 +113,26 @@ def test_an_earlier_run_with_no_scoring_at_this_engine_epoch_gives_no_item(tmp_p
     assert rc == 0 and row(body, "family score") == ["inc"] and row(body, SMOKED) == ["-"]
     assert "  m1 gated_alert: rest-m (seq 1)\n" in out
     assert "  smoke-m (m, gated_alert): shown instead rest-m" in out
+
+
+def test_a_run_with_two_items_of_one_case_is_refused_as_the_family_score_refuses_it(tmp_path):
+    path, second = tmp_path / "r.db", f"{GATED.name}.{SMOKED}.p2"
+    add_run(path, "whole", GATED, all_pass(GATED))
+    db = ResultsDB(path)
+    db.register_tasks("whole", ["m"], [(second, "family", "base")])
+    db.close()
+    conn = store.connect(path)
+    with conn:
+        store.insert(conn, "fam_items", {"run_id": "whole", "model_name": "m", "task_id": second,
+                                         "family": GATED.name, "case_name": SMOKED, "paramset": "p2",
+                                         "ability": GATED.ability, "twin": 1, "item_hash": "h2",
+                                         "prompt_hash": "p2"})  # fmt: skip
+    rows = [{"model_name": "m", "task_id": t, "end_reason": "answered", "kind": "answered", "passed": 0,
+             "end_source": "replayed"} for t in (*(f"{GATED.name}.{c}.p1" for c in GATED.cases), second)]  # fmt: skip
+    store.add_scoring(conn, "whole", "rescore", "c", rows)
+    with pytest.raises(store.StoreError, match=f"case '{SMOKED}' has more than one item"):
+        store.family_score(conn, "whole")
+    conn.close()
+    rc, out, err = table(path)
+    assert rc == 1 and out == "" and err.count("\n") == 1
+    assert f"whole: case '{SMOKED}' has more than one item; parameter sets are not built" in err

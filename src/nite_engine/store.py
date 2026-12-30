@@ -254,18 +254,19 @@ def family_score(conn: sqlite3.Connection, run_id: str, scoring_id: int | None =
         scoring_id = int(latest["scoring_id"])
     seq = conn.execute("SELECT seq FROM fam_scorings WHERE scoring_id = ?", (scoring_id,)).fetchone()[0]
     cases = json.loads(conn.execute("SELECT cases_json FROM fam_runs WHERE run_id = ?", (run_id,)).fetchone()[0])
-    rows = item_scores(conn, scoring_id)
-    seen: set[str] = set()
-    for r in rows:
-        if r["case_name"] in seen:  # a second parameter set; not built yet, so refused rather than overwritten
-            raise StoreError(f"{run_id}: case {r['case_name']!r} has more than one item; parameter sets are not built")
-        seen.add(r["case_name"])
-    return {"scoring_id": scoring_id, "seq": seq} | score_cases(cases, rows)
+    return {"scoring_id": scoring_id, "seq": seq} | score_cases(cases, item_scores(conn, scoring_id))
 
 
 def score_cases(cases: dict, rows: list[sqlite3.Row]) -> dict:
-    """The family score of `cases` ({case: twin}) over item rows holding each case at most once, by the rule
-    `family_score` describes. The rows may be one run's or, as the table reads a family, of more than one."""
+    """The family score of `cases` ({case: twin}) over item rows, by the rule `family_score` describes. The rows may
+    be one run's or, as the table reads a family, of more than one. A case held twice is refused."""
+    seen: set[str] = set()
+    for r in rows:
+        if r["case_name"] in seen:  # a second parameter set; not built yet, so refused rather than overwritten
+            raise StoreError(
+                f"{r['run_id']}: case {r['case_name']!r} has more than one item; parameter sets are not built"
+            )
+        seen.add(r["case_name"])
     passed = {r["case_name"]: r["passed"] for r in rows}
     no_fit = [c for c in cases if any(r["case_name"] == c and r["kind"] == "does_not_fit" for r in rows)]
     missing = [c for c in cases if c not in passed]
