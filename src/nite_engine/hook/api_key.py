@@ -22,7 +22,7 @@ hit nor an unread file the status is the command's own. `scan` does the search a
 one in place it looks for that key too.
 
 Exit status: the command's; 3 when the key file is refused (nothing ran); 4 when the scan found a key; 6 when it
-found none but could not read everything.
+found none but could not read everything, or a `--scan` path was absent after the command, whatever its status.
 """
 
 from __future__ import annotations
@@ -164,14 +164,17 @@ def report(hits: list[tuple[str, str]]) -> None:
 
 
 def run(command: list[str], scan_paths: list[Path], path: Path | None = None) -> int:
-    """Run `command` with the key in its environment, then scan. The command's status, or 4 on a hit."""
+    """Run `command` with the key in its environment, then scan. The command's status; 4 on a hit; 6 when a
+    scan path is absent or something could not be read."""
     key = load_key(path)
     status = subprocess.run(command, env={**os.environ, ENV_VAR: key, WRAPPED_VAR: "1"}, check=False).returncode
     hits = scan([p for p in scan_paths if p.exists()], key)
     missing = [str(p) for p in scan_paths if not p.exists()]
     report(hits)
-    if missing:
-        print(f"not scanned, absent after the run: {', '.join(missing)}", file=sys.stderr)
+    if missing:  # a scan of nothing is not a clean scan: the command may have written somewhere else
+        print(f"NOT SCANNED, absent after the run: {', '.join(missing)}; the command's own status was {status}",
+              file=sys.stderr)  # fmt: skip
+        return LEAKED if status_of(hits) == LEAKED else UNSCANNED
     return status_of(hits, clean=status)
 
 
