@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import os
 import shlex
+import shutil
 import sys
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -142,6 +143,8 @@ def config_problems(plan: dict) -> list[str]:
         problems += gpu_check.check_config_pinning(swap, plan["gpu_uuid"])
     if not plan["swap"][0]:
         problems.append("no llama-swap binary named: pass --swap-bin or set LLAMA_SWAP_BIN")
+    elif shutil.which(plan["swap"][0]) is None:  # found here, before the card is locked for a server that cannot start
+        problems.append(f"the llama-swap binary {plan['swap'][0]} cannot be run: no such executable file")
     if plan["legacy"] and not Path(plan["legacy"][0]).exists():
         problems.append(f"{plan['legacy'][0]} does not exist")
     if found := dotenv_in_reach():
