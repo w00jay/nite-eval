@@ -292,7 +292,8 @@ def export_log(db_path: str | Path, log: EvalLog | str | Path, family: Family | 
             prov = {"harness_commit": commit, "inspect_ai": (log.eval.packages or {}).get("inspect_ai"),
                     "path": r["path"], "log": log.location, "eval_id": log.eval.eval_id,
                     "engine_epoch": r["live_epoch"],
-                    "item_hashes": HASHES[all(i["logged"] for i in r["items"])]}  # fmt: skip
+                    "item_hashes": HASHES[all(i["logged"] for i in r["items"])],
+                    **{k: v for k, v in (log.eval.metadata or {}).items() if k == "served"}}  # fmt: skip
             db.create_run(r["run_id"], [r["model"]], r["settings"] or None, prov)
             tasks = [(i["item"]["task_id"], "family", "twin" if i["item"]["twin"] else "base") for i in r["items"]]
             db.register_tasks(r["run_id"], [r["model"]], tasks)

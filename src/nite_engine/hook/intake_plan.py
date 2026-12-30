@@ -62,6 +62,8 @@ def plan_of(a: argparse.Namespace, only: dict[str, list[str]] | None = None) -> 
             a.path,
             "--config",
             str(Path(a.config).resolve()),
+            "--swap-config",
+            str(swap_config),
             "--log-dir",
             str(out / logs),
         )

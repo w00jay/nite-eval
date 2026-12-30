@@ -9,7 +9,8 @@ Five parts, each a short value. When one differs from the stored one, the nightl
 - driver: the driver's version, from `nvidia-smi`;
 - settings: each model's llama-swap command and its entry in the config.
 
-Not in it: the model files. A file replaced under the same name is not seen here, nor anywhere else in the nightly.
+Not in it: the model files. A file replaced under the same name is not seen here and starts no full pass; it is
+seen in the record of every run made after it (`hook/served.py`), which nothing compares yet.
 """
 
 from __future__ import annotations
