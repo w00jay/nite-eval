@@ -21,8 +21,11 @@ block. With no base case that fits, or no twin, the cell says "does not fit" and
 A family run under a condition (`family.CONDITIONS`) is a row and a block of its own, `gated_alert@cat72`, after the
 plain family's: the two are never one score, and a run of one never stands in for a run of the other.
 
-When a model has more than one run of a family in the set, the latest is shown and each other one is named under
-the table. Each run is read under its latest scoring at the current engine epoch, or under `--scoring SEQ`. No tier,
+When a model has more than one run of a family in the set, the family is read item by item (`table_cells`): each
+case is its item in the latest run that holds one, so a family whose cases sit in two runs (an intake's smoke step,
+a home's item from a later run) has one score, marked `+`, and its runs are named with their cases under the table.
+A run none of whose items is shown is named there as left out. Each run is read under its latest scoring at the
+current engine epoch; `--scoring SEQ` reads one run's, and is refused for a cell of more than one run. No tier,
 interval, ranking or average over families is printed. The narrow form names the models m1, m2, ... and fits
 eight models in 80 columns; `auto` prints the wide form when it fits the width, else the narrow one.
 """
@@ -30,13 +33,12 @@ eight models in 80 columns; `auto` prints the wide form when it fits the width, 
 from __future__ import annotations
 
 import argparse
-import json
 import sys
 from typing import TYPE_CHECKING
 
 from nite_engine import store
-from nite_engine.checks import GATE, OUTCOME
 from nite_engine.families import DROPPED, EXPERIMENTS, registered
+from nite_engine.table_cells import TableError, column
 
 if TYPE_CHECKING:
     import sqlite3
@@ -69,10 +71,9 @@ HOSTED_LINE = (f"{HOSTED}: a hosted model, run through its provider's API and no
 CONDITION_LEGEND = ("family@condition: the family's cases under that condition, a row of its own; no run of it counts "
                     "toward the plain family's score")  # fmt: skip
 NO_FIT_HEAD = "Does not fit, in no count (the prompt is larger than the model's context):"
-
-
-class TableError(RuntimeError):
-    pass
+SEVERAL = "+"  # after a family score over items of more than one run of the model
+SEVERAL_LINE = (f"{SEVERAL}: a family score over items of more than one run of the model, each case from the latest "
+                "run that holds it; the runs and their cases are under Runs shown")  # fmt: skip
 
 
 def _runs(conn: sqlite3.Connection, a: argparse.Namespace) -> list[sqlite3.Row]:
@@ -89,33 +90,6 @@ def _runs(conn: sqlite3.Connection, a: argparse.Namespace) -> list[sqlite3.Row]:
     return runs
 
 
-def _scoring(conn: sqlite3.Connection, run_id: str, seq: int | None) -> sqlite3.Row:
-    if seq is None:
-        row = store.latest_scoring(conn, run_id)
-        if row is None:
-            raise TableError(f"{run_id} has no scoring at engine epoch {store.ENGINE_EPOCH}; pass --scoring")
-        return row
-    row = conn.execute("SELECT * FROM fam_scorings WHERE run_id = ? AND seq = ?", (run_id, seq)).fetchone()
-    if row is None:
-        raise TableError(f"{run_id} has no scoring {seq}")
-    return row
-
-
-def _case(conn: sqlite3.Connection, sid: int, r: sqlite3.Row, words: dict) -> tuple[str, str | None]:
-    """A case's cell, and for a model failure its end, said under the narrow form's block."""
-    if r["passed"] is None:
-        return words["no_fit" if r["kind"] == "does_not_fit" else "excluded"], None
-    if r["passed"]:
-        return "PASS", None
-    if r["kind"] == "model_failure":
-        return words["model"].format(end=r["end_reason"]), r["end_reason"]
-    kinds = {c["kind"] for c in conn.execute(
-        "SELECT kind FROM fam_check_results WHERE scoring_id = ? AND run_id = ? AND model_name = ? AND task_id = ? "
-        "AND passed = 0", (sid, r["run_id"], r["model_name"], r["task_id"]))}  # fmt: skip
-    gate, outcome = GATE in kinds, OUTCOME in kinds
-    return words["both" if gate and outcome else "gate" if gate else "outcome" if outcome else "fail"], None
-
-
 def collect(conn: sqlite3.Connection, a: argparse.Namespace, words: dict) -> dict:
     """Everything the table prints, read once: models, families, cells, exclusions and the runs left out."""
     runs = _runs(conn, a)
@@ -124,12 +98,9 @@ def collect(conn: sqlite3.Connection, a: argparse.Namespace, words: dict) -> dic
     runs = [r for r in runs if r not in dropped]
     under = {r["run_id"]: store.condition_of(conn, r["run_id"]) for r in runs}
     row_of = {r["run_id"]: r["family"] + (f"@{under[r['run_id']]}" if under[r["run_id"]] else "") for r in runs}
-    kept: dict[tuple[str, str], sqlite3.Row] = {}
-    for run in runs:  # in the order they ran: a later run of a model and row replaces the earlier
-        kept[(row_of[run["run_id"]], run["model_name"])] = run
-    shown = {r["run_id"] for r in kept.values()}
-    left_out = [(r, row, kept[(row, r["model_name"])]) for r in runs if r["run_id"] not in shown
-                for row in [row_of[r["run_id"]]]]  # fmt: skip
+    of: dict[tuple[str, str], list[sqlite3.Row]] = {}
+    for run in runs:  # a row and model's runs, in the order they ran
+        of.setdefault((row_of[run["run_id"]], run["model_name"]), []).append(run)
     models = list(dict.fromkeys(r["model_name"] for r in runs))
     order = [f.name for f in registered()]
 
@@ -138,40 +109,29 @@ def collect(conn: sqlite3.Connection, a: argparse.Namespace, words: dict) -> dic
         return (order.index(fam) if fam in order else len(order), row)
 
     families = sorted(set(row_of.values()), key=place)
-    paths = {m: sorted({r["path"] for r in kept.values() if r["model_name"] == m}) for m in models}
     blocks, excluded, no_fit = {}, [], []
     for fam in families:
         cases: dict[str, bool] = {}
         cols, versions = {}, {}
         for m in models:
-            run = kept.get((fam, m))
-            if run is None:
+            if (fam, m) not in of:
                 continue
-            cases |= {c: bool(t) for c, t in json.loads(run["cases_json"]).items() if c not in cases}
-            sc = _scoring(conn, run["run_id"], a.scoring)
-            sid = int(sc["scoring_id"])
-            rows = store.item_scores(conn, sid)
-            fs = store.family_score(conn, run["run_id"], sid)
-            per_case, ends = {}, []
-            for r in rows:
-                per_case[r["case_name"]], end = _case(conn, sid, r, words)
-                if end:
-                    ends.append((r["case_name"], end))
-                if r["passed"] is None:
-                    (no_fit if r["kind"] == "does_not_fit" else excluded).append(
-                        (m, fam, r["task_id"], r["end_reason"], r["end_source"], r["detail"])
-                    )
-            hashes = conn.execute("SELECT case_name, item_hash FROM fam_items WHERE run_id = ? ORDER BY case_name",
-                                  (run["run_id"],)).fetchall()  # fmt: skip
-            versions[m] = {h["case_name"]: h["item_hash"] for h in hashes}
-            cols[m] = {"run": run, "seq": sc["seq"], "fs": fs, "counts": store.item_counts(rows), "cases": per_case,
-                       "ends": ends}  # fmt: skip
+            col = cols[m] = column(conn, of[(fam, m)], fam, a.scoring, words)  # item by item across the model's runs
+            cases |= {c: t for c, t in col["twins"].items() if c not in cases}
+            excluded += [(m, fam, *x) for x in col["excluded"]]
+            no_fit += [(m, fam, *x) for x in col["no_fit"]]
+            versions[m] = col["hashes"]
         # case by case: a run of fewer cases is the same items where its cases have the others' hashes
         differ = sorted(c for c in cases if len({v[c] for v in versions.values() if c in v}) > 1)
         signs = {m: tuple(v.get(c) for c in differ) for m, v in versions.items()}
         distinct = list(dict.fromkeys(signs.values()))
         version = {m: distinct.index(s) + 1 for m, s in signs.items()} if differ else {}
         blocks[fam] = {"cases": cases, "cols": cols, "version": version, "differ": differ}
+    shown = [run for b in blocks.values() for col in b["cols"].values() for run, _, _ in col["runs"]]
+    ids = {r["run_id"] for r in shown}
+    left_out = [(r, row, blocks[row]["cols"][r["model_name"]]["run"]) for r in runs if r["run_id"] not in ids
+                for row in [row_of[r["run_id"]]]]  # fmt: skip
+    paths = {m: sorted({r["path"] for r in shown if r["model_name"] == m}) for m in models}
     return {"models": models, "paths": paths, "families": families, "blocks": blocks, "excluded": excluded,
             "no_fit": no_fit, "left_out": left_out, "dropped": dropped}  # fmt: skip
 
@@ -181,7 +141,8 @@ def _score(col: dict | None, words: dict) -> str:
         return words["not_run"]
     fs = col["fs"]
     if fs["score"] is not None:
-        return f"{fs['score']:.3f}" + ("^" if fs["does_not_fit"] else "")  # ^: over the cases that fit
+        # ^: over the cases that fit; +: over items of more than one run
+        return f"{fs['score']:.3f}" + ("^" if fs["does_not_fit"] else "") + (SEVERAL if len(col["runs"]) > 1 else "")
     if fs["missing"]:
         return words["incomplete"]
     return words["none_fit"] if fs["does_not_fit"] and not fs["excluded"] else words["not_measured"]
@@ -276,8 +237,10 @@ def _render(t: dict, form: str, a: argparse.Namespace) -> list[str]:
         foot += [f"  {name[m]} {task}: {(detail or '').strip()[:300]}" for m, _, task, _, _, detail in t["no_fit"]]
     foot += ["", "Runs shown (scoring: " + (f"seq {a.scoring}" if a.scoring is not None else
                                              f"latest at engine epoch {store.ENGINE_EPOCH}") + "):"]  # fmt: skip
-    foot += [f"  {name[m]} {f}: {c['run']['run_id']} (seq {c['seq']})" for f in t["families"]
-             for m in models if (c := t["blocks"][f]["cols"].get(m))]  # fmt: skip
+    several = any(len(c["runs"]) > 1 for f in t["families"] for c in t["blocks"][f]["cols"].values())
+    foot += [f"  {name[m]} {f}: " + "; ".join(f"{run['run_id']} (seq {seq})" + (f": {', '.join(cases)}" if
+             len(c["runs"]) > 1 else "") for run, seq, cases in c["runs"])
+             for f in t["families"] for m in models if (c := t["blocks"][f]["cols"].get(m))]  # fmt: skip
     if t["left_out"]:
         foot += ["Runs left out (a later run of the same model and family is shown):"]
         foot += [f"  {old['run_id']} ({old['model_name']}, {row}): shown instead {new['run_id']}"
@@ -289,6 +252,7 @@ def _render(t: dict, form: str, a: argparse.Namespace) -> list[str]:
                  "still prints its runs."]  # fmt: skip
     foot += ["", LEGEND if form == "narrow" else WIDE_LEGEND]
     foot += [NO_FIT_LEGEND[form]] if t["no_fit"] else []
+    foot += [SEVERAL_LINE] if several else []
     foot += [CONDITION_LEGEND] if conditioned else []
     foot += ["", LEGACY]
     return out + [w for line in foot for w in _wrap(line, a.width)]

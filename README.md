@@ -1277,8 +1277,15 @@ included: anyio 4.13.0 -> 4.16.0, pydantic 2.12.5 -> 2.14.4, pydantic-core 2.41.
   items and over the items the model completed, read from `store.item_counts`, as the view's run header is.
   Below that, each case shows PASS, the kinds of the failed checks that decide (gate, outcome) or the model
   failure's end. Harness faults and diverged replays are listed under the table and are in no count; a family
-  whose every item was excluded is "not measured". When a model has more than one run of a family, the latest
-  is shown and each other one is named under the table, with the run shown instead. A family run under a condition
+  whose every item was excluded is "not measured". When a model has more than one run of a family, the family
+  is read item by item (`table_cells.py`), as the home and the regression check read it: each case is its item in
+  the latest run that holds one, and the score is over those items. So a family whose cases sit in two runs has one
+  score and not "incomplete": an intake's smoke step runs one case of five families in launches of their own, and a
+  home holds each item's latest run. Such a score is marked `+`, and its runs are named with their cases under the
+  table. A later run that holds every case is shown alone, as before, and a run none of whose items is shown is
+  named as left out, with the run shown instead. An earlier run gives items only under its latest scoring at the
+  current engine epoch, so a cell is never of two epochs; `--scoring SEQ` is a number within one run and is refused
+  for a cell of more than one, where `--run` names the one. The view still prints each run alone. A family run under a condition
   is a row and a block of its own (`gated_alert@cat72`): a run of one never replaces a run of the other.
   A family whose runs were shown different items (another item hash) says so and numbers the versions, in its block
   and in the score grid. That marking rests on the stored item hash: a new log carries its own, and an old log is
