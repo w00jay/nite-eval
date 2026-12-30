@@ -28,6 +28,7 @@ def add_run(path, run_id, results, model="m", started="2026-12-24T01:00:00+00:00
     db = ResultsDB(path)
     db.create_run(run_id, [model])
     db.register_tasks(run_id, [model], [(f"f.{c}.p1", "family", "base") for c in results])
+    db.finish_run(run_id, "completed")  # as the export leaves a run: the readers take no other
     db.close()
     conn = store.connect(path)
     with conn:

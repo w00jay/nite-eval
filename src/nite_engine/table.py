@@ -76,7 +76,7 @@ class TableError(RuntimeError):
 
 
 def _runs(conn: sqlite3.Connection, a: argparse.Namespace) -> list[sqlite3.Row]:
-    runs = conn.execute("SELECT * FROM fam_runs ORDER BY started, epoch, run_id").fetchall()
+    runs = conn.execute(f"SELECT * FROM fam_runs WHERE {store.EXPORTED} ORDER BY started, epoch, run_id").fetchall()
     if a.run:
         unknown = [r for r in a.run if r not in {x["run_id"] for x in runs}]
         if unknown:

@@ -136,6 +136,8 @@ def read(paths: list[Path]) -> dict:
                 skipped.append({"path": str(path), "why": "a home database"})
                 continue
             conns[path] = conn
+            if half := store.half_exported(conn):
+                raise HomeError(f"{', '.join(half)} in {path} was not fully exported")
             n = 0
             for run in conn.execute("SELECT * FROM fam_runs ORDER BY run_id").fetchall():
                 n += 1

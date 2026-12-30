@@ -252,6 +252,8 @@ def page(
     home = Path(home).resolve()
     conn = store.open_readonly(home)
     try:
+        if half := store.half_exported(conn):
+            raise ReportError(f"{', '.join(half)} in {home} was not fully exported")
         if not conn.execute("SELECT 1 FROM fam_runs WHERE model_name = ?", (model,)).fetchone():
             raise ReportError(f"no run of {model} in {home}")
         kept = {f"{f.name}.{c}.p1": f.name for f in registered() for c in f.cases}

@@ -90,6 +90,8 @@ CREATE TABLE IF NOT EXISTS fam_check_results (
 """
 SCORE_COLUMNS = ("end_reason", "kind", "passed", "gated", "outcome_share", "end_source", "detail")
 TABLES = ("fam_runs", "fam_items", "fam_turns", "fam_calls", *SCORING_TABLES)
+# The export sets a run's `eval_runs.status` to completed last: at any other status its rows may be short.
+EXPORTED = "run_id IN (SELECT run_id FROM eval_runs WHERE status = 'completed')"
 TRIGGERS = "".join(
     f"CREATE TRIGGER IF NOT EXISTS {t}_no_{op.lower()} BEFORE {op} ON {t} "
     f"BEGIN SELECT RAISE(ABORT, '{t} is append-only'); END;\n"
@@ -282,7 +284,7 @@ def owed(conn: sqlite3.Connection, model_name: str, family: str | None = None) -
     Results are read from each run's latest scoring, runs in the order they ran. Nothing is re-run from here.
     """
     runs = conn.execute(
-        "SELECT run_id FROM fam_runs WHERE model_name = ? AND (? IS NULL OR family = ?) "
+        f"SELECT run_id FROM fam_runs WHERE {EXPORTED} AND model_name = ? AND (? IS NULL OR family = ?) "
         "ORDER BY started, epoch, run_id",
         (model_name, family, family),
     ).fetchall()
@@ -292,6 +294,11 @@ def owed(conn: sqlite3.Connection, model_name: str, family: str | None = None) -
         for r in item_scores(conn, latest["scoring_id"]) if latest else []:
             faulted[r["task_id"]] = r["kind"] == "harness_fault"
     return sorted(t for t, f in faulted.items() if f)
+
+
+def half_exported(conn: sqlite3.Connection) -> list[str]:
+    """The family runs whose export did not finish."""
+    return [r[0] for r in conn.execute(f"SELECT run_id FROM fam_runs WHERE NOT {EXPORTED} ORDER BY run_id")]
 
 
 def stored_items(conn: sqlite3.Connection, run_id: str) -> list[dict]:
