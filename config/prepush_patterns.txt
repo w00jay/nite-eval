@@ -41,3 +41,10 @@ claude\.ai/code
 Co-[Aa]uthored-[Bb]y
 \bsession_[0-9A-Za-z]{10,}
 \.claude/project[s]
+
+# A secret by its shape: a hosted-model API key, a code host's token, the first line of a private key. A prefix
+# alone, as a sentence about keys has it, is let through.
+sk-an[t]-[A-Za-z0-9_\-]{16,}
+sk-pro[j]-[A-Za-z0-9_\-]{16,}
+\bgh[pousr]_[A-Za-z0-9]{30,}
+BEGIN [A-Z ]*PRIVATE KE[Y]

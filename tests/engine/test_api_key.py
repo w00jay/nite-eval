@@ -148,6 +148,18 @@ def test_run_returns_4_and_names_the_file_when_the_command_wrote_the_key(key_fil
     assert "KEY LEAK" in err and "dump.env" in err and KEY not in err
 
 
+def test_run_returns_6_when_a_scan_path_is_absent_after_the_command_whatever_its_status(key_file, tmp_path, capfd):
+    out, absent = tmp_path / "out", tmp_path / "never-written"
+    out.mkdir()
+    assert api_key.run([PY, "-c", "pass"], [out, absent], key_file) == api_key.UNSCANNED
+    err = capfd.readouterr().err
+    assert f"NOT SCANNED, absent after the run: {absent}" in err and "the command's own status was 0" in err
+    assert api_key.run([PY, "-c", "import sys; sys.exit(7)"], [absent], key_file) == api_key.UNSCANNED
+    assert "the command's own status was 7" in capfd.readouterr().err
+    code = f"import os, sys, pathlib; pathlib.Path(sys.argv[1], 'dump.env').write_text(os.environ[{api_key.ENV_VAR!r}])"
+    assert api_key.run([PY, "-c", code, str(out)], [out, absent], key_file) == api_key.LEAKED  # a key found wins
+
+
 def test_main_refuses_a_bad_key_file_before_the_command_runs(key_file, tmp_path, monkeypatch, capsys):
     key_file.chmod(0o644)
     monkeypatch.setenv(api_key.FILE_VAR, str(key_file))

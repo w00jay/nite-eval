@@ -64,6 +64,7 @@ from nite_engine.hook.intake_host import Host
 from nite_engine.hook.intake_record import now
 
 STEPS = "config, card, fit, the launches, release, export, regress, report"
+LEAST = 5  # minutes: with this or less left no job is started, as a load alone would use them up
 
 
 class NightlyError(RuntimeError):
@@ -222,7 +223,7 @@ def carry_out(a: argparse.Namespace, cfg: dict, plan: dict, kept: dict, secs: di
     save()
     start, halted = time.monotonic(), None
     for k, job in enumerate(plan["jobs"], 1):
-        left, need = cfg["night_minutes"] - (time.monotonic() - start) / 60, minutes(job, secs) or 0
+        left, took = cfg["night_minutes"] - (time.monotonic() - start) / 60, minutes(job, secs) or 0
         row: dict = {
             "model": job["model"],
             "kind": job["kind"],
@@ -232,9 +233,10 @@ def carry_out(a: argparse.Namespace, cfg: dict, plan: dict, kept: dict, secs: di
         print(f"{now()} {_head(k, plan, job, secs)}", flush=True)
         if halted:
             row["verdict"] = f"not started: {halted}"
-        elif left <= need:
+        elif left <= max(took, LEAST):
             room = f"{max(left, 0):.0f} of the night's {cfg['night_minutes']:g} minutes are left"
-            row["verdict"] = f"not started: {room} and its items take about {need:.0f}"
+            why = f"its items take about {took:.0f}" if took > LEAST else f"no job is started with {LEAST} or less"
+            row["verdict"] = f"not started: {room} and {why}"
         else:
             stopped, verdict = intake.carry_out(
                 job_plan(a, job, kept, out, round(min(cfg["card_minutes"], left), 2)), runner or Host()

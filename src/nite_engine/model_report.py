@@ -248,10 +248,12 @@ def page(
     fit: str | None = None,
     part: bool = False,
 ) -> tuple[str, int]:
-    """The page's text, and the number of flips `--run` showed."""
+    """The page's text, and the number of flips and lost verdicts `--run` showed."""
     home = Path(home).resolve()
     conn = store.open_readonly(home)
     try:
+        if half := store.half_exported(conn):
+            raise ReportError(f"{', '.join(half)} in {home} was not fully exported")
         if not conn.execute("SELECT 1 FROM fam_runs WHERE model_name = ?", (model,)).fetchone():
             raise ReportError(f"no run of {model} in {home}")
         kept = {f"{f.name}.{c}.p1": f.name for f in registered() for c in f.cases}
@@ -269,21 +271,21 @@ def page(
                 [fit or "not measured: no fit probe is in this tree.", REFUSED],
             ),
         ]
-        flips = 0
+        missed = 0
         if run is not None:
             other = store.open_readonly(run)
             try:
                 result = regress.compare(conn, other, models=[model])
             finally:
                 other.close()
-            flips = regress.flipped(result)
+            missed = regress.flipped(result) + regress.lost(result)
             blocks.append(("Against the baseline", [f"run: {Path(run).resolve()}", regress.render(result)]))
         if legacy_db is not None:
             blocks.append(("Legacy scores", legacy(legacy_db, model)))
     finally:
         conn.close()
     text = f"Model report: {model}\n" + "".join(f"\n== {head}\n" + "\n".join(lines) + "\n" for head, lines in blocks)
-    return text, flips
+    return text, missed
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -296,12 +298,12 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--part", action="store_true", help="the home holds some items by design: no screen band")
     a = p.parse_args(argv)
     try:
-        text, flips = page(a.home, a.model, a.run, a.legacy_db, a.fit, a.part)
+        text, missed = page(a.home, a.model, a.run, a.legacy_db, a.fit, a.part)
     except (store.StoreError, regress.RegressError, ReportError) as e:
         print(e, file=sys.stderr)
         return 2
     print(text, end="")
-    return 1 if flips else 0
+    return 1 if missed else 0
 
 
 if __name__ == "__main__":

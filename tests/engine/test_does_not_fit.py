@@ -247,6 +247,7 @@ def merged(db, tmp_path):
         legacy = ResultsDB(out)
         legacy.create_run(run_id, [model])
         legacy.register_tasks(run_id, [model], [(f"deep_marker.{c}.p1", "family", "base") for c in FAMILY.cases])
+        legacy.finish_run(run_id, "completed")  # as the export leaves a run: the readers take no other
         legacy.close()
         rows = []
         with conn:

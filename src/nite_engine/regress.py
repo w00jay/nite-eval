@@ -68,6 +68,8 @@ def _result(conn: sqlite3.Connection, sid: int, r: sqlite3.Row) -> str:
 def items(conn: sqlite3.Connection, where: str, runs: list[str] | None = None,
           models: list[str] | None = None) -> dict[tuple[str, str], dict]:  # fmt: skip
     """(model, item) -> its latest result among the runs asked for, read under each run's latest scoring."""
+    if half := store.half_exported(conn):
+        raise RegressError(f"{', '.join(half)} in {where} was not fully exported")
     found = conn.execute("SELECT * FROM fam_runs ORDER BY started, epoch, run_id").fetchall()
     if unknown := [r for r in runs or [] if r not in {x["run_id"] for x in found}]:
         raise RegressError(f"no family run {', '.join(unknown)} in {where}")

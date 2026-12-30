@@ -93,11 +93,11 @@ class Printer:
             self.say("  the text is in the run's log, named above)")
 
 
-def _rules(family: str, case: str, paramset: str) -> dict[str, str] | None:
+def _rules(family: str, case: str, paramset: str, condition: str) -> dict[str, str] | None:
     fam = next((f for f in registered(dropped=True) if f.name == family), None)
     if fam is None or case not in fam.cases:
         return None
-    return {c.id: c.rule for c in fam.build(case, paramset).checks if c.rule}
+    return {c.id: c.rule for c in fam.build(case, paramset, condition).checks if c.rule}  # a condition may reword one
 
 
 def _places(sentence: str, item: sqlite3.Row) -> list[str]:
@@ -184,7 +184,7 @@ def item(p: Printer, conn: sqlite3.Connection, run: sqlite3.Row, sc: sqlite3.Row
     if r["detail"]:
         p.wrap(r["detail"], " " * 9)
     p.say(f"result   {_verdict(r)}")
-    rules = _rules(it["family"], it["case_name"], it["paramset"])
+    rules = _rules(it["family"], it["case_name"], it["paramset"], it["condition"])
     checks = _checks(conn, int(sc["scoring_id"]), r)
     p.say("-- checks" + ("" if checks else ": none stored"))
     for c in checks:
@@ -275,7 +275,7 @@ def run_header(p: Printer, conn: sqlite3.Connection, run: sqlite3.Row, sc: sqlit
 
 
 def _runs(conn: sqlite3.Connection, a: argparse.Namespace) -> list[sqlite3.Row]:
-    runs = conn.execute("SELECT * FROM fam_runs ORDER BY started, epoch, run_id").fetchall()
+    runs = conn.execute(f"SELECT * FROM fam_runs WHERE {store.EXPORTED} ORDER BY started, epoch, run_id").fetchall()
     if a.run:
         unknown = [r for r in a.run if r not in {x["run_id"] for x in runs}]
         if unknown:

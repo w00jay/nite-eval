@@ -65,8 +65,22 @@ def test_the_runner_adds_the_parts_up_and_fails_when_a_part_fails(tmp_path: Path
     assert good.returncode == 0, good.stdout + good.stderr
     total = re.search(r"TOTAL (\d+) passed.* 3 parts", good.stdout)
     assert total and int(total[1]) == 9
-    assert "kept in all 12 of 12" in good.stdout  # the shares are of the whole file, before `-k` chooses
+    assert "kept in all 13 of 13" in good.stdout  # the shares are of the whole file, before `-k` chooses
     bad = subprocess.run(
         [sys.executable, str(RUNNER), "2", "tests/no_such_test.py"], cwd=ROOT, capture_output=True, text=True
     )
     assert bad.returncode != 0
+
+
+def test_a_module_skipped_as_a_whole_is_counted_once_and_not_once_a_part(tmp_path: Path):
+    (tmp_path / "conftest.py").write_text((ROOT / "tests" / "conftest.py").read_text())
+    (tmp_path / "test_whole.py").write_text("import pytest\n\npytest.importorskip('no_such_module_at_all')\n")
+    (tmp_path / "test_other.py").write_text("import pytest\n\npytest.importorskip('nor_this_one')\n")
+    (tmp_path / "test_some.py").write_text(
+        "import pytest\n\n\n@pytest.mark.parametrize('i', range(6))\ndef test_it(i):\n    if i == 0:\n"
+        "        pytest.skip('one test skipped by itself')\n"
+    )
+    out = subprocess.run([sys.executable, str(RUNNER), "3"], cwd=tmp_path, capture_output=True, text=True)
+    assert out.returncode == 0, out.stdout + out.stderr
+    total = re.search(r"TOTAL (.*) in \d+s, 3 parts", out.stdout)
+    assert total and sorted(total[1].split(", ")) == ["3 skipped", "5 passed"], out.stdout  # 2 modules and 1 test

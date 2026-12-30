@@ -185,6 +185,12 @@ HITS = [
     "100." + "101.4.9",
     "session" + "_01Ab23Cd45Ef67",
     "go und" + "er R3",
+    "key = sk-" + "ant-api03-" + "Ab1_" * 6,
+    "sk-" + "proj-" + "Ab1_" * 6,
+    "token gh" + "p_" + "Ab12" * 9,
+    "gh" + "s_" + "Ab12" * 9,
+    "-----BEGIN " + "OPENSSH PRIVATE KEY-----",
+    "-----BEGIN " + "PRIVATE KEY-----",
 ]
 PASSES = [
     "# noqa: S310 - a local URL",
@@ -195,6 +201,9 @@ PASSES = [
     "version 10.2.1 of it",
     "HTTP/2 and S3 and SHA256",
     "results/stage-d/x",
+    "a key begins sk-ant- and is long",
+    "the ghp_ prefix of a token",
+    "-----BEGIN PUBLIC KEY-----",
 ]
 
 
