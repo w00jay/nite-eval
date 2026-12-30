@@ -164,6 +164,7 @@ def dry_run(plan: dict) -> str:
         return "    " + shlex.join(argv)
 
     problems = config_problems(plan)
+    folders = ["smoke-logs", "logs"] if plan["smoke"] else ["logs"]  # what the export is given, in order
     lines = [
         f"DRY RUN: intake of {plan['model']} ({plan['path']}); nothing below is run, locked or written",
         estimate(plan)[1],
@@ -172,13 +173,17 @@ def dry_run(plan: dict) -> str:
         cmd(plan["swap"]),
         f"fit: load {plan['model']} once at context {context_of(plan)}, read the seconds, the card's memory and any "
         "process started on another card; bar: it loads, it is on the card, nothing is elsewhere",
-        f"smoke: {len(plan['smoke'])} items; bar: more than half end with a verdict; not run again below",
+        f"smoke: {len(plan['smoke'])} items; bar: more than half end with a verdict; not run again below"
+        if plan["smoke"]
+        else "smoke: skipped: a job of some items has no smoke step",
         *map(cmd, plan["smoke"]),
         f"families: {len(plan['families'])} launches; bar: each exits 0 and harness faults are under 5%",
         *map(cmd, plan["families"]),
         "release: stop llama-swap by its PID, let the lock go",
-        "export: the families' logs into run.db",
-        cmd([*plan["export"], str(Path(plan["out"], "logs", "*.eval"))]),
+        "export: "
+        + ("the smoke step's logs and the families'" if plan["smoke"] else "the families' logs")
+        + " into run.db",
+        cmd([*plan["export"], *(str(Path(plan["out"], d, "*.eval")) for d in folders)]),
         "regress: " + ("bar: no flip and no verdict lost" if plan["regress"] else "skipped: no home given"),
         *([cmd(plan["regress"])] if plan["regress"] else []),
         "report: a home of this run alone, then the page to report.txt",
