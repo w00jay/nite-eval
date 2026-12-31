@@ -24,3 +24,10 @@ RUN mkdir -p /skeleton \
  && printf '[pytest]\nasyncio_mode = auto\n' > /skeleton/pytest.ini
 
 ENV PYTHONDONTWRITEBYTECODE=1
+
+# Model code runs as this user, never root. The harness passes the same uid to
+# `docker run --user` (sandbox.SANDBOX_USER), so the two must agree; this line
+# gives the uid a name and a home. Keep it last: nothing after it runs as root.
+RUN groupadd --gid 10001 sandbox \
+ && useradd --uid 10001 --gid 10001 --create-home --shell /usr/sbin/nologin sandbox
+USER 10001:10001

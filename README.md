@@ -707,6 +707,16 @@ no network, non-root, read-only root filesystem with a tmpfs workspace, capped
 memory/CPU/PIDs, hard timeouts, and removal on exit. Files are streamed in over
 stdin rather than bind-mounted, so nothing the model writes can reach a host path.
 
+Non-root means uid and gid 10001: the harness starts every sandbox with
+`docker run --user 10001:10001`, and each Dockerfile ends in the same `USER`
+line. Until 2026-12-30 this paragraph said non-root and the containers ran as
+root. The change is a boundary for coding: what a model sees from `ls -la`,
+`id` or `whoami` names another owner, and of 7,922 stored command results 731
+held the word `root`. The scoring epoch did not move with it; coding runs from
+before and after are not known to compare. The Dockerfiles changed, so the
+three images on a host are stale until rebuilt (`run_nightly.sh` does that).
+As of 2026-12-30 the four coding tasks have not been run as this user.
+
 `test_pass_rate` is decided by a hidden suite under `tasks/coding/suites/<task_id>/`,
 installed after the conversation ends. It is scored from the test runner's own
 report, which goes to a path the model never saw: JUnit XML from pytest and
@@ -2349,10 +2359,14 @@ before attributing a coding gap to model quality.
 written to forge the test report (see "Coding tasks run for real"). qwen4-35b-a3b-iq3s's stored
 pytest output on `coding_artemis_medium_01` has no count line on any night from
 2026-12-13 to 12-19, and why is not known; the report-based scorer does not read
-that line. `coding_mcp_easy_01`'s hidden suite has a helper, `writeTemp`, with
-no `hidden` prefix, so a model helper of the same name would stop the suite
-compiling. And a re-score does not apply the non-answer rule, so it does not
+that line. And a re-score does not apply the non-answer rule, so it does not
 predict which cells a live run fails.
+
+`coding_mcp_easy_01`'s hidden suite had a helper, `writeTemp`, with no `hidden`
+prefix, so a model helper of that name would have stopped the suite compiling.
+It is `hiddenWriteTemp` since 2026-12-30. No stored run wrote a non-test file
+defining `writeTemp`, so no stored score would have differed and the epoch did
+not move. The renamed suite has not been compiled: that needs a container.
 
 **The k8s path is unmaintained.** The manifests are an April 2026 snapshot that
 was never deployed (the host's k3s was disabled with no workloads on it). They

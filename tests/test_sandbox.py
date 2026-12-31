@@ -112,7 +112,12 @@ def test_root_filesystem_is_read_only():
     spec = SandboxSpec(image="python:3.12-alpine", command_timeout=15)
     with SandboxToolEnv(spec) as sb:
         result = sb.call("run_code", {"command": "touch /usr/local/x"})
+        # In the same container, so the suite starts no more than it did: who
+        # the code runs as, who owns the workspace, and that a root-owned tree
+        # copies into it the way every task's setup_cmd does (`cp -a DIR/. .`).
+        who = sb.call("run_code", {"command": "id -u; id -g; stat -c %u:%g .; cp -a /etc/apk/. .; echo rc=$?"})
     assert result["content"]["exit_code"] != 0
+    assert who["content"]["stdout"].split() == ["10001", "10001", "10001:10001", "rc=0"], who["content"]
 
 
 @pytestmark_docker

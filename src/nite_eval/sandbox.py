@@ -14,6 +14,11 @@ Security: this executes model-generated code. Containers run with no network,
 a non-root user, a read-only root filesystem, capped memory/CPU/PIDs, and hard
 timeouts. Nothing is mounted from the host — files are streamed in over stdin,
 never a bind mount, so a symlink in model output cannot reach host paths.
+
+The non-root user is uid and gid 10001 (SANDBOX_USER), set twice: `docker run
+--user` in start(), which holds for any image, and a `USER` line in each
+Dockerfile.sandbox-*, which gives the uid a name and a home. Until 2026-12-30
+neither existed and everything here ran as root, whatever this paragraph said.
 """
 
 from __future__ import annotations
@@ -51,6 +56,22 @@ MAX_OUTPUT_CHARS = 8000
 # process killed mid-task (a CI timeout, Ctrl-C) never runs stop(), and the
 # container then idles indefinitely holding memory.
 SANDBOX_LABEL = "nite-eval-sandbox"
+
+# Who model code runs as. Numeric, so `docker run --user` needs no entry in the
+# image's /etc/passwd; each Dockerfile.sandbox-* creates the same uid by name.
+SANDBOX_UID = 10001
+SANDBOX_USER = f"{SANDBOX_UID}:{SANDBOX_UID}"
+
+# A second label, this process's own. A run cleaning up after itself reaps by
+# it, at any age, and so cannot take a container another run on the host holds.
+PROCESS_LABEL = f"{SANDBOX_LABEL}-{uuid.uuid4().hex[:12]}"
+
+# The age past which a sandbox under the shared label is a leftover. A live
+# task holds its container for the whole task: the longest of 1,199 coding
+# tasks stored up to 2026-12-30 took 36.9 minutes. Four hours is over six
+# times that; a leftover idles until the next run starts, so waiting costs
+# memory and nothing else.
+ORPHAN_AGE_SECONDS = 4 * 60 * 60
 
 
 class SandboxError(RuntimeError):
@@ -463,8 +484,10 @@ def reap_orphans(older_than_seconds: int = 0, label: str = SANDBOX_LABEL) -> lis
     label destroyed an in-flight evaluation once: the test suite exercises this
     function, and running the tests while an eval was going removed that eval's
     container mid-task, which surfaced as "No such container" and an unscored
-    criterion. Callers that might overlap a run should pass a threshold; tests
-    should pass their own `label`.
+    criterion. Every caller passes one of two things, and a test holds them to
+    it: `older_than_seconds=ORPHAN_AGE_SECONDS` to clear other processes'
+    leftovers, or `label=PROCESS_LABEL` to clear its own at any age. Tests
+    pass their own `label`.
     """
     listing = _docker(["ps", "--quiet", "--filter", f"label={label}=1"], timeout=15)
     if listing.returncode != 0:
@@ -508,6 +531,8 @@ class SandboxToolEnv:
                 name,
                 "--label",
                 f"{SANDBOX_LABEL}=1",
+                "--label",
+                f"{PROCESS_LABEL}=1",
                 "--network",
                 self.spec.network,
                 "--memory",
@@ -518,9 +543,14 @@ class SandboxToolEnv:
                 self.spec.cpus,
                 "--pids-limit",
                 str(self.spec.pids),
+                "--user",
+                SANDBOX_USER,
                 "--read-only",
+                # The workspace is the sandbox user's own. World-writable was
+                # not enough: every task's setup_cmd is `cp -a /skeleton/. .`,
+                # which sets the times and mode of the workdir itself.
                 "--tmpfs",
-                f"{self.spec.workdir}:rw,exec,size={self.spec.workspace_size}",
+                f"{self.spec.workdir}:rw,exec,size={self.spec.workspace_size},uid={SANDBOX_UID},gid={SANDBOX_UID}",
                 "--tmpfs",
                 f"/tmp:rw,exec,size={self.spec.tmp_size}",
                 "--security-opt",
@@ -638,7 +668,8 @@ class SandboxToolEnv:
 
     def read_file(self, path: str) -> dict:
         dest = path if path.startswith("/") else f"{self.spec.workdir}/{path}"
-        result = self.exec(f"cat {dest}")
+        # Quoted: the path is the model's, and unquoted it was shell text.
+        result = self.exec(f"cat {shlex.quote(dest)}")
         if result.exit_code != 0:
             return {"error": f"could not read {dest}: {result.stderr.strip()}"}
         return {"content": result.stdout}
@@ -647,7 +678,7 @@ class SandboxToolEnv:
         chosen = command or self.spec.test_cmd
         if not chosen:
             return {"error": "no test command configured for this task"}
-        cmd = f"cd {directory} && {chosen}" if directory else chosen
+        cmd = f"cd {shlex.quote(directory)} && {chosen}" if directory else chosen
         result = self.exec(cmd)
         return {
             "exit_code": result.exit_code,

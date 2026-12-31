@@ -20,3 +20,11 @@ RUN mkdir -p /skeleton \
  && printf '{\n  "tasks": {},\n  "lint": { "rules": { "tags": ["recommended"] } }\n}\n' > /skeleton/deno.json
 
 ENTRYPOINT []
+
+# Model code runs as this user, never root. The harness passes the same uid to
+# `docker run --user` (sandbox.SANDBOX_USER), so the two must agree; this line
+# gives the uid a name and a home. Keep it last: nothing after it runs as root.
+# Alpine, so BusyBox's addgroup and adduser.
+RUN addgroup -g 10001 sandbox \
+ && adduser -D -u 10001 -G sandbox -s /sbin/nologin sandbox
+USER 10001:10001
