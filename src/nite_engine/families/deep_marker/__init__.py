@@ -35,8 +35,8 @@ The family was reworked once after the wave's anchor run, its one rework under t
 held one failed record of the job and the question was whether one stood there, and every anchor found the
 record in 18 of 18 base items; the two failures were an argument left out of the call.
 
-A model whose context does not hold the 80,000-byte logs cannot be scored on those three cases; the engine has no
-"does not fit" result, and the README says what a run does today.
+A model whose context does not hold the 80,000-byte logs cannot be scored on those three cases: each ends
+`does_not_fit`, with no verdict and in no count (docs/engine.md).
 """
 
 from nite_engine.family import CaseSpec, Family

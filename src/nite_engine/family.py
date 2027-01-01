@@ -20,7 +20,7 @@ one generic schema for every case (`recover_or_observe`), or the alert a monitor
 quiet case still answers in its final turn). The contract's "the right work, then Done." test takes that
 tool's calls out of the work as well. Which text is scored is the family's checks' business.
 
-An item id is `<family>.<case>.<paramset>`, for example `recover_auth.expired_token.p1`. Built under a condition
+An item id is `<family>.<case>.<paramset>`, for example `gated_alert.quiet.p1`. Built under a condition
 (`CONDITIONS`: `cat72`, `reword_a`, `reword_b`, `reword_c`) it ends in `@<condition>`: `gated_alert.quiet.p1@cat72`. A
 condition changes a case after the family has built it, and only when asked for, so an item without one is built and
 hashed as if no condition existed.

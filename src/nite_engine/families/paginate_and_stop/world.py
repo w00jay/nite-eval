@@ -50,7 +50,11 @@ ASK = (
     f"{TAG}, ignoring letter case; a longer tag that contains {TAG} does not count. Submit the number of counted "
     "notes and the id of every counted note with report_count."
 )
-LIMITS = Limits(max_tokens=4096, max_turns=14, max_calls=12, wall_seconds=300)
+# The output limit: the answer is one call of at most 13 ids, but a model that reasons lists the notes again before it
+# sends it, at up to 32 tokens a note. At 4,096 three such turns were cut in their recheck (two models, 2027-01-01),
+# by an estimate 600 to 800 tokens short; 8,192 is room to list 120 notes twice. Not more, because of the wall: a
+# turn of 8,192 takes 241 s at 34 tokens a second, the slowest long turn of the full pass of 2026-12-31.
+LIMITS = Limits(max_tokens=8192, max_turns=14, max_calls=12, wall_seconds=300)
 
 
 MONTH_DAYS = {9: 30, 10: 31, 11: 30, 12: 31}  # 2026, September to December: every date here falls in them

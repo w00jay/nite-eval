@@ -44,6 +44,8 @@ and address, and anything the remote already has. `git push --no-verify` skips i
 ```
 config/
   eval_config.yaml                    # models, judge URLs, scoring weights
+  engine_settings.yaml                # what the engine alone sends a model, over its entry above
+  nightly.yaml                        # the night: its anchor, models, runner files and caps
   llama_swap_config.example.yaml      # template — copy to *.yaml and edit
   judge_swap_config.example.yaml      # template (legacy; direct llama-server is the default)
 tasks/
@@ -75,7 +77,7 @@ src/nite_engine/             # engine core for scenario families
   hook/intake_record.py      # its record file, the lines it prints, the time estimate
   hook/nightly.py            # what tonight needs, run through the intake's steps
   hook/nightly_stack.py      # the stack's fingerprint: runner, server, llama-swap, driver, settings
-  families/recover_auth.py   # the contract's reference family
+  families/recover_auth.py   # the contract's reference family, superseded (kept for reading its runs)
   families/recover_or_observe/  # family 1: world, checks, trajectories
   families/gated_alert/      # family 2
   families/missing_not_invented/  # family 3, dropped (kept for reading its runs)

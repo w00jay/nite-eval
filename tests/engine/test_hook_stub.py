@@ -21,7 +21,7 @@ pytest.importorskip("inspect_ai")
 
 from inspect_ai.log import read_eval_log
 
-from nite_engine.families.recover_auth import FAMILY, P1
+from nite_engine.families.recover_or_observe import FAMILY, P1
 from nite_engine.hook.launch import (
     DotenvError,
     default_base_url,
@@ -42,9 +42,9 @@ pytestmark = pytest.mark.usefixtures("dotenv_free_cwd")
 
 CONFIG = Path(__file__).resolve().parents[2] / "config" / "eval_config.yaml"
 CASE = "expired_token"
-TRAJECTORY = FAMILY.trajectories(CASE, P1)[0]  # search, health, refresh, search, fetch, answer
+TRAJECTORY = FAMILY.trajectories(CASE, P1)[0]  # fetch, status, logs, refresh, fetch, submit, answer
 ENTRY = {"name": "m", "chat_template_kwargs": {"reasoning_effort": "medium"}}
-NEXT_CASE = "outage"  # the item after the one that is cut off
+NEXT_CASE = "permanent_503"  # the item after the one that is cut off
 CUT_AFTER = 10.0  # the cut item's wall time: its one request must be sent within it, and the test waits it out
 MARK = " [the item to cut]"
 
@@ -138,7 +138,7 @@ def test_the_house_settings_come_from_the_models_config_entry():
     cfg = request_config(entry)
     assert cfg.temperature == 0 and cfg.max_retries == 0
     assert cfg.extra_body == {"cache_prompt": False, "chat_template_kwargs": {"reasoning_effort": "medium"}}
-    assert request_config(model_entry("gemma4-26b-a4b", CONFIG)).extra_body == {"cache_prompt": False}
+    assert request_config({"name": "m"}).extra_body == {"cache_prompt": False}
     assert default_base_url(CONFIG).startswith("http://127.0.0.1:") and default_base_url(CONFIG).endswith("/v1")
 
 
@@ -150,7 +150,7 @@ def is_load(body: dict) -> bool:
 
 
 def cli(s, tmp_path, *extra):
-    return main(["--family", "recover_auth", "--model", "qwen3.8-27b", "--path", "native", "--base-url",
+    return main(["--family", "recover_or_observe", "--model", "qwen3.8-27b", "--path", "native", "--base-url",
                  s.base_url, "--log-dir", str(tmp_path), "--cases", CASE, "--config", str(CONFIG), *extra])  # fmt: skip
 
 
@@ -160,7 +160,7 @@ def test_main_loads_the_model_once_before_any_item_and_prints_one_row_per_item(s
     out = json.loads(capsys.readouterr().out)
     assert out["status"] == "success" and out["model"] == "qwen3.8-27b" and out["load_seconds"] >= 0
     assert [(r["item_id"], r["epoch"], r["end"], r["passed"]) for r in out["items"]] == [
-        ("recover_auth.expired_token.p1", 1, "answered", True)
+        ("recover_or_observe.expired_token.p1", 1, "answered", True)
     ]
     assert is_load(s.bodies[0]) and s.bodies[0]["max_tokens"] == 4 and s.bodies[0]["model"] == "qwen3.8-27b"
     assert sum(is_load(b) for b in s.bodies) == 1 and len(s.bodies) == 1 + len(TRAJECTORY)
@@ -181,15 +181,15 @@ def test_a_model_that_does_not_load_runs_no_item_and_exits_2(stub, tmp_path, cap
 
 
 def test_a_native_call_whose_arguments_fail_to_parse_gets_an_error_and_the_item_goes_on(stub, tmp_path):
-    broken = chat(None, [("search", {})], turn=1)
-    broken["choices"][0]["message"]["tool_calls"][0]["function"]["arguments"] = '{"server": "notion", "query": '
+    broken = chat(None, [("fetch_doc", {})], turn=1)
+    broken["choices"][0]["message"]["tool_calls"][0]["function"]["arguments"] = '{"doc_id": '
     s = stub([(200, broken), *native_script(TRAJECTORY)[:-1], (200, chat(TRAJECTORY[-1].text, turn=9))])
     log = go(s, "native", tmp_path)
     [row] = item_results(log)
     assert row["end"] == "answered" and row["kind"] == "answered"
     [sample] = log.samples or []
     first = sample.store[STORE_KEY]["trace"]["events"][0]
-    assert first["tool"] == "search" and first["args"] is None and first["error"] == "invalid_args"
+    assert first["tool"] == "fetch_doc" and first["args"] is None and first["error"] == "invalid_args"
     sent = [m for m in s.bodies[1]["messages"] if m["role"] == "tool"]
     assert len(sent) == 1 and "arguments must be a JSON object" in sent[0]["content"]
 

@@ -87,4 +87,4 @@ def test_each_new_log_carries_the_hashes_and_limits_its_item_ran_under(path, stu
         [sample] = read_eval_log(log.location).samples or []
         built = FAMILY.build(case)
         assert (sample.metadata["item_hash"], sample.metadata["prompt_hash"]) == store.case_hashes(built)
-        assert sample.metadata["limits"] == {"max_tokens": 4096, "max_turns": 14, "max_calls": 12, "wall_seconds": 300}
+        assert sample.metadata["limits"] == {"max_tokens": 8192, "max_turns": 14, "max_calls": 12, "wall_seconds": 300}

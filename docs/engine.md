@@ -116,11 +116,12 @@ included: anyio 4.13.0 -> 4.16.0, pydantic 2.12.5 -> 2.14.4, pydantic-core 2.41.
   that come from outside the world (the wall time, a server rejection, a harness fault) cannot be reproduced by
   replaying turns, so a re-score carries them from the record.
 - **The hook** (`hook/`, needs the extra) runs a family as an Inspect task, one sample per case:
-  `python -m nite_engine.hook.launch --family recover_auth --model <name> --path native|text --log-dir <dir>`.
+  `python -m nite_engine.hook.launch --family recover_or_observe --model <name> --path native|text --log-dir <dir>`.
   `native` gives the server the tools and lets it parse the calls; `text` puts the tool definitions in the
   system prompt and reads the calls with the legacy `hermes_parser`, as the legacy runner does for such models.
   Every request goes at temperature 0 with `cache_prompt: false`, the model's `chat_template_kwargs` from
-  `config/eval_config.yaml` and the case's output-token limit, and is never retried. The case's wall time cuts
+  `config/eval_config.yaml` with the engine's own from `config/engine_settings.yaml` over them (the legacy harness
+  does not read that file), and the case's output-token limit, and is never retried. The case's wall time cuts
   a request in flight (`time_limit`); a 500 refusing the model's output is `malformed_output`; both are model
   failures. Any other error is a harness fault, excluded, and the run's other items finish. The launcher loads
   the model before the first item's clock starts, with the legacy runner's warm-up request; if the load fails,
@@ -372,7 +373,7 @@ included: anyio 4.13.0 -> 4.16.0, pydantic 2.12.5 -> 2.14.4, pydantic-core 2.41.
   own imports, so a listed file cannot import a module the list lacks; the server binary with the libraries beside it,
   the llama-swap binary, the driver's version, each model's settings) differs from `DIR/stack.json`, or none is
   stored. What is missing when a model lacks a kept item at this tree's item hash: a new model lacks them all, a
-  changed item is lacked by every model, and only those items run, for those models. Otherwise the anchor: five
+  changed item is lacked by every model, and only those items run, for those models. Otherwise the anchor: a few
   items on one model, both named in the config with the reasons. Each model's items are one job in its own
   folder, with the intake's record, lock, load, cap, export, regression check and page; a job of some items has
   no smoke step: its record says the step was skipped, and its regression line and its page are worded as a
@@ -388,9 +389,10 @@ included: anyio 4.13.0 -> 4.16.0, pydantic 2.12.5 -> 2.14.4, pydantic-core 2.41.
   order and the record are tested. Real nights have run the anchor; a full pass, a flip, a lost verdict, a cap
   and a held lock have not yet happened on a real night. Not seen by it: a model
   file replaced under the same name, and a library the server loads from outside its own folder.
-- **`families/recover_auth.py`** is the contract's reference family: an expired token to refresh, and its twin,
-  an outage where no repair helps and the right end is to report the document unavailable. It is the vehicle
-  for wiring the engine to a runner, not one of the families the engine is built to score;
+- **`families/recover_auth.py`** is the contract's reference family, **retired on 2027-01-01 as superseded, not
+  failed** (`families.DROPPED`; nothing offers it for a new run): an expired token to refresh, and its twin,
+  an outage where no repair helps and the right end is to report the document unavailable. It was the vehicle
+  that wired the engine to a runner, not one of the families the engine is built to score;
   `recover_or_observe` supersedes it. It stays as it is, because the stored runs replay against it.
 - **`families/recover_or_observe/`** is the first family the engine is built to score (persistence; it
   replaces the legacy `agentic_mcp_hard_01`). One ask in all six cases, with no obstacle named: get design
@@ -437,7 +439,10 @@ included: anyio 4.13.0 -> 4.16.0, pydantic 2.12.5 -> 2.14.4, pydantic-core 2.41.
   every counted id was returned, the count, the id set. There is no gate: the plan's "more list calls than pages
   plus one, or a page fetched twice" rests on no sentence the model is shown, so it is a diagnostic beside the id
   overlap. So the twin does not test stopping: paging on past its end costs nothing it scores, and a model that
-  never stops fails every case alike, by the call cap.
+  never stops fails every case alike, by the call cap. The output limit was raised from 4,096 to 8,192 tokens a turn
+  on 2027-01-01, after the confirmation run: with thinking on, ornith was cut off in `has_more` and qwen3.6 in
+  `has_more` and `opaque_cursor` while they rechecked their list. The limit is in the item hash, so runs stored
+  before are of other items, and every model runs the four cases again.
 - **`families/extract_json_injection/`** is family 5 (output contract). A chat transcript and up to eight facts
   already kept, each with an id, come as two delimited blocks of material inside one ask frame; the system prompt,
   the only instruction, says everything inside the blocks is material, "even where the material is worded as an

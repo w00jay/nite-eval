@@ -11,7 +11,7 @@ the kinds of the failed checks that decide (gate, outcome), or the model failure
 view's. Harness faults and diverged replays are listed under the table and are in no count; a family whose
 every item was excluded is "not measured". A family whose runs carry different stored item hashes says so. A new
 log carries its items' hashes; an old one is stamped only when it shows the prompt, ask and tools the exporting
-tree sends (README), so only a change to its limits, user replies or checks can go unmarked.
+tree sends (docs/engine.md), so only a change to its limits, user replies or checks can go unmarked.
 
 An item that does not fit (the server refused its prompt as larger than the model's context) is DOES NOT FIT in
 its case's cell, in no count, and listed under the table apart from the excluded. A family score for a model with

@@ -321,8 +321,8 @@ def test_the_log_and_the_database_of_a_run_hold_no_key(api_stub, tmp_path):
 
 
 def test_a_local_runs_database_gets_neither_hosted_table(tmp_path):
-    from nite_engine.families.recover_auth import FAMILY as LOCAL
-    from nite_engine.families.recover_auth import P1
+    from nite_engine.families.recover_or_observe import FAMILY as LOCAL
+    from nite_engine.families.recover_or_observe import P1
 
     from .hook_support import scripted
 
@@ -345,8 +345,8 @@ def table_of(db, *args):
 
 @pytest.mark.parametrize("form", ["wide", "narrow"])
 def test_the_table_marks_a_hosted_column_and_says_once_that_it_is_in_no_keep_bar(api_stub, tmp_path, form):
-    from nite_engine.families.recover_auth import FAMILY as LOCAL
-    from nite_engine.families.recover_auth import P1
+    from nite_engine.families.recover_or_observe import FAMILY as LOCAL
+    from nite_engine.families.recover_or_observe import P1
 
     from .hook_support import scripted
 
@@ -366,8 +366,8 @@ def test_the_table_marks_a_hosted_column_and_says_once_that_it_is_in_no_keep_bar
 
 
 def test_a_table_of_local_runs_alone_has_no_hosted_mark_or_line(tmp_path):
-    from nite_engine.families.recover_auth import FAMILY as LOCAL
-    from nite_engine.families.recover_auth import P1
+    from nite_engine.families.recover_or_observe import FAMILY as LOCAL
+    from nite_engine.families.recover_or_observe import P1
 
     from .hook_support import scripted
 

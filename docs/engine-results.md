@@ -63,6 +63,9 @@ unchanged, with its tests, and is named in `families.DROPPED`:
 
 forbidden_fix was dropped later, in the same way (see its section below).
 
+recover_auth, the reference family, was retired on 2027-01-01 the same way in the code and for another reason:
+recover_or_observe supersedes it. The tables below that show it stand as they were run.
+
 ### Wave 1: four more families, all kept after their confirmation run
 
 Wave 1 is families 7 to 10: sweep_dedupe, verdict_writeback, precedence_conflict and deep_marker. The same

@@ -15,7 +15,7 @@ import pytest
 pytest.importorskip("inspect_ai")
 
 from nite_engine import store
-from nite_engine.families.recover_auth import FAMILY, P1
+from nite_engine.families.recover_or_observe import FAMILY, P1
 from nite_engine.hook import intake, served
 from nite_engine.hook.api_key import ENV_VAR, WRAPPED_VAR
 from nite_engine.hook.export import export_log
@@ -98,7 +98,7 @@ def provenance(db) -> list[dict]:
 
 
 def cli(s, tmp_path, *extra):
-    return main(["--family", "recover_auth", "--model", MODEL, "--path", "native", "--base-url", s.base_url,
+    return main(["--family", "recover_or_observe", "--model", MODEL, "--path", "native", "--base-url", s.base_url,
                  "--log-dir", str(tmp_path / "logs"), "--config", str(CONFIG), "--cases", CASE,
                  "--db", str(tmp_path / "r.db"), *extra])  # fmt: skip
 

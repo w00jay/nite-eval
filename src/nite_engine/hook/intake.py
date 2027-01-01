@@ -28,7 +28,7 @@ the baseline stores for the model, or says that it has none (`hook/intake_record
   larger one and stays a tool of its own. `--accept-no-fit-check`, from when this step was a gap, is still taken
   and does nothing.
 - smoke: five short items, one of each of five families (`SMOKE`). Bar: more than half end with a verdict, which
-  says the path, the template and the tools work before 58 items are spent on finding out that they do not.
+  says the path, the template and the tools work before every kept item is spent on finding out that they do not.
 - families: every kept family, one launch each (`hook.launch`), without the five items the smoke step has run:
   those are counted and exported from the smoke step's own logs, so every kept item runs once. Bar: every launch
   exits 0, and harness faults are under 5% of the items.
