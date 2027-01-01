@@ -17,4 +17,4 @@ def test_the_shipped_config_loads_and_its_anchor_names_kept_items_one_a_family()
     cfg = nightly.load_config(SHIPPED, kept)
     families = [kept[item][0] for item in cfg["items"]]
     assert len(families) == len(set(families)) == 5
-    assert "recover_or_observe" in families, "the anchor has no persistence item"
+    assert "sync_approval_budget" in families, "the anchor has no item where a refused call must end the writes"
