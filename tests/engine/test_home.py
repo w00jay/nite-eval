@@ -51,7 +51,7 @@ def add_run(
     db.register_tasks(run_id, [model], [(item_id(fam, c, condition), "family", "base") for c in results])
     for c in results:
         text = stored["final_response"] or f"did {c}"
-        db.save_task_result(run_id, model, item_id(fam, c, condition), **(stored | {"final_response": text}))  # pyright: ignore[reportArgumentType]
+        db.save_task_result(run_id, model, item_id(fam, c, condition), **(stored | {"final_response": text}))
     db.finish_run(run_id, "completed")
     db.close()
     conn = store.connect(path)
