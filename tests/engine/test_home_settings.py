@@ -52,11 +52,23 @@ def test_one_setting_a_model_is_one_entry_whatever_the_families_output_limits_an
 ):
     stored("a", GATED, ON | {"max_tokens": 4096}, T1)
     stored("b", MOVE, ON | {"max_tokens": 8192}, T3)
-    src = stored("c", GATED, None, T2, model="n")  # a run stored with no settings says so
+    src = stored("c", GATED, None, T2, model="n")  # a run stored with no settings is counted apart
     assert home.main(["--out", str(tmp_path / "home.db"), str(src)]) == 0
     out = capsys.readouterr()
     models = json.loads(out.out)["models"]
     n = len(GATED.cases) + len(MOVE.cases)
     both = ["gated_alert", "move_ticket"]
     assert models["m"]["settings"] == [{"sent": ON, "items": n, "families": both, "started": [T1, T3]}]
-    assert models["n"]["settings"][0]["sent"] is None and out.err == ""
+    assert (models["n"]["settings"], models["n"]["settings_not_recorded"]) == ([], len(GATED.cases))
+    assert models["m"]["settings_not_recorded"] == 0 and out.err == ""
+
+
+def test_a_run_with_no_recorded_settings_is_not_a_second_setting(stored, tmp_path, capsys):
+    stored("a", GATED, ON, T1)
+    src = stored("b", MOVE, None, T2)  # no request of it was logged
+    assert home.main(["--out", str(tmp_path / "home.db"), str(src)]) == 0
+    out = capsys.readouterr()
+    m = json.loads(out.out)["models"]["m"]
+    assert [(s["sent"], s["items"]) for s in m["settings"]] == [(ON, len(GATED.cases))]
+    assert m["settings_not_recorded"] == len(MOVE.cases) and out.err == ""
+    assert len(held(tmp_path / "home.db")) == len(GATED.cases) + len(MOVE.cases), "its items are taken all the same"

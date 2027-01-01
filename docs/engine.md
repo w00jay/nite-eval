@@ -290,7 +290,8 @@ included: anyio 4.13.0 -> 4.16.0, pydantic 2.12.5 -> 2.14.4, pydantic-core 2.41.
   folder searched for `*.db`; each is opened read-only and hashed before and after, and `PATH` must not exist.
   Only a plain item of a kept family is taken, and only from a run at the item hash this tree builds, so a
   dropped family, an experiment, an item under a condition and a run of an earlier version of an item are all
-  left out and counted in the summary it prints. The choice is made item by item, so a model's item is in the
+  left out and counted in the summary it prints, as are, per model, the items of a run that recorded no request
+  settings (`settings_not_recorded`). The choice is made item by item, so a model's item is in the
   home once and every item there is the baseline; an item is copied whole, with every scoring. The home has the
   same tables as any results database and none of its own. A run's own row is copied as it ran, so a family
   score read from the home is of the items taken from that run: where a later run re-ran one case of a family,

@@ -224,12 +224,14 @@ def _copy_run(dst: sqlite3.Connection, src: sqlite3.Connection, run_id: str, ite
 
 def _settings(runs: list[tuple[sqlite3.Row, int]]) -> list[dict]:
     """What a model's runs were sent, the output limit aside (it is the family's, and in the item's hash): each
-    different one with its items, families and first and last start, the oldest first."""
+    different one with its items, families and first and last start, the oldest first. A run with none recorded, no
+    request of it having been logged, says nothing of what it was sent: it is not one of them."""
     groups: dict[str, dict] = {}
     for run, items in runs:
-        sent = json.loads(run["settings_json"]) if run["settings_json"] else None
-        if sent:
-            sent.pop("max_tokens", None)
+        if not run["settings_json"]:
+            continue
+        sent = json.loads(run["settings_json"])
+        sent.pop("max_tokens", None)
         g = groups.setdefault(json.dumps(sent, sort_keys=True),
                               {"sent": sent, "items": 0, "families": set(), "started": []})  # fmt: skip
         g["items"] += items
@@ -260,7 +262,8 @@ def summarize(out: Path, kept: dict[str, str]) -> dict:
         have = {r["task_id"] for r in rows[model]}
         models[model] = {k: counts[k] for k in ("items", "passed", "failed", "does_not_fit", "excluded")} | {
             "kept_items": len(kept), "missing": sorted(t for t in kept if t not in have),
-            "settings": _settings(runs[model])}  # fmt: skip
+            "settings": _settings(runs[model]),
+            "settings_not_recorded": sum(n for run, n in runs[model] if not run["settings_json"])}  # fmt: skip
     return models
 
 

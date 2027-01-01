@@ -210,6 +210,7 @@ def test_the_latest_run_of_each_item_wins_and_the_sources_are_left_as_they_were(
         "does_not_fit": 0,
         "excluded": 0,
         "kept_items": PLAIN,
+        "settings_not_recorded": len(GATED.cases),
     }
     assert len(summary["models"]["m"]["missing"]) == PLAIN - len(GATED.cases)
     assert summary["left_out"]["superseded"] == {"gated_alert": 1}
@@ -256,6 +257,7 @@ def test_an_item_is_copied_whole_with_every_scoring_and_its_source_named(src, tm
         "does_not_fit": 0,
         "excluded": len(rest),
         "kept_items": PLAIN,
+        "settings_not_recorded": len(GATED.cases),
     }
     conn = store.open_readonly(out)
     key = ("fam-1", "m", item_id(GATED, first))
