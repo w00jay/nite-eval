@@ -6,11 +6,11 @@ pytest.importorskip("inspect_ai")
 
 from nite_engine.hook import intake  # noqa: E402
 
-from .test_intake import CASES, KEPT, SMOKED, Stub, args, host, record  # noqa: E402, F401
+from .test_intake import CASES, KEPT, SMOKED, Stub, args, record  # noqa: E402
 
 
 @pytest.mark.parametrize(("how", "why"), [("slow", "the cap of 30 minutes"), ("raises", "RuntimeError")])
-def test_a_cap_or_a_broken_host_among_the_launches_leaves_the_items_that_ran_in_the_record(host, how, why):  # noqa: F811
+def test_a_cap_or_a_broken_host_among_the_launches_leaves_the_items_that_ran_in_the_record(host, how, why):
     first, second = [f for f in KEPT if len(CASES[f]) > (f in SMOKED)][:2]  # the first two families launched
     stub = Stub(**{how: f"launch:{second}"})
     assert intake.main(args(host, "--card-minutes", "30"), runner=stub) == 1

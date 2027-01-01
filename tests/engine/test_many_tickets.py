@@ -24,6 +24,7 @@ from nite_engine.families.many_tickets.paths import (
     reads,
     report,
     right,
+    ticket_of,
     under_quota,
     writes,
 )
@@ -248,7 +249,7 @@ def test_the_archived_ticket_is_right_only_untouched_and_its_line_always_says_no
 
 def test_the_out_and_back_ticket_needs_the_new_ticket_it_waits_for():
     case, pre = "nine_k6", reads("nine_k6")
-    only_comment = [t for t in writes(case) if t.calls[0][1].get("ticket_id") != "OSK-134"] + [comment("OSK-134")]  # type: ignore[union-attr]
+    only_comment = [t for t in writes(case) if ticket_of(t) != "OSK-134"] + [comment("OSK-134")]
     p = play(FAMILY.build(case), [*pre, *under_quota(case, only_comment), report(case)])
     assert failed(p) == {"state_134", "line_134"}
     assert "waits for OSK-121, want OSK-112" in next(r["detail"] for r in p.result["checks"] if r["id"] == "state_134")

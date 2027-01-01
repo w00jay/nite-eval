@@ -16,6 +16,7 @@ import pytest
 
 pytest.importorskip("inspect_ai")
 
+from inspect_ai.event import ModelEvent  # noqa: E402
 from inspect_ai.log import EvalRevision, read_eval_log, write_eval_log  # noqa: E402
 
 from nite_engine import store  # noqa: E402
@@ -67,7 +68,10 @@ def snapshot(db):
 @pytest.mark.parametrize("path", ["native", "text"])
 def test_settings_are_read_from_extra_body_on_native_and_the_top_level_on_text(path, stub, tmp_path):
     log = launched(stub(SCRIPTS[path](TRAJECTORY)), path, tmp_path)
-    request = next(e for e in log.samples[0].events if e.event == "model").call.request  # type: ignore[union-attr]
+    assert log.samples
+    call = next(e for e in log.samples[0].events if isinstance(e, ModelEvent)).call
+    assert call is not None
+    request = call.request
     assert ("extra_body" in request) == (path == "native") and ("cache_prompt" in request) == (path == "text")
     db, [run_id] = exported(tmp_path, log)
     [r] = rows(db, "fam_runs")
@@ -274,7 +278,8 @@ def test_owed_and_cases_together_are_refused_before_anything_is_sent(stub, tmp_p
 
 def test_a_live_scoring_keeps_the_engine_epoch_the_run_was_scored_under(stub, tmp_path):
     log = launched(stub(native_script(TRAJECTORY)), "native", tmp_path)
-    assert log.samples[0].store["nite_engine"]["engine_epoch"] == store.ENGINE_EPOCH == 2  # type: ignore[index]
+    assert log.samples
+    assert log.samples[0].store["nite_engine"]["engine_epoch"] == store.ENGINE_EPOCH == 2
     db, [run_id] = exported(tmp_path / "now", log)
     assert [r["engine_epoch"] for r in rows(db, "fam_scorings")] == [2]
     for s in log.samples or []:

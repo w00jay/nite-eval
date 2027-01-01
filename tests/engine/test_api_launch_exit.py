@@ -13,7 +13,7 @@ from nite_engine.hook.export import ExportError  # noqa: E402
 from nite_eval.results_db import ResultsDB  # noqa: E402
 
 from .api_support import MODEL, script_of  # noqa: E402
-from .test_api_path import api_stub, trajectory  # noqa: E402, F401
+from .test_api_path import trajectory  # noqa: E402
 
 pytestmark = pytest.mark.usefixtures("dotenv_free_cwd")
 
@@ -29,14 +29,14 @@ def wrapped(monkeypatch):
     monkeypatch.setenv(WRAPPED_VAR, "1")
 
 
-def test_the_cap_crossed_by_the_last_item_with_nothing_left_to_start_is_not_exit_5(api_stub, tmp_path, wrapped, capsys):  # noqa: F811
+def test_the_cap_crossed_by_the_last_item_with_nothing_left_to_start_is_not_exit_5(api_stub, tmp_path, wrapped, capsys):
     s = api_stub(script_of(trajectory("one_high")))
     assert launch.main(argv(tmp_path, s, "one_high")) == 0
     out = json.loads(capsys.readouterr().out)
     assert [i["kind"] for i in out["items"]] == ["answered"] and out["spent_usd"] >= out["max_cost_usd"]
 
 
-def test_a_failed_export_is_exit_1_even_when_the_cap_was_reached(api_stub, tmp_path, wrapped, capsys, monkeypatch):  # noqa: F811
+def test_a_failed_export_is_exit_1_even_when_the_cap_was_reached(api_stub, tmp_path, wrapped, capsys, monkeypatch):
     def refuse(*args, **kw):
         raise ExportError("the export broke")
 

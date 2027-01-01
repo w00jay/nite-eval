@@ -117,11 +117,15 @@ def test_a_rescore_rebuilds_the_conditioned_case_and_replays_it(stub, tmp_path, 
     _, _, run_id = go(stub, tmp_path, "cat72")
     conn = store.connect(tmp_path / "r.db")
     assert rescore.rescore_run(conn, run_id, commit="t") == 2
-    rows = store.item_scores(conn, store.latest_scoring(conn, run_id)["scoring_id"])  # type: ignore[index]
+    latest = store.latest_scoring(conn, run_id)
+    assert latest is not None
+    rows = store.item_scores(conn, latest["scoring_id"])
     assert [(r["end_source"], r["passed"]) for r in rows] == [("replayed", 1)] * 4
     monkeypatch.delitem(CONDITIONS, "cat72")
     rescore.rescore_run(conn, run_id, commit="t")
-    rows = store.item_scores(conn, store.latest_scoring(conn, run_id)["scoring_id"])  # type: ignore[index]
+    latest = store.latest_scoring(conn, run_id)
+    assert latest is not None
+    rows = store.item_scores(conn, latest["scoring_id"])
     assert {(r["end_source"], r["passed"], r["detail"]) for r in rows} == {
         ("diverged", None, "the condition cat72 is no longer in the engine")}  # fmt: skip
 

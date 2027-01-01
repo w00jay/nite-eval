@@ -6,11 +6,11 @@ pytest.importorskip("inspect_ai")
 
 from nite_engine.hook import intake  # noqa: E402
 
-from .test_intake import CASES, KEPT, Stub, args, host, record, step  # noqa: E402, F401
+from .test_intake import CASES, KEPT, Stub, args, record, step  # noqa: E402
 
 
 def test_a_dry_run_names_the_smoke_logs_in_its_export_and_says_skipped_for_a_job_with_no_smoke_step(
-    host,  # noqa: F811
+    host,
     capsys,
     monkeypatch,
 ):
@@ -29,7 +29,7 @@ def test_a_dry_run_names_the_smoke_logs_in_its_export_and_says_skipped_for_a_job
     assert "smoke-logs" not in export and "export: the families' logs into run.db" in some
 
 
-def test_a_swap_binary_that_cannot_be_run_stops_it_at_config_before_the_card_is_taken(host):  # noqa: F811
+def test_a_swap_binary_that_cannot_be_run_stops_it_at_config_before_the_card_is_taken(host):
     a = args(host)
     a[a.index("--swap-bin") + 1] = str(host / "no-such-llama-swap")
     stub = Stub()
