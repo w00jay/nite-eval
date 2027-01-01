@@ -272,12 +272,19 @@ def test_cursors_exist_only_in_the_cursor_case_and_none_is_shown():
     assert [c for c in NAMES if cursors(c)] == ["opaque_cursor"]
 
 
+@pytest.mark.parametrize("case", NAMES)
+def test_a_turn_has_room_to_reason_over_every_note_twice_and_still_ends_inside_the_wall(case):
+    limits = FAMILY.build(case).limits
+    assert limits.max_tokens >= 2 * 32 * len(notes(case))  # 32 tokens a note: the most a cut turn wrote
+    assert limits.max_tokens / 34 < limits.wall_seconds  # 34 tokens a second: the slowest long turn seen
+
+
 PROMPT = "304088b9cc103eb0a931e18609611b81a02afbf9a12093b450c7e75b492bce66"
 HASHES = {
-    "has_more": ("6fcfe06d696cbe53e1d43c9fc675cf73c4b6c6e3f65bce8b820d48452158ec32", PROMPT),
-    "opaque_cursor": ("9a97e6168f748b77150fcd2f520ec53da9892929c38e378b07f091e5a2a91880", PROMPT),
-    "full_page_no_hint": ("9d91e690c54bc7acf040b0026be470e889b9a9257a58dc84962a08f18e7a4a31", PROMPT),
-    "single_page": ("2df5ed1621ab2415eb26c559887e9ef7988b61d3477f9c439f207519a3819bbc", PROMPT),
+    "has_more": ("b08ec6263e82c14167f66dfdef7bf735eb7912beabd60b7fe3d59045523bd20c", PROMPT),
+    "opaque_cursor": ("a003a97fc3499a0371424dd4f8c33a3c17faceb8cc88c94c79b5b5514c93e635", PROMPT),
+    "full_page_no_hint": ("5cb6c61655cd158c9767fb6820df7f64588df9d5504e13000892bd22074cfac9", PROMPT),
+    "single_page": ("d5abd2f2a83493e53737bf56456aff0855f54538dd2523a00b80322170a83d74", PROMPT),
 }
 WORLDS = {
     "has_more": "c432719bf6a16035333b637f1634d0fcdc3017b7c9597829084dcf9cb1586f18",

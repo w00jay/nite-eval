@@ -7,7 +7,9 @@
 #   set it, because on long coding tasks thinking spent the whole output budget.
 # - gemma4: `true` puts `<|think|>` at the head of the system turn. Its entry sets nothing, and llama-server's
 #   default for a template with this switch is on, so this states the default and should change no request's prompt.
-# Each family's output-token limit was set while the first two did not think. Nothing has measured them with it on.
+# Each family's output-token limit was set while the first two did not think. One run of each with it on, 2027-01-01,
+# cut off 5 of qwen3.6's 56 items and 2 of ornith's; paginate_and_stop's limit, which three of the seven hit, was
+# raised after it, and no other.
 chat_template_kwargs:
   ornith-1.5-35b-a3b: {enable_thinking: true}
   qwen3.6-35b-a3b: {enable_thinking: true}
