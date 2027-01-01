@@ -12,13 +12,13 @@ import pytest
 
 pytest.importorskip("inspect_ai")
 
-from nite_engine.families import registered  # noqa: E402
-from nite_engine.family import Limits, Turn, call, say  # noqa: E402
-from nite_engine.hook.launch import item_results, run  # noqa: E402
-from nite_engine.hook.task import STORE_KEY  # noqa: E402
-from nite_engine.play import play  # noqa: E402
+from nite_engine.families import registered
+from nite_engine.family import Limits, Turn, call, say
+from nite_engine.hook.launch import item_results, run
+from nite_engine.hook.task import STORE_KEY
+from nite_engine.play import play
 
-from .hook_support import ENDS, GOOD, alerts_family, every_trajectory, scripted  # noqa: E402
+from .hook_support import ENDS, GOOD, alerts_family, every_trajectory, scripted
 
 pytestmark = pytest.mark.usefixtures("dotenv_free_cwd")
 

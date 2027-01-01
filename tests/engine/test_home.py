@@ -18,10 +18,10 @@ import pytest
 
 pytest.importorskip("inspect_ai")
 
-from nite_engine import store  # noqa: E402
-from nite_engine.families import registered  # noqa: E402
-from nite_engine.hook import api_store, home  # noqa: E402
-from nite_eval.results_db import ResultsDB  # noqa: E402
+from nite_engine import store
+from nite_engine.families import registered
+from nite_engine.hook import api_store, home
+from nite_eval.results_db import ResultsDB
 
 FAMILIES = {f.name: f for f in registered(dropped=True)}
 GATED, MOVE = FAMILIES["gated_alert"], FAMILIES["move_ticket"]

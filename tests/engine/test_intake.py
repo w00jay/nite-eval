@@ -12,11 +12,11 @@ import pytest
 
 pytest.importorskip("inspect_ai")
 
-from nite_engine.families import registered  # noqa: E402
-from nite_engine.hook import intake, intake_host, intake_record  # noqa: E402
-from nite_eval import gpu_check as gpu  # noqa: E402
+from nite_engine.families import registered
+from nite_engine.hook import intake, intake_host, intake_record
+from nite_eval import gpu_check as gpu
 
-from .conftest import CARD  # noqa: E402
+from .conftest import CARD
 
 KEPT = [f.name for f in registered()]
 CASES = {f.name: list(f.cases) for f in registered()}
