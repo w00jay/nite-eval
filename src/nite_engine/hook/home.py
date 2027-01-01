@@ -26,8 +26,9 @@ A run found in two sources is taken once, from the first, when the two hold the 
 log was read from), and refused when they differ. A source that cannot be read, or one with a column the home's
 tables have not, stops the build and no file is left. The summary printed says, per model, what the home holds and
 which kept items it has no run of, and counts what was left out and why. An item's hash does not cover the request
-settings (thinking on or off is one), so the latest run of an item can be one made before a setting changed: the
-summary's `settings` says, per model, what the items taken were sent, and a model with more than one is named.
+settings (thinking on or off is one), so the latest run of an item can be one made before a setting changed. A home
+is one baseline, so one with a model whose items taken were sent more than one setting is refused, each named with its
+source files and runs, and no file is left. The summary's `settings` says, per model, what its items were sent.
 """
 
 from __future__ import annotations
@@ -224,17 +225,20 @@ def _copy_run(dst: sqlite3.Connection, src: sqlite3.Connection, run_id: str, ite
 
 def _settings(runs: list[tuple[sqlite3.Row, int]]) -> list[dict]:
     """What a model's runs were sent, the output limit aside (it is the family's, and in the item's hash): each
-    different one with its items, families and first and last start, the oldest first."""
+    different one with its items, families, first and last start and the runs by source file, the oldest first. A run
+    with none recorded, no request of it having been logged, says nothing of what it was sent: it is not one of them."""
     groups: dict[str, dict] = {}
     for run, items in runs:
-        sent = json.loads(run["settings_json"]) if run["settings_json"] else None
-        if sent:
-            sent.pop("max_tokens", None)
+        if not run["settings_json"]:
+            continue
+        sent = json.loads(run["settings_json"])
+        sent.pop("max_tokens", None)
         g = groups.setdefault(json.dumps(sent, sort_keys=True),
-                              {"sent": sent, "items": 0, "families": set(), "started": []})  # fmt: skip
+                              {"sent": sent, "items": 0, "families": set(), "started": [], "sources": {}})  # fmt: skip
         g["items"] += items
         g["families"].add(run["family"])
         g["started"].append(run["started"] or "")
+        g["sources"].setdefault(json.loads(run["provenance"])[MARK]["source"], []).append(run["run_id"])
     return sorted(({**g, "families": sorted(g["families"]), "started": [min(g["started"]), max(g["started"])]}
                    for g in groups.values()), key=lambda g: g["started"])  # fmt: skip
 
@@ -245,7 +249,8 @@ def summarize(out: Path, kept: dict[str, str]) -> dict:
     try:
         rows: dict[str, list] = {}
         runs: dict[str, list] = {}
-        for run in conn.execute("SELECT * FROM fam_runs ORDER BY run_id").fetchall():
+        for run in conn.execute("SELECT f.*, e.provenance FROM fam_runs f JOIN eval_runs e USING (run_id) "
+                                "ORDER BY run_id").fetchall():  # fmt: skip
             latest = store.latest_scoring(conn, run["run_id"])
             if latest is None:
                 raise HomeError(f"{run['run_id']} has no scoring at engine epoch {store.ENGINE_EPOCH}")
@@ -260,8 +265,27 @@ def summarize(out: Path, kept: dict[str, str]) -> dict:
         have = {r["task_id"] for r in rows[model]}
         models[model] = {k: counts[k] for k in ("items", "passed", "failed", "does_not_fit", "excluded")} | {
             "kept_items": len(kept), "missing": sorted(t for t in kept if t not in have),
-            "settings": _settings(runs[model])}  # fmt: skip
+            "settings": _settings(runs[model]),
+            "settings_not_recorded": sum(n for run, n in runs[model] if not run["settings_json"])}  # fmt: skip
     return models
+
+
+def refuse_mixed(models: dict) -> None:
+    """A model whose items were made with more than one request setting has no one baseline: each setting is named."""
+    lines, both = [], set()
+    for model, groups in ((m, info["settings"]) for m, info in models.items() if len(info["settings"]) > 1):
+        for s in groups:
+            lines.append(f"  {model}: {s['items']} items of {', '.join(s['families'])}, started "
+                         f"{' to '.join(s['started'])}, sent {json.dumps(s['sent'], sort_keys=True)}")  # fmt: skip
+            lines += [f"    from {path}: {', '.join(runs)}" for path, runs in s["sources"].items()]
+        both |= {path for s in groups for path in s["sources"] if sum(path in g["sources"] for g in groups) > 1}
+    lines += [f"{path} holds one model's runs at more than one setting, so no choice of files parts them: export the "
+              "log of every run to keep (python -m nite_engine.view --db FILE prints each one's path) into a new "
+              "database (python -m nite_engine.hook.export --db NEW LOG [LOG ...]) and name that in its place"
+              for path in sorted(both)]  # fmt: skip
+    if lines:
+        raise HomeError("the home is not built, because a model's items were made with more than one request setting; "
+                        "name the sources of one of them:\n" + "\n".join(lines))  # fmt: skip
 
 
 def build(out: str | Path, sources: list[str | Path] | list[Path]) -> dict:
@@ -287,6 +311,7 @@ def build(out: str | Path, sources: list[str | Path] | list[Path]) -> dict:
             if sha256(Path(s["path"])) != s["sha256"]:
                 raise HomeError(f"{s['path']} changed while it was read")
         models = summarize(out, found.pop("kept"))
+        refuse_mixed(models)
     except BaseException:
         for side in (out, Path(f"{out}-wal"), Path(f"{out}-shm")):
             side.unlink(missing_ok=True)
@@ -311,10 +336,6 @@ def main(argv: list[str] | None = None) -> int:
         print(e, file=sys.stderr)
         return 1
     print(json.dumps(summary, indent=1))
-    for model, info in summary["models"].items():
-        if (n := len(info["settings"])) > 1:
-            print(f"{model}: the home holds items made with {n} different request settings; see its `settings`",
-                  file=sys.stderr)  # fmt: skip
     return 0
 
 

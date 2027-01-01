@@ -290,15 +290,17 @@ included: anyio 4.13.0 -> 4.16.0, pydantic 2.12.5 -> 2.14.4, pydantic-core 2.41.
   folder searched for `*.db`; each is opened read-only and hashed before and after, and `PATH` must not exist.
   Only a plain item of a kept family is taken, and only from a run at the item hash this tree builds, so a
   dropped family, an experiment, an item under a condition and a run of an earlier version of an item are all
-  left out and counted in the summary it prints. The choice is made item by item, so a model's item is in the
+  left out and counted in the summary it prints, as are, per model, the items of a run that recorded no request
+  settings (`settings_not_recorded`). The choice is made item by item, so a model's item is in the
   home once and every item there is the baseline; an item is copied whole, with every scoring. The home has the
   same tables as any results database and none of its own. A run's own row is copied as it ran, so a family
   score read from the home is of the items taken from that run: where a later run re-ran one case of a family,
   the family table on the home shows that family as incomplete for that model. Each copied run's provenance
   names its source file and that file's sha256, and a home found among the sources is skipped. A run stored in
   two sources is taken once when the two agree and refused when they differ. The item hash does not cover the
-  request settings, so the summary's `settings` says, per model, what the items taken were sent, and a model whose
-  items were made with more than one is named on stderr; the choice of run does not change.
+  request settings, so the summary's `settings` says, per model, what the items taken were sent, and a home with a
+  model whose items were made with more than one is refused, with each named, its source files and run ids, and no
+  file left. When one file holds runs of both, the refusal says how to export the runs to keep into a new one.
 - **The regression check** (`regress.py`). `python -m nite_engine.regress --home HOME --db PATH` sets a run
   against the home database and prints, per model in the run, what changed; `--run` and `--model` narrow it.
   Both files are opened read-only and nothing is written. An item the run ran is the same (the baseline holds it
@@ -385,7 +387,7 @@ included: anyio 4.13.0 -> 4.16.0, pydantic 2.12.5 -> 2.14.4, pydantic-core 2.41.
   job, the minutes the card was held, the loads llama-swap's log shows and each item's verdict, and the night's last printed line counts
   them: jobs completed, items run, passed and without a verdict, flips, verdicts lost, card minutes. The home is
   never changed, so an item a night ran is listed in that night's record and not run again while it waits to
-  be entered. After a full pass in which every job ran its items the stack is stored,
+  be entered, as long as the stack is the one that night ran on. After a full pass in which every job ran its items the stack is stored,
   flips or no flips. `--adopt-stack` stores the stack as it is and runs nothing; `--dry-run` prints the case, the
   jobs with their minutes and commands, and runs, locks and writes nothing. The config also caps a job on the
   card (`card_minutes`) and the night (`night_minutes`): a job with no room left is not started, and none is
