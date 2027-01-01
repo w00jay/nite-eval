@@ -24,16 +24,16 @@ import pytest
 
 pytest.importorskip("inspect_ai")
 
-from nite_engine import rescore, store  # noqa: E402
-from nite_engine.families import DROPPED  # noqa: E402
-from nite_engine.families.gated_alert import FAMILY as GATED  # noqa: E402
-from nite_engine.families.missing_not_invented import FAMILY as DROPPED_MISSING  # noqa: E402
-from nite_engine.families.recover_or_observe import FAMILY as RECOVER  # noqa: E402
-from nite_engine.family import say  # noqa: E402
-from nite_engine.hook.export import export_log  # noqa: E402
-from nite_engine.hook.launch import make_model, run  # noqa: E402
+from nite_engine import rescore, store
+from nite_engine.families import DROPPED
+from nite_engine.families.gated_alert import FAMILY as GATED
+from nite_engine.families.missing_not_invented import FAMILY as DROPPED_MISSING
+from nite_engine.families.recover_or_observe import FAMILY as RECOVER
+from nite_engine.family import say
+from nite_engine.hook.export import export_log
+from nite_engine.hook.launch import make_model, run
 
-from .hook_support import Stub, native_script, text_script, variant  # noqa: E402
+from .hook_support import Stub, native_script, text_script, variant
 
 FAULT = [(400, {"error": {"message": "refused by the stub"}})]  # a request the server refuses: a harness fault
 VALID = "valid"

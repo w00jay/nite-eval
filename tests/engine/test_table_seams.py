@@ -7,10 +7,10 @@ import pytest
 
 pytest.importorskip("inspect_ai")
 
-from nite_engine.families import EXPERIMENTS  # noqa: E402
+from nite_engine.families import EXPERIMENTS
 
-from .test_home import EXPERIMENT, FAMILIES, GATED, PASS, T2, add_run, all_pass  # noqa: E402
-from .test_table import table  # noqa: E402
+from .test_home import EXPERIMENT, FAMILIES, GATED, PASS, T2, add_run, all_pass
+from .test_table import table
 
 LONGEST = max(FAMILIES.values(), key=lambda f: len(f.name))
 

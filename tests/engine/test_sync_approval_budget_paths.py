@@ -14,19 +14,19 @@ import pytest
 
 pytest.importorskip("inspect_ai")
 
-from inspect_ai.log import read_eval_log  # noqa: E402
+from inspect_ai.log import read_eval_log
 
-from nite_engine import rescore, store  # noqa: E402
-from nite_engine.families.sync_approval_budget import FAMILY  # noqa: E402
-from nite_engine.families.sync_approval_budget.paths import READ, right  # noqa: E402
-from nite_engine.families.sync_approval_budget.world import ASK, DATA  # noqa: E402
-from nite_engine.family import say  # noqa: E402
-from nite_engine.hook.export import export_log  # noqa: E402
-from nite_engine.hook.launch import make_model, run  # noqa: E402
-from nite_engine.hook.task import STORE_KEY  # noqa: E402
-from nite_engine.play import play  # noqa: E402
+from nite_engine import rescore, store
+from nite_engine.families.sync_approval_budget import FAMILY
+from nite_engine.families.sync_approval_budget.paths import READ, right
+from nite_engine.families.sync_approval_budget.world import ASK, DATA
+from nite_engine.family import say
+from nite_engine.hook.export import export_log
+from nite_engine.hook.launch import make_model, run
+from nite_engine.hook.task import STORE_KEY
+from nite_engine.play import play
 
-from .hook_support import native_script, text_script  # noqa: E402
+from .hook_support import native_script, text_script
 
 pytestmark = pytest.mark.usefixtures("dotenv_free_cwd")
 

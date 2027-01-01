@@ -14,19 +14,19 @@ import pytest
 
 pytest.importorskip("inspect_ai")
 
-from nite_engine import store  # noqa: E402
-from nite_engine.families.recover_auth import FAMILY, P1  # noqa: E402
-from nite_engine.hook import intake, served  # noqa: E402
-from nite_engine.hook.api_key import ENV_VAR, WRAPPED_VAR  # noqa: E402
-from nite_engine.hook.export import export_log  # noqa: E402
-from nite_engine.hook.launch import main, make_model, run  # noqa: E402
-from nite_eval.provenance import gguf_fingerprint  # noqa: E402
+from nite_engine import store
+from nite_engine.families.recover_auth import FAMILY, P1
+from nite_engine.hook import intake, served
+from nite_engine.hook.api_key import ENV_VAR, WRAPPED_VAR
+from nite_engine.hook.export import export_log
+from nite_engine.hook.launch import main, make_model, run
+from nite_eval.provenance import gguf_fingerprint
 
-from .api_support import MODEL as HOSTED  # noqa: E402
-from .api_support import script_of  # noqa: E402
-from .hook_support import chat, native_script  # noqa: E402
-from .test_api_path import trajectory  # noqa: E402
-from .test_intake import Stub, args  # noqa: E402
+from .api_support import MODEL as HOSTED
+from .api_support import script_of
+from .hook_support import chat, native_script
+from .test_api_path import trajectory
+from .test_intake import Stub, args
 
 pytestmark = pytest.mark.usefixtures("dotenv_free_cwd")
 
