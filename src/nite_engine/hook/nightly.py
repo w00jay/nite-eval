@@ -304,7 +304,12 @@ def main(argv: list[str] | None = None, runner: Host | None = None) -> int:
         have, secs = read_home(a.home)
         base = job_plan(a, {"model": cfg["anchor"], "path": "native", "items": list(kept)}, kept, out, 0)
         stack = nightly_stack.fingerprint(
-            cfg["runner"], Path.cwd(), Path(base["swap_config"]), base["swap"][0], Path(a.config), list(cfg["models"])
+            cfg["runner"],
+            Path.cwd(),
+            Path(base["swap_config"]),
+            base["swap"][0],
+            Path(base["config"]),
+            list(cfg["models"]),
         )
     except (NightlyError, store.StoreError, regress.RegressError, OSError, ValueError, yaml.YAMLError) as e:
         print(e, file=sys.stderr)
