@@ -25,8 +25,8 @@ from nite_eval.provenance import gguf_fingerprint  # noqa: E402
 from .api_support import MODEL as HOSTED  # noqa: E402
 from .api_support import script_of  # noqa: E402
 from .hook_support import chat, native_script  # noqa: E402
-from .test_api_path import api_stub, trajectory  # noqa: E402, F401
-from .test_intake import Stub, args, host  # noqa: E402, F401
+from .test_api_path import trajectory  # noqa: E402
+from .test_intake import Stub, args  # noqa: E402
 
 pytestmark = pytest.mark.usefixtures("dotenv_free_cwd")
 
@@ -128,7 +128,7 @@ def test_a_log_without_the_record_exports_with_no_such_key(stub, tmp_path):
     assert "served" not in prov and prov["item_hashes"]
 
 
-def test_a_hosted_run_has_no_such_record_even_when_a_config_is_named(api_stub, swap, tmp_path, monkeypatch, capsys):  # noqa: F811
+def test_a_hosted_run_has_no_such_record_even_when_a_config_is_named(api_stub, swap, tmp_path, monkeypatch, capsys):
     monkeypatch.setenv(ENV_VAR, "not-a-key")
     monkeypatch.setenv(WRAPPED_VAR, "1")
     s = api_stub(script_of(trajectory("one_high")))
@@ -141,7 +141,7 @@ def test_a_hosted_run_has_no_such_record_even_when_a_config_is_named(api_stub, s
     assert "served" not in prov and prov["path"] == "api"
 
 
-def test_the_intake_hands_its_llama_swap_config_to_every_launch(host, capsys):  # noqa: F811
+def test_the_intake_hands_its_llama_swap_config_to_every_launch(host, capsys):
     assert intake.main(args(host, "--dry-run"), runner=Stub()) == 0
     launches = [x for x in capsys.readouterr().out.splitlines() if "nite_engine.hook.launch" in x]
     assert launches and all(f"--swap-config {host / 'swap.yaml'}" in x for x in launches)

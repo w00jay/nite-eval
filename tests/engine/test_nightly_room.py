@@ -6,11 +6,11 @@ pytest.importorskip("inspect_ai")
 
 from nite_engine.hook import nightly  # noqa: E402
 
-from .test_nightly import Stub, args, night, records  # noqa: E402, F401
+from .test_nightly import Stub, args, records  # noqa: E402
 
 
 @pytest.mark.parametrize("stored", [{}, None])
-def test_a_job_is_not_started_in_the_nights_last_minutes_with_or_without_stored_times(night, stored):  # noqa: F811
+def test_a_job_is_not_started_in_the_nights_last_minutes_with_or_without_stored_times(night, stored):
     path = night["dir"] / "nightly.yaml"
     path.write_text(path.read_text().replace("night_minutes: 480", "night_minutes: 3"))
     if stored is not None:

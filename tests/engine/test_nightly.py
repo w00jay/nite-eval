@@ -15,39 +15,7 @@ from .test_home import GATED, MOVE, add_run, all_pass, item_id  # noqa: E402
 from .test_intake import CARD, KEPT, Stub  # noqa: E402
 
 ITEMS = nightly.kept_items()
-FIVE = ["gated_alert.quiet", "move_ticket.by_title"]
 FIVE_IDS = ["gated_alert.quiet.p1", "move_ticket.by_title.p1"]
-
-
-@pytest.fixture
-def night(tmp_path, monkeypatch):
-    """Configs naming models `m` and `n`, a runner file, a nightly config, and a home that holds every kept item of
-    both at this tree's hash, each stored as taking 30 seconds."""
-    (tmp_path / "eval.yaml").write_text(
-        "target:\n  base_url: http://127.0.0.1:9\n  llama_swap_config: swap.yaml\nmodels:\n  - name: m\n  - name: n\n"
-    )
-    entry = f"    cmd: llama-server --ctx-size 65536 --no-cache-prompt\n    env:\n      - CUDA_VISIBLE_DEVICES={CARD}\n"
-    (tmp_path / "swap.yaml").write_text(f"models:\n  m:\n{entry}  n:\n{entry}")
-    (tmp_path / "home.db").write_text("")
-    (tmp_path / "src").mkdir()
-    (tmp_path / "src" / "runner.py").write_text("one\n")
-    (tmp_path / "nightly.yaml").write_text(
-        f"anchor:\n  model: m\n  items: {json.dumps(FIVE)}\nmodels:\n  m: native\n  n: text\n"
-        "stack:\n  runner: ['src/*.py']\ncard_minutes: 60\nnight_minutes: 480\n"
-    )
-    state = {"have": {(m, i): v[2] for m in ("m", "n") for i, v in ITEMS.items()}, "driver": "1.0", "clock": 0}
-    state["secs"] = dict.fromkeys(state["have"], 30.0)
-    monkeypatch.setattr(nightly, "read_home", lambda path: (state["have"], state["secs"]))
-    monkeypatch.setattr(nightly_stack, "driver", lambda: state["driver"])
-
-    def tick():
-        state["clock"] += 1
-        return f"2026-01-01T00:{state['clock'] // 60:02d}:{state['clock'] % 60:02d}+00:00"
-
-    monkeypatch.setattr(nightly, "now", tick)
-    monkeypatch.chdir(tmp_path)
-    state["dir"] = tmp_path
-    return state
 
 
 def args(night, *extra):

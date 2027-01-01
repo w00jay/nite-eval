@@ -27,23 +27,9 @@ from nite_engine.hook.export import export_log  # noqa: E402
 from nite_engine.hook.launch import item_results, launch, main, make_model, run  # noqa: E402
 from nite_eval.results_db import ResultsDB  # noqa: E402
 
-from .api_support import MODEL, USAGE, ApiStub, refusal, script_of  # noqa: E402
+from .api_support import MODEL, USAGE, refusal, script_of  # noqa: E402
 
 pytestmark = pytest.mark.usefixtures("dotenv_free_cwd")
-
-
-@pytest.fixture
-def api_stub():
-    """Start stubs of the Messages API from scripts; all are closed after the test."""
-    made: list[ApiStub] = []
-
-    def start(script: list) -> ApiStub:
-        made.append(ApiStub(script))
-        return made[-1]
-
-    yield start
-    for s in made:
-        s.close()
 
 
 FAMILY = next(f for f in registered() if f.name == "gated_alert")

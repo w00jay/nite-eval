@@ -16,7 +16,8 @@ from nite_engine.families import registered  # noqa: E402
 from nite_engine.hook import intake, intake_host, intake_record  # noqa: E402
 from nite_eval import gpu_check as gpu  # noqa: E402
 
-CARD = "GPU-aaaaaaaa-0000-0000-0000-000000000000"
+from .conftest import CARD  # noqa: E402
+
 KEPT = [f.name for f in registered()]
 CASES = {f.name: list(f.cases) for f in registered()}
 SMOKED = dict(intake.SMOKE)
@@ -84,20 +85,6 @@ class Stub(intake.Host):
     @property
     def words(self):
         return [c if isinstance(c, str) else c[0] for c in self.calls]
-
-
-@pytest.fixture
-def host(tmp_path):
-    """A config naming model `m`, a swap config pinning it to the card with the cache off, and the arguments."""
-    (tmp_path / "eval.yaml").write_text(
-        "target:\n  base_url: http://127.0.0.1:9\n  llama_swap_config: swap.yaml\nmodels:\n  - name: m\n  - name: n\n"
-    )
-    (tmp_path / "swap.yaml").write_text(
-        "models:\n  m:\n    cmd: llama-server --ctx-size 65536 --no-cache-prompt\n"
-        f"    env:\n      - CUDA_VISIBLE_DEVICES={CARD}\n"
-    )
-    (tmp_path / "home.db").write_text("")
-    return tmp_path
 
 
 def args(host, *extra, model="m", fit=False):
