@@ -16,18 +16,18 @@ import pytest
 
 pytest.importorskip("inspect_ai")
 
-from inspect_ai.log import read_eval_log  # noqa: E402
+from inspect_ai.log import read_eval_log
 
-from nite_engine import cat72, rescore, store, table  # noqa: E402
-from nite_engine.families import registered  # noqa: E402
-from nite_engine.hook import api_path, api_store  # noqa: E402
-from nite_engine.hook.api_key import ENV_VAR, WRAPPED_VAR  # noqa: E402
-from nite_engine.hook.api_prices import BudgetExceededError, UnpricedError, cost  # noqa: E402
-from nite_engine.hook.export import export_log  # noqa: E402
-from nite_engine.hook.launch import item_results, launch, main, make_model, run  # noqa: E402
-from nite_eval.results_db import ResultsDB  # noqa: E402
+from nite_engine import cat72, rescore, store, table
+from nite_engine.families import registered
+from nite_engine.hook import api_path, api_store
+from nite_engine.hook.api_key import ENV_VAR, WRAPPED_VAR
+from nite_engine.hook.api_prices import BudgetExceededError, UnpricedError, cost
+from nite_engine.hook.export import export_log
+from nite_engine.hook.launch import item_results, launch, main, make_model, run
+from nite_eval.results_db import ResultsDB
 
-from .api_support import MODEL, USAGE, refusal, script_of  # noqa: E402
+from .api_support import MODEL, USAGE, refusal, script_of
 
 pytestmark = pytest.mark.usefixtures("dotenv_free_cwd")
 

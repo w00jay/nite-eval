@@ -16,11 +16,11 @@ import pytest
 
 pytest.importorskip("inspect_ai")
 
-from nite_engine.families.recover_auth import FAMILY, P1  # noqa: E402
-from nite_engine.hook import api_key  # noqa: E402
-from nite_engine.hook.launch import run  # noqa: E402
+from nite_engine.families.recover_auth import FAMILY, P1
+from nite_engine.hook import api_key
+from nite_engine.hook.launch import run
 
-from .hook_support import scripted  # noqa: E402
+from .hook_support import scripted
 
 pytestmark = pytest.mark.usefixtures("dotenv_free_cwd")
 

@@ -16,17 +16,17 @@ import pytest
 
 pytest.importorskip("inspect_ai")
 
-from inspect_ai.event import ModelEvent  # noqa: E402
-from inspect_ai.log import EvalRevision, read_eval_log, write_eval_log  # noqa: E402
+from inspect_ai.event import ModelEvent
+from inspect_ai.log import EvalRevision, read_eval_log, write_eval_log
 
-from nite_engine import store  # noqa: E402
-from nite_engine.families.recover_auth import FAMILY, P1  # noqa: E402
-from nite_engine.hook.export import ExportError, commit_of, export_log, settings_of  # noqa: E402
-from nite_engine.hook.launch import main, make_model, run  # noqa: E402
-from nite_eval.report import generate_report  # noqa: E402
-from nite_eval.results_db import ResultsDB  # noqa: E402
+from nite_engine import store
+from nite_engine.families.recover_auth import FAMILY, P1
+from nite_engine.hook.export import ExportError, commit_of, export_log, settings_of
+from nite_engine.hook.launch import main, make_model, run
+from nite_eval.report import generate_report
+from nite_eval.results_db import ResultsDB
 
-from .hook_support import ENDS, REJECTION, alerts_family, chat, native_script, text_script  # noqa: E402
+from .hook_support import ENDS, REJECTION, alerts_family, chat, native_script, text_script
 
 pytestmark = pytest.mark.usefixtures("dotenv_free_cwd")
 

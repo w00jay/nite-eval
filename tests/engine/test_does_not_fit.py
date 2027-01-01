@@ -14,18 +14,18 @@ import pytest
 
 pytest.importorskip("inspect_ai")
 
-from nite_engine import rescore, store, table, view  # noqa: E402
-from nite_engine.episode import HARNESS_FAULTS, MODEL_FAILURES, kind_of  # noqa: E402
-from nite_engine.families.deep_marker import FAMILY  # noqa: E402
-from nite_engine.families.deep_marker.paths import READ  # noqa: E402
-from nite_engine.families.deep_marker.world import CASES  # noqa: E402
-from nite_engine.family import Turn  # noqa: E402
-from nite_engine.hook.export import export_log  # noqa: E402
-from nite_engine.hook.launch import item_results, make_model, run  # noqa: E402
-from nite_engine.hook.task import does_not_fit  # noqa: E402
-from nite_engine.hook.text_path import ServerError  # noqa: E402
+from nite_engine import rescore, store, table, view
+from nite_engine.episode import HARNESS_FAULTS, MODEL_FAILURES, kind_of
+from nite_engine.families.deep_marker import FAMILY
+from nite_engine.families.deep_marker.paths import READ
+from nite_engine.families.deep_marker.world import CASES
+from nite_engine.family import Turn
+from nite_engine.hook.export import export_log
+from nite_engine.hook.launch import item_results, make_model, run
+from nite_engine.hook.task import does_not_fit
+from nite_engine.hook.text_path import ServerError
 
-from .hook_support import native_script, text_script  # noqa: E402
+from .hook_support import native_script, text_script
 
 pytestmark = pytest.mark.usefixtures("dotenv_free_cwd")
 
