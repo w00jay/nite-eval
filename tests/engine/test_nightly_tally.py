@@ -6,7 +6,7 @@ import pytest
 
 pytest.importorskip("inspect_ai")
 
-from nite_engine.hook import nightly  # noqa: E402
+from nite_engine.hook import nightly
 
 LINE = "{m}: 2 same, {f} flips, 0 new, {v} verdicts lost, 0 without a verdict (2 items run of the baseline's 9)"
 

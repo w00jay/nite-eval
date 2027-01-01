@@ -11,15 +11,15 @@ import pytest
 
 pytest.importorskip("inspect_ai")
 
-from nite_engine import rescore, store  # noqa: E402
-from nite_engine.checks import DIAGNOSTIC  # noqa: E402
-from nite_engine.families.recover_auth import FAMILY, P1  # noqa: E402
-from nite_engine.family import call, say  # noqa: E402
-from nite_engine.hook.export import export_log  # noqa: E402
-from nite_engine.hook.launch import make_model, run  # noqa: E402
-from nite_engine.world import World  # noqa: E402
+from nite_engine import rescore, store
+from nite_engine.checks import DIAGNOSTIC
+from nite_engine.families.recover_auth import FAMILY, P1
+from nite_engine.family import call, say
+from nite_engine.hook.export import export_log
+from nite_engine.hook.launch import make_model, run
+from nite_engine.world import World
 
-from .hook_support import (  # noqa: E402
+from .hook_support import (
     ENDS,
     GOOD,
     REJECTION,
@@ -29,7 +29,7 @@ from .hook_support import (  # noqa: E402
     native_script,
     scripted,
 )
-from .recover_auth_v1 import FAMILY_V1  # noqa: E402
+from .recover_auth_v1 import FAMILY_V1
 
 pytestmark = pytest.mark.usefixtures("dotenv_free_cwd")
 

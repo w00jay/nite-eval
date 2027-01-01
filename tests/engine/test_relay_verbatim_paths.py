@@ -13,20 +13,20 @@ import pytest
 
 pytest.importorskip("inspect_ai")
 
-from inspect_ai.log import read_eval_log  # noqa: E402
+from inspect_ai.log import read_eval_log
 
-from nite_engine import rescore, store  # noqa: E402
-from nite_engine.families.relay_verbatim import FAMILY  # noqa: E402
-from nite_engine.families.relay_verbatim.paths import READ  # noqa: E402
-from nite_engine.families.relay_verbatim.world import expected, limits, world_data  # noqa: E402
-from nite_engine.family import say  # noqa: E402
-from nite_engine.hook.export import export_log  # noqa: E402
-from nite_engine.hook.launch import make_model, run  # noqa: E402
-from nite_engine.hook.task import STORE_KEY  # noqa: E402
-from nite_engine.play import play  # noqa: E402
-from nite_eval.hermes_parser import format_tool_response  # noqa: E402
+from nite_engine import rescore, store
+from nite_engine.families.relay_verbatim import FAMILY
+from nite_engine.families.relay_verbatim.paths import READ
+from nite_engine.families.relay_verbatim.world import expected, limits, world_data
+from nite_engine.family import say
+from nite_engine.hook.export import export_log
+from nite_engine.hook.launch import make_model, run
+from nite_engine.hook.task import STORE_KEY
+from nite_engine.play import play
+from nite_eval.hermes_parser import format_tool_response
 
-from .hook_support import native_script, text_script  # noqa: E402
+from .hook_support import native_script, text_script
 
 pytestmark = pytest.mark.usefixtures("dotenv_free_cwd")
 
