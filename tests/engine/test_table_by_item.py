@@ -11,11 +11,11 @@ import pytest
 
 pytest.importorskip("inspect_ai")
 
-from nite_engine import store  # noqa: E402
-from nite_eval.results_db import ResultsDB  # noqa: E402
+from nite_engine import store
+from nite_eval.results_db import ResultsDB
 
-from .test_home import FAIL, GATED, PASS, T1, T2, T3, add_run, all_pass  # noqa: E402
-from .test_table import block, row, table  # noqa: E402
+from .test_home import FAIL, GATED, PASS, T1, T2, T3, add_run, all_pass
+from .test_table import block, row, table
 
 SMOKED = "quiet"  # the family's twin case
 REST = {c: PASS for c in GATED.cases if c != SMOKED}

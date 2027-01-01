@@ -7,13 +7,13 @@ import pytest
 
 pytest.importorskip("inspect_ai")
 
-from nite_engine.hook import launch  # noqa: E402
-from nite_engine.hook.api_key import ENV_VAR, WRAPPED_VAR  # noqa: E402
-from nite_engine.hook.export import ExportError  # noqa: E402
-from nite_eval.results_db import ResultsDB  # noqa: E402
+from nite_engine.hook import launch
+from nite_engine.hook.api_key import ENV_VAR, WRAPPED_VAR
+from nite_engine.hook.export import ExportError
+from nite_eval.results_db import ResultsDB
 
-from .api_support import MODEL, script_of  # noqa: E402
-from .test_api_path import trajectory  # noqa: E402
+from .api_support import MODEL, script_of
+from .test_api_path import trajectory
 
 pytestmark = pytest.mark.usefixtures("dotenv_free_cwd")
 

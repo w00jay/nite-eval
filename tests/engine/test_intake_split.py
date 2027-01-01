@@ -8,7 +8,7 @@ import pytest
 
 pytest.importorskip("inspect_ai")
 
-from nite_engine.hook import intake  # noqa: E402
+from nite_engine.hook import intake
 
 HOOK = Path(intake.__file__).parent
 NORM = 350

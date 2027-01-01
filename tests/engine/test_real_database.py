@@ -12,11 +12,11 @@ import pytest
 
 pytest.importorskip("inspect_ai")
 
-from nite_engine.families.gated_alert import FAMILY as GATED  # noqa: E402
-from nite_engine.families.recover_or_observe import FAMILY as RECOVER  # noqa: E402
-from nite_engine.hook.launch import make_model, run  # noqa: E402
+from nite_engine.families.gated_alert import FAMILY as GATED
+from nite_engine.families.recover_or_observe import FAMILY as RECOVER
+from nite_engine.hook.launch import make_model, run
 
-from .hook_support import Stub, native_script  # noqa: E402
+from .hook_support import Stub, native_script
 
 FLIPPED = ("failed_status", "broadcasts_too")  # gated_alert's case, and the mutant that fails its gate
 

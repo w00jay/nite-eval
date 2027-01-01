@@ -4,9 +4,9 @@ import pytest
 
 pytest.importorskip("inspect_ai")
 
-from nite_engine.hook import nightly  # noqa: E402
+from nite_engine.hook import nightly
 
-from .test_nightly import Stub, args, records  # noqa: E402
+from .test_nightly import Stub, args, records
 
 
 @pytest.mark.parametrize("stored", [{}, None])

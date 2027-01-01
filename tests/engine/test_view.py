@@ -15,15 +15,15 @@ import pytest
 
 pytest.importorskip("inspect_ai")
 
-from nite_engine import rescore, store, view  # noqa: E402
-from nite_engine.families.gated_alert import FAMILY as GATED  # noqa: E402
-from nite_engine.families.missing_not_invented import FAMILY as MISSING  # noqa: E402
-from nite_engine.families.recover_or_observe import FAMILY as RECOVER  # noqa: E402
-from nite_engine.family import say  # noqa: E402
-from nite_engine.hook.export import export_log  # noqa: E402
-from nite_engine.hook.launch import make_model, run  # noqa: E402
+from nite_engine import rescore, store, view
+from nite_engine.families.gated_alert import FAMILY as GATED
+from nite_engine.families.missing_not_invented import FAMILY as MISSING
+from nite_engine.families.recover_or_observe import FAMILY as RECOVER
+from nite_engine.family import say
+from nite_engine.hook.export import export_log
+from nite_engine.hook.launch import make_model, run
 
-from .hook_support import GOOD, Stub, alerts_family, native_script, scripted, text_script  # noqa: E402
+from .hook_support import GOOD, Stub, alerts_family, native_script, scripted, text_script
 
 # case: what the model does there; "valid", "non_answer", or a mutant's name
 PLANS = {

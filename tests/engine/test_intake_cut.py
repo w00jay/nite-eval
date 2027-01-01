@@ -4,9 +4,9 @@ import pytest
 
 pytest.importorskip("inspect_ai")
 
-from nite_engine.hook import intake  # noqa: E402
+from nite_engine.hook import intake
 
-from .test_intake import CASES, KEPT, SMOKED, Stub, args, record  # noqa: E402
+from .test_intake import CASES, KEPT, SMOKED, Stub, args, record
 
 
 @pytest.mark.parametrize(("how", "why"), [("slow", "the cap of 30 minutes"), ("raises", "RuntimeError")])

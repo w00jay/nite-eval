@@ -7,12 +7,12 @@ import pytest
 
 pytest.importorskip("inspect_ai")
 
-from nite_engine import role_reword  # noqa: E402
-from nite_engine.families.recover_or_observe import FAMILY  # noqa: E402
-from nite_engine.hook.export import export_log  # noqa: E402
-from nite_engine.hook.launch import make_model, run  # noqa: E402
+from nite_engine import role_reword
+from nite_engine.families.recover_or_observe import FAMILY
+from nite_engine.hook.export import export_log
+from nite_engine.hook.launch import make_model, run
 
-from .hook_support import native_script  # noqa: E402
+from .hook_support import native_script
 
 CASE = "observe_only"
 

@@ -13,13 +13,13 @@ import pytest
 
 pytest.importorskip("inspect_ai")
 
-from nite_engine import rescore, store  # noqa: E402
-from nite_engine.family import call, say  # noqa: E402
-from nite_engine.hook.export import export_log  # noqa: E402
-from nite_engine.hook.launch import item_results, make_model, run  # noqa: E402
-from nite_engine.play import play  # noqa: E402
+from nite_engine import rescore, store
+from nite_engine.family import call, say
+from nite_engine.hook.export import export_log
+from nite_engine.hook.launch import item_results, make_model, run
+from nite_engine.play import play
 
-from .hook_support import GOOD, alerts_family, native_script, text_script  # noqa: E402
+from .hook_support import GOOD, alerts_family, native_script, text_script
 
 pytestmark = pytest.mark.usefixtures("dotenv_free_cwd")
 SCRIPTS = {"native": native_script, "text": text_script}

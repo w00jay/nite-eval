@@ -10,11 +10,11 @@ import pytest
 
 pytest.importorskip("inspect_ai")
 
-from nite_engine import model_report, regress, store  # noqa: E402
-from nite_engine.hook import home  # noqa: E402
+from nite_engine import model_report, regress, store
+from nite_engine.hook import home
 
-from .test_home import FAIL, FAULT, GATED, MOVE, T2, add_run, all_pass  # noqa: E402
-from .test_table import table  # noqa: E402
+from .test_home import FAIL, FAULT, GATED, MOVE, T2, add_run, all_pass
+from .test_table import table
 
 B = list(GATED.cases)[1]
 

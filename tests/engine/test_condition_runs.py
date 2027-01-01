@@ -10,21 +10,21 @@ import pytest
 
 pytest.importorskip("inspect_ai")
 
-from inspect_ai.log import read_eval_log, write_eval_log  # noqa: E402
-from inspect_ai.model import get_model  # noqa: E402
-from inspect_ai.model._openai import openai_chat_tools  # noqa: E402
-from inspect_ai.util._json import JSON_SCHEMA_EXTENDED_FIELDS  # noqa: E402
+from inspect_ai.log import read_eval_log, write_eval_log
+from inspect_ai.model import get_model
+from inspect_ai.model._openai import openai_chat_tools
+from inspect_ai.util._json import JSON_SCHEMA_EXTENDED_FIELDS
 
-from nite_engine import rescore, store, table, view  # noqa: E402
-from nite_engine.families import registered  # noqa: E402
-from nite_engine.families.gated_alert import FAMILY as GATED  # noqa: E402
-from nite_engine.families.relay_verbatim import FAMILY as RELAY  # noqa: E402
-from nite_engine.family import CONDITIONS, say  # noqa: E402
-from nite_engine.hook.export import export_log  # noqa: E402
-from nite_engine.hook.launch import main, make_model, request_config, run  # noqa: E402
-from nite_engine.hook.task import tool_infos  # noqa: E402
+from nite_engine import rescore, store, table, view
+from nite_engine.families import registered
+from nite_engine.families.gated_alert import FAMILY as GATED
+from nite_engine.families.relay_verbatim import FAMILY as RELAY
+from nite_engine.family import CONDITIONS, say
+from nite_engine.hook.export import export_log
+from nite_engine.hook.launch import main, make_model, request_config, run
+from nite_engine.hook.task import tool_infos
 
-from .hook_support import chat, native_script, text_script  # noqa: E402
+from .hook_support import chat, native_script, text_script
 
 pytestmark = pytest.mark.usefixtures("dotenv_free_cwd")
 SCRIPTS = {"native": native_script, "text": text_script}

@@ -9,10 +9,10 @@ import pytest
 
 pytest.importorskip("inspect_ai")
 
-from nite_engine.hook import home, intake, intake_record, nightly, nightly_stack  # noqa: E402
+from nite_engine.hook import home, intake, intake_record, nightly, nightly_stack
 
-from .test_home import GATED, MOVE, add_run, all_pass, item_id  # noqa: E402
-from .test_intake import CARD, KEPT, Stub  # noqa: E402
+from .test_home import GATED, MOVE, add_run, all_pass, item_id
+from .test_intake import CARD, KEPT, Stub
 
 ITEMS = nightly.kept_items()
 FIVE_IDS = ["gated_alert.quiet.p1", "move_ticket.by_title.p1"]

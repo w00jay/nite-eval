@@ -19,10 +19,10 @@ import pytest
 
 pytest.importorskip("inspect_ai")
 
-from inspect_ai.log import read_eval_log  # noqa: E402
+from inspect_ai.log import read_eval_log
 
-from nite_engine.families.recover_auth import FAMILY, P1  # noqa: E402
-from nite_engine.hook.launch import (  # noqa: E402
+from nite_engine.families.recover_auth import FAMILY, P1
+from nite_engine.hook.launch import (
     DotenvError,
     default_base_url,
     dotenv_in_reach,
@@ -34,9 +34,9 @@ from nite_engine.hook.launch import (  # noqa: E402
     request_config,
     run,
 )
-from nite_engine.hook.task import STORE_KEY  # noqa: E402
+from nite_engine.hook.task import STORE_KEY
 
-from .hook_support import REJECTION, chat, native_script, text_script  # noqa: E402
+from .hook_support import REJECTION, chat, native_script, text_script
 
 pytestmark = pytest.mark.usefixtures("dotenv_free_cwd")
 

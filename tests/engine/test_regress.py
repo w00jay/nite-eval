@@ -12,10 +12,10 @@ import pytest
 
 pytest.importorskip("inspect_ai")
 
-from nite_engine import regress, store  # noqa: E402
-from nite_engine.hook import home  # noqa: E402
+from nite_engine import regress, store
+from nite_engine.hook import home
 
-from .test_home import FAIL, FAULT, GATED, MOVE, PASS, T1, T2, T3, add_run, all_pass, item_id  # noqa: E402
+from .test_home import FAIL, FAULT, GATED, MOVE, PASS, T1, T2, T3, add_run, all_pass, item_id
 
 CUT = ("turn_cap", "model_failure", 0)
 A, B, C, D = GATED.cases  # the family has four cases

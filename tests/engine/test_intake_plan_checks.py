@@ -4,9 +4,9 @@ import pytest
 
 pytest.importorskip("inspect_ai")
 
-from nite_engine.hook import intake  # noqa: E402
+from nite_engine.hook import intake
 
-from .test_intake import CASES, KEPT, Stub, args, record, step  # noqa: E402
+from .test_intake import CASES, KEPT, Stub, args, record, step
 
 
 def test_a_dry_run_names_the_smoke_logs_in_its_export_and_says_skipped_for_a_job_with_no_smoke_step(
