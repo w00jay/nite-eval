@@ -299,7 +299,8 @@ included: anyio 4.13.0 -> 4.16.0, pydantic 2.12.5 -> 2.14.4, pydantic-core 2.41.
   names its source file and that file's sha256, and a home found among the sources is skipped. A run stored in
   two sources is taken once when the two agree and refused when they differ. The item hash does not cover the
   request settings, so the summary's `settings` says, per model, what the items taken were sent, and a home with a
-  model whose items were made with more than one is refused, with each named and no file left.
+  model whose items were made with more than one is refused, with each named, its source files and run ids, and no
+  file left. When one file holds runs of both, the refusal says how to export the runs to keep into a new one.
 - **The regression check** (`regress.py`). `python -m nite_engine.regress --home HOME --db PATH` sets a run
   against the home database and prints, per model in the run, what changed; `--run` and `--model` narrow it.
   Both files are opened read-only and nothing is written. An item the run ran is the same (the baseline holds it

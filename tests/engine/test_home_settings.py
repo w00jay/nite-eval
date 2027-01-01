@@ -19,7 +19,7 @@ OFF, ON = ({"temperature": 0.0, "chat_template_kwargs": {"enable_thinking": on}}
 def stored(tmp_path, monkeypatch):
     """Store a whole run of a family made with the settings given, as the export stores them."""
 
-    def add(name, fam, sent, started, model="m"):
+    def add(name, fam, sent, started, model="m", db=None):
         insert = store.insert
 
         def with_settings(conn, table, row):
@@ -27,7 +27,8 @@ def stored(tmp_path, monkeypatch):
 
         with monkeypatch.context() as m:
             m.setattr(store, "insert", with_settings)
-            add_run(tmp_path / "src" / f"{name}.db", f"fam-{name}", fam, all_pass(fam), model=model, started=started)
+            path = tmp_path / "src" / f"{db or name}.db"
+            add_run(path, f"fam-{name}", fam, all_pass(fam), model=model, started=started)
         return tmp_path / "src"
 
     return add
@@ -44,9 +45,21 @@ def test_a_home_with_a_model_whose_items_were_made_with_two_settings_is_refused_
     assert "made with more than one request setting" in first and out.out == ""
     assert rest == [
         f"  m: {len(MOVE.cases)} items of move_ticket, started {T1} to {T1}, sent {json.dumps(OFF, sort_keys=True)}",
+        f"    from {src / 'old-2.db'}: fam-old-2",
         f"  m: {len(GATED.cases)} items of gated_alert, started {T2} to {T2}, sent {json.dumps(ON, sort_keys=True)}",
+        f"    from {src / 'new-1.db'}: fam-new-1",
     ]
     assert sorted(p.name for p in tmp_path.iterdir()) == ["src"], "no file is left"
+
+
+def test_when_one_file_holds_both_settings_the_refusal_names_it_and_says_how_to_part_them(stored, tmp_path, capsys):
+    stored("off", MOVE, OFF, T1, db="both")
+    stored("on", GATED, ON, T2, db="both")
+    src = stored("n", GATED, ON, T1, model="n")
+    assert home.main(["--out", str(tmp_path / "home.db"), str(src)]) == 1
+    *_, last = capsys.readouterr().err.splitlines()
+    assert last.startswith(f"{src / 'both.db'} holds one model's runs at more than one setting")
+    assert "python -m nite_engine.hook.export --db NEW LOG" in last and "nite_engine.view" in last
 
 
 def test_an_older_run_at_another_setting_that_gives_no_item_refuses_nothing(stored, tmp_path):
@@ -67,7 +80,10 @@ def test_one_setting_a_model_is_one_entry_whatever_the_families_output_limits_an
     models = json.loads(out.out)["models"]
     n = len(GATED.cases) + len(MOVE.cases)
     both = ["gated_alert", "move_ticket"]
-    assert models["m"]["settings"] == [{"sent": ON, "items": n, "families": both, "started": [T1, T3]}]
+    sources = {str(src / "a.db"): ["fam-a"], str(src / "b.db"): ["fam-b"]}
+    assert models["m"]["settings"] == [
+        {"sent": ON, "items": n, "families": both, "started": [T1, T3], "sources": sources}
+    ]
     assert (models["n"]["settings"], models["n"]["settings_not_recorded"]) == ([], len(GATED.cases))
     assert models["m"]["settings_not_recorded"] == 0 and out.err == ""
 

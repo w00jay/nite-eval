@@ -27,8 +27,8 @@ log was read from), and refused when they differ. A source that cannot be read, 
 tables have not, stops the build and no file is left. The summary printed says, per model, what the home holds and
 which kept items it has no run of, and counts what was left out and why. An item's hash does not cover the request
 settings (thinking on or off is one), so the latest run of an item can be one made before a setting changed. A home
-is one baseline, so one with a model whose items taken were sent more than one setting is refused, each named, and no
-file is left: name the sources of one of them. The summary's `settings` says, per model, what its items were sent.
+is one baseline, so one with a model whose items taken were sent more than one setting is refused, each named with its
+source files and runs, and no file is left. The summary's `settings` says, per model, what its items were sent.
 """
 
 from __future__ import annotations
@@ -225,8 +225,8 @@ def _copy_run(dst: sqlite3.Connection, src: sqlite3.Connection, run_id: str, ite
 
 def _settings(runs: list[tuple[sqlite3.Row, int]]) -> list[dict]:
     """What a model's runs were sent, the output limit aside (it is the family's, and in the item's hash): each
-    different one with its items, families and first and last start, the oldest first. A run with none recorded, no
-    request of it having been logged, says nothing of what it was sent: it is not one of them."""
+    different one with its items, families, first and last start and the runs by source file, the oldest first. A run
+    with none recorded, no request of it having been logged, says nothing of what it was sent: it is not one of them."""
     groups: dict[str, dict] = {}
     for run, items in runs:
         if not run["settings_json"]:
@@ -234,10 +234,11 @@ def _settings(runs: list[tuple[sqlite3.Row, int]]) -> list[dict]:
         sent = json.loads(run["settings_json"])
         sent.pop("max_tokens", None)
         g = groups.setdefault(json.dumps(sent, sort_keys=True),
-                              {"sent": sent, "items": 0, "families": set(), "started": []})  # fmt: skip
+                              {"sent": sent, "items": 0, "families": set(), "started": [], "sources": {}})  # fmt: skip
         g["items"] += items
         g["families"].add(run["family"])
         g["started"].append(run["started"] or "")
+        g["sources"].setdefault(json.loads(run["provenance"])[MARK]["source"], []).append(run["run_id"])
     return sorted(({**g, "families": sorted(g["families"]), "started": [min(g["started"]), max(g["started"])]}
                    for g in groups.values()), key=lambda g: g["started"])  # fmt: skip
 
@@ -248,7 +249,8 @@ def summarize(out: Path, kept: dict[str, str]) -> dict:
     try:
         rows: dict[str, list] = {}
         runs: dict[str, list] = {}
-        for run in conn.execute("SELECT * FROM fam_runs ORDER BY run_id").fetchall():
+        for run in conn.execute("SELECT f.*, e.provenance FROM fam_runs f JOIN eval_runs e USING (run_id) "
+                                "ORDER BY run_id").fetchall():  # fmt: skip
             latest = store.latest_scoring(conn, run["run_id"])
             if latest is None:
                 raise HomeError(f"{run['run_id']} has no scoring at engine epoch {store.ENGINE_EPOCH}")
@@ -270,12 +272,20 @@ def summarize(out: Path, kept: dict[str, str]) -> dict:
 
 def refuse_mixed(models: dict) -> None:
     """A model whose items were made with more than one request setting has no one baseline: each setting is named."""
-    mixed = [f"  {model}: {s['items']} items of {', '.join(s['families'])}, started {' to '.join(s['started'])}, "
-             f"sent {json.dumps(s['sent'], sort_keys=True)}"
-             for model, info in models.items() if len(info["settings"]) > 1 for s in info["settings"]]  # fmt: skip
-    if mixed:
+    lines, both = [], set()
+    for model, groups in ((m, info["settings"]) for m, info in models.items() if len(info["settings"]) > 1):
+        for s in groups:
+            lines.append(f"  {model}: {s['items']} items of {', '.join(s['families'])}, started "
+                         f"{' to '.join(s['started'])}, sent {json.dumps(s['sent'], sort_keys=True)}")  # fmt: skip
+            lines += [f"    from {path}: {', '.join(runs)}" for path, runs in s["sources"].items()]
+        both |= {path for s in groups for path in s["sources"] if sum(path in g["sources"] for g in groups) > 1}
+    lines += [f"{path} holds one model's runs at more than one setting, so no choice of files parts them: export the "
+              "log of every run to keep (python -m nite_engine.view --db FILE prints each one's path) into a new "
+              "database (python -m nite_engine.hook.export --db NEW LOG [LOG ...]) and name that in its place"
+              for path in sorted(both)]  # fmt: skip
+    if lines:
         raise HomeError("the home is not built, because a model's items were made with more than one request setting; "
-                        "name the sources of one of them:\n" + "\n".join(mixed))  # fmt: skip
+                        "name the sources of one of them:\n" + "\n".join(lines))  # fmt: skip
 
 
 def build(out: str | Path, sources: list[str | Path] | list[Path]) -> dict:
