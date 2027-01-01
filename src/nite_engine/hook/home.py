@@ -26,8 +26,9 @@ A run found in two sources is taken once, from the first, when the two hold the 
 log was read from), and refused when they differ. A source that cannot be read, or one with a column the home's
 tables have not, stops the build and no file is left. The summary printed says, per model, what the home holds and
 which kept items it has no run of, and counts what was left out and why. An item's hash does not cover the request
-settings (thinking on or off is one), so the latest run of an item can be one made before a setting changed: the
-summary's `settings` says, per model, what the items taken were sent, and a model with more than one is named.
+settings (thinking on or off is one), so the latest run of an item can be one made before a setting changed. A home
+is one baseline, so one with a model whose items taken were sent more than one setting is refused, each named, and no
+file is left: name the sources of one of them. The summary's `settings` says, per model, what its items were sent.
 """
 
 from __future__ import annotations
@@ -267,6 +268,16 @@ def summarize(out: Path, kept: dict[str, str]) -> dict:
     return models
 
 
+def refuse_mixed(models: dict) -> None:
+    """A model whose items were made with more than one request setting has no one baseline: each setting is named."""
+    mixed = [f"  {model}: {s['items']} items of {', '.join(s['families'])}, started {' to '.join(s['started'])}, "
+             f"sent {json.dumps(s['sent'], sort_keys=True)}"
+             for model, info in models.items() if len(info["settings"]) > 1 for s in info["settings"]]  # fmt: skip
+    if mixed:
+        raise HomeError("the home is not built, because a model's items were made with more than one request setting; "
+                        "name the sources of one of them:\n" + "\n".join(mixed))  # fmt: skip
+
+
 def build(out: str | Path, sources: list[str | Path] | list[Path]) -> dict:
     """Write the home database at `out` from the sources and return the summary. `out` must not exist."""
     out = Path(out).resolve()
@@ -290,6 +301,7 @@ def build(out: str | Path, sources: list[str | Path] | list[Path]) -> dict:
             if sha256(Path(s["path"])) != s["sha256"]:
                 raise HomeError(f"{s['path']} changed while it was read")
         models = summarize(out, found.pop("kept"))
+        refuse_mixed(models)
     except BaseException:
         for side in (out, Path(f"{out}-wal"), Path(f"{out}-shm")):
             side.unlink(missing_ok=True)
@@ -314,10 +326,6 @@ def main(argv: list[str] | None = None) -> int:
         print(e, file=sys.stderr)
         return 1
     print(json.dumps(summary, indent=1))
-    for model, info in summary["models"].items():
-        if (n := len(info["settings"])) > 1:
-            print(f"{model}: the home holds items made with {n} different request settings; see its `settings`",
-                  file=sys.stderr)  # fmt: skip
     return 0
 
 

@@ -1,5 +1,5 @@
 """The home's summary says what request settings each model's items were made with. An item's hash does not cover them,
-so a home built from older and newer runs can hold both kinds for one model, and the summary is where that shows."""
+so older and newer runs of one model can hold both kinds, and a home of both is refused."""
 
 import json
 
@@ -10,7 +10,7 @@ pytest.importorskip("inspect_ai")
 from nite_engine import store
 from nite_engine.hook import home
 
-from .test_home import GATED, MOVE, T1, T2, T3, add_run, all_pass, held, item_id
+from .test_home import GATED, MOVE, T1, T2, T3, add_run, all_pass, held
 
 OFF, ON = ({"temperature": 0.0, "chat_template_kwargs": {"enable_thinking": on}} for on in (False, True))
 
@@ -33,18 +33,27 @@ def stored(tmp_path, monkeypatch):
     return add
 
 
-def test_a_model_whose_items_were_made_with_two_settings_is_shown_with_both_and_named(stored, tmp_path, capsys):
+def test_a_home_with_a_model_whose_items_were_made_with_two_settings_is_refused_naming_both(stored, tmp_path, capsys):
     stored("old-1", GATED, OFF | {"max_tokens": 4096}, T1)
     stored("old-2", MOVE, OFF | {"max_tokens": 8192}, T1)
+    stored("other", GATED, ON, T1, model="n")  # one setting: not named
     src = stored("new-1", GATED, ON | {"max_tokens": 4096}, T2)  # and the new run of the other family never arrived
-    assert home.main(["--out", str(tmp_path / "home.db"), str(src)]) == 0
+    assert home.main(["--out", str(tmp_path / "home.db"), str(src)]) == 1
     out = capsys.readouterr()
-    assert json.loads(out.out)["models"]["m"]["settings"] == [
-        {"sent": OFF, "items": len(MOVE.cases), "families": ["move_ticket"], "started": [T1, T1]},
-        {"sent": ON, "items": len(GATED.cases), "families": ["gated_alert"], "started": [T2, T2]},
+    first, *rest = out.err.splitlines()
+    assert "made with more than one request setting" in first and out.out == ""
+    assert rest == [
+        f"  m: {len(MOVE.cases)} items of move_ticket, started {T1} to {T1}, sent {json.dumps(OFF, sort_keys=True)}",
+        f"  m: {len(GATED.cases)} items of gated_alert, started {T2} to {T2}, sent {json.dumps(ON, sort_keys=True)}",
     ]
-    assert out.err == "m: the home holds items made with 2 different request settings; see its `settings`\n"
-    assert held(tmp_path / "home.db")[("m", item_id(MOVE, next(iter(MOVE.cases))))][0] == "fam-old-2", "still taken"
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["src"], "no file is left"
+
+
+def test_an_older_run_at_another_setting_that_gives_no_item_refuses_nothing(stored, tmp_path):
+    stored("old", GATED, OFF, T1)
+    src = stored("new", GATED, ON, T2)  # the later run of every item: nothing of the old one is taken
+    assert home.main(["--out", str(tmp_path / "home.db"), str(src)]) == 0
+    assert {run for run, *_ in held(tmp_path / "home.db").values()} == {"fam-new"}
 
 
 def test_one_setting_a_model_is_one_entry_whatever_the_families_output_limits_and_nothing_is_said(
