@@ -184,8 +184,9 @@ A night decides what it needs, prints it, runs it through the intake's steps and
 
 Each model's items are one job with its own folder, record, lock, load, export, regression check and page.
 The config caps a job at 180 minutes on the card and the night at 480. The home is never changed by a night.
-`--adopt-stack` stores the stack as it is and runs nothing. It exits 0 when the night completed, 2 when it could
-not start and 1 otherwise.
+`--adopt-stack` stores the stack as it is and runs nothing. An item an earlier night ran and the home still lacks
+is not run again while the stack is the one that night ran on; after a changed stack is adopted, it is. The command
+exits 0 when the night completed, 2 when it could not start and 1 otherwise.
 
 **The nightly is on, on the reference host, since 2026-12-29.** A systemd user timer starts the command each
 evening from a checkout of its own, which is moved to a new `main` by hand: a merge does not reach the night
@@ -201,8 +202,10 @@ python -m nite_engine.hook.home --out home.db runs/            # folders are sea
 
 The home is one database holding, per model and kept item, the latest stored run. It is what an intake, a
 night and the regression check set a run against. Sources are opened read-only, the output must not exist,
-and only plain items of kept families at this tree's item hash are taken. Which runs become the baseline is
-a person's decision: no command enters a night into the home.
+and only plain items of kept families at this tree's item hash are taken. A home is refused, and no file left,
+when one model's items were made with more than one request setting (thinking on and off, say): the error names
+each setting with its source files and runs, and you name the sources of one of them. Which runs become the
+baseline is a person's decision: no command enters a night into the home.
 
 ### The table and the view
 

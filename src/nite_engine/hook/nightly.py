@@ -34,7 +34,7 @@ job ran its items, the stack is stored, flips or no flips, so that the next nigh
 
 `--dry-run` prints the case, each job with its minutes and its commands, and the total; it runs nothing, takes
 no lock and writes nothing. `--adopt-stack` stores the stack as it is now and runs nothing: it says that the
-home's results were made on this stack.
+home's results were made on this stack. Items waiting from nights on another stack then wait no more: they run again.
 
 The last line printed is the night's verdict and its counts (`tally`): jobs completed of those planned, items run,
 passed and without a verdict, flips and verdicts lost, and the minutes on the card.
