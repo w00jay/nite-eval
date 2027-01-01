@@ -13,8 +13,8 @@ What a night is, decided from the home (the baseline), the nightly config and th
   stored in `DIR/stack.json`, or none is stored. Every model in the nightly config runs every kept item.
 - what is missing, when a model lacks a kept item: the home has no result of it for that model at the item hash
   this tree builds (a new model lacks them all; a changed item is lacked by every model). Those items alone run,
-  for those models alone. An item an earlier night ran, which waits in that night's folder to be entered in the
-  home, is not run again.
+  for those models alone. An item an earlier night ran on tonight's stack, which waits in that night's folder to be
+  entered in the home, is not run again; one run on another stack (a model's settings are a part of it) is.
 - the anchor, otherwise: the config's few items on its one model.
 
 Each model's items are one job, carried out by the intake's own steps (`hook/intake.py`): the config checks, the
@@ -115,11 +115,12 @@ def read_home(path: str) -> tuple[dict[tuple[str, str], str], dict[tuple[str, st
     return have, {(r[0], r[1]): r[2] / 1000 for r in took}
 
 
-def awaiting(nights: Path) -> dict[tuple[str, str], str]:
-    """(model, item) -> the item hash an earlier night ran it at, from the nights' records."""
+def awaiting(nights: Path, stack: dict[str, str]) -> dict[tuple[str, str], str]:
+    """(model, item) -> the item hash an earlier night ran it at, from the records of the nights on this stack."""
     out: dict[tuple[str, str], str] = {}
     for rec in sorted(nights.glob("*/night.json")):
-        for job in json.loads(rec.read_text()).get("jobs", []):
+        night = json.loads(rec.read_text())
+        for job in night.get("jobs", []) if night.get("stack") == stack else []:
             out.update({(job["model"], item): h for item, h in (job.get("ran") or {}).items()})
     return out
 
@@ -316,7 +317,7 @@ def main(argv: list[str] | None = None, runner: Host | None = None) -> int:
         return 0
     was = json.loads(stored.read_text())["parts"] if stored.is_file() else None
     changed = None if was is None else nightly_stack.changed(stack, was)
-    plan = decide(cfg, kept, have, awaiting(nights), changed)
+    plan = decide(cfg, kept, have, awaiting(nights, stack), changed)
     if a.dry_run:
         parts = [
             f"{k} {'not stored' if was is None else 'changed' if k in (changed or []) else 'as stored'}" for k in stack

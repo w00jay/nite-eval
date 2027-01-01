@@ -386,7 +386,7 @@ included: anyio 4.13.0 -> 4.16.0, pydantic 2.12.5 -> 2.14.4, pydantic-core 2.41.
   job, the minutes the card was held, the loads llama-swap's log shows and each item's verdict, and the night's last printed line counts
   them: jobs completed, items run, passed and without a verdict, flips, verdicts lost, card minutes. The home is
   never changed, so an item a night ran is listed in that night's record and not run again while it waits to
-  be entered. After a full pass in which every job ran its items the stack is stored,
+  be entered, as long as the stack is the one that night ran on. After a full pass in which every job ran its items the stack is stored,
   flips or no flips. `--adopt-stack` stores the stack as it is and runs nothing; `--dry-run` prints the case, the
   jobs with their minutes and commands, and runs, locks and writes nothing. The config also caps a job on the
   card (`card_minutes`) and the night (`night_minutes`): a job with no room left is not started, and none is
