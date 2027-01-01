@@ -11,8 +11,8 @@ The model is loaded before the first item's clock starts, by the legacy runner's
 outside Inspect: it is neither one of an item's turns nor a logged model call, and a slow load is never
 counted against an item's wall time. If the load fails, no item runs and nothing is scored.
 
-    python -m nite_engine.hook.launch --family recover_auth --model qwen3.8-27b --path native \\
-        --log-dir results/engine-logs [--epochs 2] [--cases expired_token outage] [--wall-seconds 5]
+    python -m nite_engine.hook.launch --family recover_or_observe --model qwen3.8-27b --path native \\
+        --log-dir results/engine-logs [--epochs 2] [--cases expired_token permanent_503] [--wall-seconds 5]
         [--condition cat72]
 
 It prints one JSON object (status, load seconds, log path, one row per item and epoch) and exits 0 when the

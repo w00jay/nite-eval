@@ -173,10 +173,10 @@ def test_a_job_the_nights_minutes_have_no_room_for_is_not_started(night):
     path = night["dir"] / "nightly.yaml"
     path.write_text(path.read_text().replace("night_minutes: 480", "night_minutes: 20"))
     stub = Stub()
-    assert nightly.main(args(night), runner=stub) == 1  # a full pass: 29 minutes of items a model
+    assert nightly.main(args(night), runner=stub) == 1  # a full pass: 28 minutes of items a model
     rec = records(night)[0]
     assert all(j["verdict"].startswith("not started: 20 of the night's 20 minutes") for j in rec["jobs"])
-    assert "about 29" in rec["jobs"][1]["verdict"] and stub.calls == [] and len(rec["jobs"]) == 2
+    assert "about 28" in rec["jobs"][1]["verdict"] and stub.calls == [] and len(rec["jobs"]) == 2
     assert not (night["dir"] / "nights" / "stack.json").exists()
 
 

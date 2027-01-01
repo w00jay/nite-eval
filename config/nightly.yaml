@@ -1,14 +1,15 @@
-# What a night runs (`python -m nite_engine.hook.nightly`). Nothing starts it: there is no timer for it.
+# What a night runs (`python -m nite_engine.hook.nightly`). On the reference host a systemd user timer starts it
+# each evening from a checkout of its own (README, "A night"), so a change here reaches a night only once that
+# checkout is moved.
 
 # When the stack is as stored and no model lacks an item, these items are run on this model and checked against
 # the home. The model is the one whose every kept item has three or more stored runs that all agree; the items
-# are five it passes that three to five of the eight local models pass, one each of five families.
+# are ones it passes that three to five of the eight local models pass, one a family.
 anchor:
   model: qwen3.8-27b
   items:
     - relay_verbatim.signals_only     # a long text passed on unchanged
     - move_ticket.three_at_once       # several tool calls in one turn
-    - recover_auth.outage             # a tool that keeps failing
     - clarify_or_proceed.missing_time # asking instead of calling
     - deep_marker.k20_d90             # a fact deep in a long context
 

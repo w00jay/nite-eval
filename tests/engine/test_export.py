@@ -20,7 +20,7 @@ from inspect_ai.event import ModelEvent
 from inspect_ai.log import EvalRevision, read_eval_log, write_eval_log
 
 from nite_engine import store
-from nite_engine.families.recover_auth import FAMILY, P1
+from nite_engine.families.recover_or_observe import FAMILY, P1
 from nite_engine.hook.export import ExportError, commit_of, export_log, settings_of
 from nite_engine.hook.launch import main, make_model, run
 from nite_eval.report import generate_report
@@ -144,8 +144,8 @@ def test_the_calls_of_an_over_cap_or_truncated_turn_are_stored_as_not_run(end, p
 
 
 def test_a_call_whose_arguments_do_not_parse_is_stored_with_its_error(stub, tmp_path):
-    broken = chat(None, [("search", {})], turn=1)
-    broken["choices"][0]["message"]["tool_calls"][0]["function"]["arguments"] = '{"server": "notion", "query": '
+    broken = chat(None, [("fetch_doc", {})], turn=1)
+    broken["choices"][0]["message"]["tool_calls"][0]["function"]["arguments"] = '{"doc_id": '
     s = stub([(200, broken), *native_script(TRAJECTORY)[:-1], (200, chat(TRAJECTORY[-1].text, turn=9))])
     db, _ = exported(tmp_path, launched(s, "native", tmp_path))
     first = next(c for c in rows(db, "fam_calls") if c["turn"] == 1)
@@ -158,12 +158,12 @@ def test_two_epochs_of_one_launch_are_two_runs_under_plain_item_ids(stub, tmp_pa
     assert len(ids) == 2 and ids[1] == ids[0] + "-e2"
     assert sorted((r["run_id"], r["epoch"]) for r in rows(db, "fam_runs")) == [(ids[0], 1), (ids[1], 2)]
     assert {(r["run_id"], r["task_id"]) for r in rows(db, "task_results")} == {
-        (i, f"recover_auth.{CASE}.p1") for i in ids
+        (i, f"recover_or_observe.{CASE}.p1") for i in ids
     }
 
 
 def test_status_and_error_are_stored_as_the_legacy_rows_store_them(stub, tmp_path):
-    answered = launched(stub(native_script(TRAJECTORY[:3]) + [(200, chat("It is pg_4417."))]), "native", tmp_path)
+    answered = launched(stub(native_script(TRAJECTORY[:3]) + [(200, chat("It is ines.halloran."))]), "native", tmp_path)
     refused = launched(stub([native_script(TRAJECTORY)[0], (500, REJECTION)]), "native", tmp_path)
     faulted = launched(stub([native_script(TRAJECTORY)[0], (503, {"error": {"message": "busy"}})]), "native",
                        tmp_path)  # fmt: skip
@@ -243,26 +243,29 @@ def test_a_legacy_runs_report_is_the_same_with_a_family_run_beside_it(stub, tmp_
 
 
 CONFIG = Path(__file__).resolve().parents[2] / "config" / "eval_config.yaml"
-OUTAGE = FAMILY.trajectories("outage", P1)[0]
+GONE = "permanent_503"
+OUTAGE = FAMILY.trajectories(GONE, P1)[0]
 
 
 def cli(s, tmp_path, *extra):
-    return main(["--family", "recover_auth", "--model", "qwen3.8-27b", "--path", "native", "--base-url", s.base_url,
-                 "--log-dir", str(tmp_path / "logs"), "--config", str(CONFIG), *extra])  # fmt: skip
+    return main(["--family", "recover_or_observe", "--model", "qwen3.8-27b", "--path", "native",
+                 "--base-url", s.base_url, "--log-dir", str(tmp_path / "logs"),
+                 "--config", str(CONFIG), *extra])  # fmt: skip
 
 
 def test_main_exports_its_run_and_runs_only_what_is_owed_when_asked(stub, tmp_path, capsys):
     db = tmp_path / "r.db"
     s = stub([(200, chat("OK")), *native_script(TRAJECTORY), (503, {"error": {"message": "busy"}})])
-    assert cli(s, tmp_path, "--db", str(db)) == 0
+    assert cli(s, tmp_path, "--db", str(db), "--cases", CASE, GONE) == 0
     first = json.loads(capsys.readouterr().out)
     assert len(first["runs"]) == 1 and [r["kind"] for r in first["items"]] == ["answered", "harness_fault"]
     conn = store.connect(db)
-    assert store.owed(conn, "qwen3.8-27b") == ["recover_auth.outage.p1"]  # listed; nothing ran it
+    assert store.owed(conn, "qwen3.8-27b") == [f"recover_or_observe.{GONE}.p1"]  # listed; nothing ran it
     again = stub([(200, chat("OK")), *native_script(OUTAGE)])
     assert cli(again, tmp_path, "--owed", str(db), "--db", str(db)) == 0
     second = json.loads(capsys.readouterr().out)
-    assert [r["item_id"] for r in second["items"]] == ["recover_auth.outage.p1"] and second["runs"] != first["runs"]
+    assert [r["item_id"] for r in second["items"]] == [f"recover_or_observe.{GONE}.p1"]
+    assert second["runs"] != first["runs"]
     assert store.owed(conn, "qwen3.8-27b") == []
     idle = stub([(200, chat("OK"))])
     assert cli(idle, tmp_path, "--owed", str(db)) == 0
@@ -272,7 +275,7 @@ def test_main_exports_its_run_and_runs_only_what_is_owed_when_asked(stub, tmp_pa
 def test_owed_and_cases_together_are_refused_before_anything_is_sent(stub, tmp_path, capsys):
     idle = stub([(200, chat("OK"))])
     with pytest.raises(SystemExit) as e:
-        cli(idle, tmp_path, "--owed", str(tmp_path / "r.db"), "--cases", "outage")
+        cli(idle, tmp_path, "--owed", str(tmp_path / "r.db"), "--cases", GONE)
     assert e.value.code == 2 and "not allowed with" in capsys.readouterr().err and idle.bodies == []
 
 

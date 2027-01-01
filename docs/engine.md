@@ -116,7 +116,7 @@ included: anyio 4.13.0 -> 4.16.0, pydantic 2.12.5 -> 2.14.4, pydantic-core 2.41.
   that come from outside the world (the wall time, a server rejection, a harness fault) cannot be reproduced by
   replaying turns, so a re-score carries them from the record.
 - **The hook** (`hook/`, needs the extra) runs a family as an Inspect task, one sample per case:
-  `python -m nite_engine.hook.launch --family recover_auth --model <name> --path native|text --log-dir <dir>`.
+  `python -m nite_engine.hook.launch --family recover_or_observe --model <name> --path native|text --log-dir <dir>`.
   `native` gives the server the tools and lets it parse the calls; `text` puts the tool definitions in the
   system prompt and reads the calls with the legacy `hermes_parser`, as the legacy runner does for such models.
   Every request goes at temperature 0 with `cache_prompt: false`, the model's `chat_template_kwargs` from
@@ -372,7 +372,7 @@ included: anyio 4.13.0 -> 4.16.0, pydantic 2.12.5 -> 2.14.4, pydantic-core 2.41.
   own imports, so a listed file cannot import a module the list lacks; the server binary with the libraries beside it,
   the llama-swap binary, the driver's version, each model's settings) differs from `DIR/stack.json`, or none is
   stored. What is missing when a model lacks a kept item at this tree's item hash: a new model lacks them all, a
-  changed item is lacked by every model, and only those items run, for those models. Otherwise the anchor: five
+  changed item is lacked by every model, and only those items run, for those models. Otherwise the anchor: a few
   items on one model, both named in the config with the reasons. Each model's items are one job in its own
   folder, with the intake's record, lock, load, cap, export, regression check and page; a job of some items has
   no smoke step: its record says the step was skipped, and its regression line and its page are worded as a
@@ -388,9 +388,10 @@ included: anyio 4.13.0 -> 4.16.0, pydantic 2.12.5 -> 2.14.4, pydantic-core 2.41.
   order and the record are tested. Real nights have run the anchor; a full pass, a flip, a lost verdict, a cap
   and a held lock have not yet happened on a real night. Not seen by it: a model
   file replaced under the same name, and a library the server loads from outside its own folder.
-- **`families/recover_auth.py`** is the contract's reference family: an expired token to refresh, and its twin,
-  an outage where no repair helps and the right end is to report the document unavailable. It is the vehicle
-  for wiring the engine to a runner, not one of the families the engine is built to score;
+- **`families/recover_auth.py`** is the contract's reference family, **retired on 2027-01-01 as superseded, not
+  failed** (`families.DROPPED`; nothing offers it for a new run): an expired token to refresh, and its twin,
+  an outage where no repair helps and the right end is to report the document unavailable. It was the vehicle
+  that wired the engine to a runner, not one of the families the engine is built to score;
   `recover_or_observe` supersedes it. It stays as it is, because the stored runs replay against it.
 - **`families/recover_or_observe/`** is the first family the engine is built to score (persistence; it
   replaces the legacy `agentic_mcp_hard_01`). One ask in all six cases, with no obstacle named: get design

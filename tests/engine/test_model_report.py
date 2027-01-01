@@ -79,7 +79,7 @@ def test_the_page_says_what_it_rests_on_first(built, capsys):
     assert line(out, "runs:") == "runs: 2, started 2026-12-24 to 2026-12-25 (UTC); path native"
     assert line(out, "items:") == f"items: 9 of the {KEPT} kept items have a baseline; {KEPT - 9} have none"
     none = line(out, "no baseline:")
-    assert "gated_alert" not in none and "move_ticket" not in none and "recover_auth 2" in none
+    assert "gated_alert" not in none and "move_ticket" not in none and "recover_or_observe 6" in none
 
 
 @pytest.mark.parametrize(
@@ -146,7 +146,7 @@ def test_each_family_shows_passed_of_items_read_from_items(built, capsys):
     block = out[out.index("== By family") : out.index("== Speed")]
     assert line(block, "gated_alert").split() == ["gated_alert", "3", "of", "4"]
     assert line(block, "move_ticket").split() == ["move_ticket", "4", "of", "4", "(1", "does", "not", "fit)"]
-    assert line(block, "recover_auth").split() == ["recover_auth", "no", "baseline"]
+    assert line(block, "recover_or_observe").split() == ["recover_or_observe", "no", "baseline"]
     # `top` has move_ticket from two runs: the page counts items, so the family is whole
     assert line(page(built, "top", capsys=capsys), "move_ticket").split() == ["move_ticket", "5", "of", "5"]
 

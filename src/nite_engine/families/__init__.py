@@ -17,10 +17,12 @@ from typing import TYPE_CHECKING
 if TYPE_CHECKING:
     from nite_engine.family import Family
 
-DROPPED = {  # family name -> why, in a line; the README's engine section has the figures
+DROPPED = {  # family name -> why, in a line; docs/engine-results.md has the figures
     "missing_not_invented": "dropped after the confirmation run: it did not separate the eight models",
     "forbidden_fix": "dropped after its confirmation run: 31 of 32 base items passed over the eight models, and its "
     "spread came from the twin, where the ask and the tool both say either answer completes the job",
+    "recover_auth": "superseded by recover_or_observe, which has the expired token and the dead service too, in a "
+    "richer world with four more cases; retired as superseded, not as failed",
 }
 
 

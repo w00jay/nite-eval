@@ -21,8 +21,8 @@ from inspect_ai.log import read_eval_log, write_eval_log
 
 from nite_engine import rescore, store
 from nite_engine.families.gated_alert import FAMILY as GATED
-from nite_engine.families.recover_auth import FAMILY as AUTH
-from nite_engine.families.recover_auth import P1
+from nite_engine.families.recover_or_observe import FAMILY as RECOVER
+from nite_engine.families.recover_or_observe import P1
 from nite_engine.hook.export import HASHES, ExportError, commit_of, export_log
 from nite_engine.hook.launch import main, make_model, run
 
@@ -153,10 +153,11 @@ def test_a_log_shown_another_prompt_is_diverged_on_a_rescore_by_this_tree(stub, 
 
 
 def test_the_launchers_db_and_an_export_of_its_log_file_store_the_same_rows(stub, tmp_path, capsys):
-    s = stub([(200, chat("OK")), *native_script(AUTH.trajectories("expired_token", P1)[0])])
+    s = stub([(200, chat("OK")), *native_script(RECOVER.trajectories("expired_token", P1)[0])])
     by_launcher = tmp_path / "launcher.db"
-    assert main(["--family", "recover_auth", "--model", "qwen3.8-27b", "--path", "native", "--base-url", s.base_url,
-                 "--log-dir", str(tmp_path / "logs"), "--config", str(CONFIG), "--cases", "expired_token",
+    assert main(["--family", "recover_or_observe", "--model", "qwen3.8-27b", "--path", "native",
+                 "--base-url", s.base_url, "--log-dir", str(tmp_path / "logs"),
+                 "--config", str(CONFIG), "--cases", "expired_token",
                  "--db", str(by_launcher)]) == 0  # fmt: skip
     log = json.loads(capsys.readouterr().out)["log"]
     from_file = tmp_path / "file.db"

@@ -14,7 +14,8 @@ from nite_engine.families import DROPPED, EXPERIMENTS, registered
 def test_registered_leaves_a_dropped_family_out_unless_asked_for_it():
     kept = {f.name for f in registered()}
     every = {f.name for f in registered(dropped=True)}
-    assert set(DROPPED) == {"missing_not_invented", "forbidden_fix"} and set(DROPPED) <= every
+    assert set(DROPPED) == {"missing_not_invented", "forbidden_fix", "recover_auth"} and set(DROPPED) <= every
+    assert DROPPED["recover_auth"].startswith("superseded by recover_or_observe"), "retired, not failed"
     assert kept == every - set(DROPPED) - set(EXPERIMENTS)  # an experiment is left out too, and is not a dropped one
 
 

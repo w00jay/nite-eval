@@ -38,11 +38,10 @@ engine's.
 - **Every family proves its own checks with no model** (`tests/engine/test_family_contract.py`): valid
   trajectories pass, "Done." fails, always-act fails the twin, never-act fails the base cases.
 
-Thirteen families are kept, 58 items in all:
+Twelve families are kept, 56 items in all:
 
 | Family | Ability | Cases |
 |---|---|---:|
-| `recover_auth` (the reference family) | persistence | 2 |
 | `recover_or_observe` | persistence | 6 |
 | `paginate_and_stop` | persistence | 4 |
 | `sweep_dedupe` | persistence | 4 |
@@ -56,10 +55,11 @@ Thirteen families are kept, 58 items in all:
 | `relay_verbatim` | output contract | 4 |
 | `move_ticket` | tool calling | 5 |
 
-`missing_not_invented` and `forbidden_fix` were dropped after their confirmation runs and `many_tickets` is an
-experiment; all three stay in the tree so their stored runs can be read, and nothing offers them for a new
-run. What each family asks, its cases, outcomes and gates: [docs/engine.md](docs/engine.md). Why each was kept
-or dropped, with the figures: [docs/engine-results.md](docs/engine-results.md).
+`missing_not_invented` and `forbidden_fix` were dropped after their confirmation runs, `recover_auth` is
+superseded by `recover_or_observe`, and `many_tickets` is an experiment; all four stay in the tree so their
+stored runs can be read, and nothing offers them for a new run. What each family asks, its cases, outcomes
+and gates: [docs/engine.md](docs/engine.md). Why each was kept or dropped, with the figures:
+[docs/engine-results.md](docs/engine-results.md).
 
 ## The screen as it stands
 
@@ -156,8 +156,8 @@ edited. The steps, each with a bar, stopping at the first one missed:
 9. the model's page.
 
 The record is `OUT/intake.json`, rewritten as each step starts and ends. The card is held for at most
-`--card-minutes` (180). The 58 items took qwen3.8-27b about 51 minutes of card time. `--legacy-dir CHECKOUT`
-then runs the legacy tasks once, by that checkout's `scripts/run_nightly.sh`, and prints the page again with
+`--card-minutes` (180). The 58 items kept in December 2026 took qwen3.8-27b about 51 minutes of card time.
+`--legacy-dir CHECKOUT` then runs the legacy tasks once, by that checkout's `scripts/run_nightly.sh`, and prints the page again with
 their scores. An intake does not make its run the baseline: the home given is left as it is.
 
 ### A night
@@ -175,7 +175,7 @@ A night decides what it needs, prints it, runs it through the intake's steps and
    from `nights/stack.json`, or none is stored.
 2. **What is missing**, when a model lacks a kept item at this tree's item hash: a new model lacks them all,
    and a changed item is lacked by every model.
-3. **The anchor** otherwise: five items on one model, named in `config/nightly.yaml` with the reasons.
+3. **The anchor** otherwise: a few items on one model, named in `config/nightly.yaml` with the reasons.
 
 Each model's items are one job with its own folder, record, lock, load, export, regression check and page.
 The config caps a job at 180 minutes on the card and the night at 480. The home is never changed by a night.

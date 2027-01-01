@@ -115,7 +115,7 @@ def test_a_whole_intake_runs_the_steps_in_order_and_holds_the_card_only_round_th
                                                  "regress", "report"]  # fmt: skip
     assert [s["status"] for s in rec["steps"]] == ["passed"] * 9
     assert step(rec, "families")["why"] == (
-        f"{len(KEPT)} launches exited 0; 58 items, 5 of them from the smoke step, 0 harness faults"
+        f"{len(KEPT)} launches exited 0; 56 items, 5 of them from the smoke step, 0 harness faults"
     )
     assert (host / "out" / "report.txt").read_text().startswith("model_report output\n")
     export = step(rec, "export")["commands"][0]["argv"]
@@ -234,8 +234,8 @@ def test_harness_faults_at_5_percent_or_more_stop_it_after_the_families(host):
     stub = Stub({f"launch:{first}": (0, kinds)})
     assert intake.main(args(host), runner=stub) == 1
     assert "export" not in stub.words
-    assert step(record(host), "families")["why"] == "3 of 58 items were harness faults; the bar is under 5%"
-    assert record(host)["items"] == {"run": 58, "with_verdict": 55, "passed": 55, "harness_faults": 3}
+    assert step(record(host), "families")["why"] == "3 of 56 items were harness faults; the bar is under 5%"
+    assert record(host)["items"] == {"run": 56, "with_verdict": 53, "passed": 53, "harness_faults": 3}
 
 
 def test_a_flip_stops_it_at_the_regression_check_with_the_checks_own_lines_kept(host):
@@ -307,7 +307,7 @@ def test_no_smoke_item_is_run_a_second_time_and_every_kept_item_is_still_run_onc
     stub = Stub()
     assert intake.main(args(host), runner=stub) == 0
     ran = [f"{w.split(':')[1]}.{c}" for w, cases in stub.cases.items() for c in cases]
-    assert len(ran) == len(set(ran)) == N == 58
+    assert len(ran) == len(set(ran)) == N == 56
     for family, case in intake.SMOKE:
         assert stub.cases[f"smoke:{family}"] == [case]
         assert stub.cases[f"launch:{family}"] == [c for c in CASES[family] if c != case]
@@ -346,24 +346,24 @@ def test_each_step_is_printed_as_it_starts_and_ends_with_progress_inside_the_fam
 
 def test_the_record_holds_the_server_command_the_baseline_the_passed_count_and_the_regression_line(host):
     (host / "home.db").write_text("the baseline")
-    stub = Stub({"regress": (0, "Regression check: x against y\nm: 58 same, 0 flips, 0 new\nflips: 0\n")})
+    stub = Stub({"regress": (0, "Regression check: x against y\nm: 56 same, 0 flips, 0 new\nflips: 0\n")})
     assert intake.main(args(host), runner=stub) == 0
     rec = record(host)
     assert rec["swap"] == ["/bin/true", "--config", str(host / "swap.yaml"), "--listen", "127.0.0.1:9"]
     want = {"path": str(host / "home.db"), "sha256": hashlib.sha256(b"the baseline").hexdigest()}
     assert rec["baseline"] == want
-    assert rec["items"] == {"run": 58, "with_verdict": 58, "passed": 58, "harness_faults": 0}
-    assert rec["regression"] == "m: 58 same, 0 flips, 0 new"
+    assert rec["items"] == {"run": 56, "with_verdict": 56, "passed": 56, "harness_faults": 0}
+    assert rec["regression"] == "m: 56 same, 0 flips, 0 new"
 
 
 def test_the_page_names_the_baseline_it_was_checked_against(host):
     (host / "home.db").write_text("the baseline")
-    stub = Stub({"regress": (0, "m: 58 same, 0 flips\nflips: 0\n")})
+    stub = Stub({"regress": (0, "m: 56 same, 0 flips\nflips: 0\n")})
     assert intake.main(args(host), runner=stub) == 0
     page = (host / "out" / "report.txt").read_text()
     assert page.startswith("model_report output\n") and "== Checked against" in page
     assert f"baseline: {host / 'home.db'}" in page and record(host)["baseline"]["sha256"] in page
-    assert "m: 58 same, 0 flips" in page and "this run alone" in page
+    assert "m: 56 same, 0 flips" in page and "this run alone" in page
     none = Stub()
     a = args(host)
     del a[a.index("--home") : a.index("--home") + 2]
@@ -391,13 +391,13 @@ def test_a_time_estimate_from_the_baseline_is_printed_at_the_start_or_said_to_be
     assert intake.main(args(host), runner=Stub()) == 0
     first = capsys.readouterr().out.splitlines()[0]
     assert "estimate: none" in first and "cap on the card 180 minutes" in first
-    monkeypatch.setattr(intake_record, "stored_seconds", lambda home, model: (2880.0, 58))
+    monkeypatch.setattr(intake_record, "stored_seconds", lambda home, model: (2880.0, 56))
     a = args(host)
     a[5] = str(host / "out2")
     assert intake.main(a, runner=Stub()) == 0
     first = capsys.readouterr().out.splitlines()[0]
     assert (
-        "estimate: about 48 minutes of items (58 items, by the baseline's stored times for m), plus the load" in first
+        "estimate: about 48 minutes of items (56 items, by the baseline's stored times for m), plus the load" in first
     )
     assert json.loads((host / "out2" / "intake.json").read_text())["estimate_minutes"] == 48
     assert (
@@ -444,7 +444,7 @@ def test_the_record_holds_the_minutes_the_card_was_held_and_each_items_verdict(h
     rec = record(host)
     held = rec["card"]["held_minutes"]
     assert isinstance(held, float) and held == round(held, 2) and rec["card"]["loads"] is None
-    assert len(rec["results"]) == 58 and set(rec["results"].values()) == {"pass", "does_not_fit"}
+    assert len(rec["results"]) == 56 and set(rec["results"].values()) == {"pass", "does_not_fit"}
     assert rec["card_minutes"] == 180  # the cap, as before; what was used is under `card`
 
 

@@ -45,9 +45,9 @@ def test_every_kept_item_is_built_plain_and_the_reviewed_families_under_the_cata
     kept = registered()
     plain = [c for c in built if not c.condition]
     with_cat = [c for c in built if c.condition == cat72.NAME]
-    assert len(plain) == sum(len(f.cases) for f in kept) == 58
+    assert len(plain) == sum(len(f.cases) for f in kept) == 56
     assert {c.family for c in with_cat} == set(cat72.REVIEWED) and len(with_cat) == 13
-    assert len(not_built) == 58 - 13 and all(i.endswith("@cat72") for i in not_built)
+    assert len(not_built) == 56 - 13 and all(i.endswith("@cat72") for i in not_built)
     assert not {c.family for c in built} & set(DROPPED), "a dropped family is not offered for a run"
     assert ac.cases(["plain"])[1] == [] and all(not c.condition for c in ac.cases(["plain"])[0])
 
@@ -126,10 +126,10 @@ def test_main_writes_the_file_and_exits_0_when_everything_was_counted(tmp_path, 
     stub = Stub()
     assert ac.main(["--out", str(out), "--models", SONNET], client=stub) == 0
     result = json.loads(out.read_text())
-    assert len(stub.calls) == 58 + 13 and result["summary"][SONNET]["counted"] == 71
-    assert result["catalogue_sha256"] == cat72.digest() and len(result["not_built"]) == 45
+    assert len(stub.calls) == 56 + 13 and result["summary"][SONNET]["counted"] == 69
+    assert result["catalogue_sha256"] == cat72.digest() and len(result["not_built"]) == 43
     assert result["counts"][SONNET]["gated_alert.quiet.p1@cat72"]["input_tokens"] == 100 + 10 * 77
-    assert f"{SONNET}: 71 counted, 0 refused" in capsys.readouterr().out
+    assert f"{SONNET}: 69 counted, 0 refused" in capsys.readouterr().out
 
 
 def test_main_exits_1_and_names_each_refusal(tmp_path, capsys):
@@ -139,7 +139,7 @@ def test_main_exits_1_and_names_each_refusal(tmp_path, capsys):
     printed = capsys.readouterr().out
     assert "13 refused or skipped" in printed and "relay_verbatim.kb15.p1@cat72: 400 bad schema" in printed
     tools = sum(len(c.world.schemas) for c in ac.cases(["plain"])[0])
-    counted = {"counted": 58, "refused": 13, "input_tokens": 58 * 100 + 10 * tools}
+    counted = {"counted": 56, "refused": 13, "input_tokens": 56 * 100 + 10 * tools}
     assert json.loads(out.read_text())["summary"][HAIKU] == counted
 
 
