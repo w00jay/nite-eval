@@ -16,4 +16,5 @@ def test_the_shipped_config_loads_and_its_anchor_names_kept_items_one_a_family()
     kept = nightly.kept_items()
     cfg = nightly.load_config(SHIPPED, kept)
     families = [kept[item][0] for item in cfg["items"]]
-    assert families and len(set(families)) == len(families)
+    assert len(families) == len(set(families)) == 5
+    assert "recover_or_observe" in families, "the anchor has no persistence item"
