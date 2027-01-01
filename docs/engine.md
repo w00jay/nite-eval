@@ -121,7 +121,8 @@ included: anyio 4.13.0 -> 4.16.0, pydantic 2.12.5 -> 2.14.4, pydantic-core 2.41.
   system prompt and reads the calls with the legacy `hermes_parser`, as the legacy runner does for such models.
   Every request goes at temperature 0 with `cache_prompt: false`, the model's `chat_template_kwargs` from
   `config/eval_config.yaml` with the engine's own from `config/engine_settings.yaml` over them (the legacy harness
-  does not read that file), and the case's output-token limit, and is never retried. The case's wall time cuts
+  does not read that file), and the case's output-token limit, and is never retried. A config with no
+  `engine_settings.yaml` beside it is refused; an empty one adds nothing. The case's wall time cuts
   a request in flight (`time_limit`); a 500 refusing the model's output is `malformed_output`; both are model
   failures. Any other error is a harness fault, excluded, and the run's other items finish. The launcher loads
   the model before the first item's clock starts, with the legacy runner's warm-up request; if the load fails,

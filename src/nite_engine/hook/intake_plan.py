@@ -16,7 +16,7 @@ import yaml
 
 from nite_engine.families import registered
 from nite_engine.hook.intake_record import estimate
-from nite_engine.hook.launch import dotenv_in_reach
+from nite_engine.hook.launch import dotenv_in_reach, engine_settings
 from nite_eval import config_check, gpu_check
 
 if TYPE_CHECKING:
@@ -139,6 +139,10 @@ def config_problems(plan: dict) -> list[str]:
     elif not unread:
         problems += config_check.check_referenced_files(swap, {model})
         problems += config_check.check_prompt_cache_off(swap, {model})
+    try:
+        engine_settings(plan["config"])
+    except FileNotFoundError as e:
+        problems.append(str(e))
     if not plan["gpu_uuid"].startswith("GPU-"):
         problems.append("no card named: pass --gpu-uuid or set TARGET_GPU_UUID")
     elif not unread:
