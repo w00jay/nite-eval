@@ -25,7 +25,9 @@ key is a home, and is skipped when it is found among the sources.
 A run found in two sources is taken once, from the first, when the two hold the same rows (but for the path the
 log was read from), and refused when they differ. A source that cannot be read, or one with a column the home's
 tables have not, stops the build and no file is left. The summary printed says, per model, what the home holds and
-which kept items it has no run of, and counts what was left out and why.
+which kept items it has no run of, and counts what was left out and why. An item's hash does not cover the request
+settings (thinking on or off is one), so the latest run of an item can be one made before a setting changed: the
+summary's `settings` says, per model, what the items taken were sent, and a model with more than one is named.
 """
 
 from __future__ import annotations
@@ -220,16 +222,36 @@ def _copy_run(dst: sqlite3.Connection, src: sqlite3.Connection, run_id: str, ite
                           {"scoring_id": sid})  # fmt: skip
 
 
+def _settings(runs: list[tuple[sqlite3.Row, int]]) -> list[dict]:
+    """What a model's runs were sent, the output limit aside (it is the family's, and in the item's hash): each
+    different one with its items, families and first and last start, the oldest first."""
+    groups: dict[str, dict] = {}
+    for run, items in runs:
+        sent = json.loads(run["settings_json"]) if run["settings_json"] else None
+        if sent:
+            sent.pop("max_tokens", None)
+        g = groups.setdefault(json.dumps(sent, sort_keys=True),
+                              {"sent": sent, "items": 0, "families": set(), "started": []})  # fmt: skip
+        g["items"] += items
+        g["families"].add(run["family"])
+        g["started"].append(run["started"] or "")
+    return sorted(({**g, "families": sorted(g["families"]), "started": [min(g["started"]), max(g["started"])]}
+                   for g in groups.values()), key=lambda g: g["started"])  # fmt: skip
+
+
 def summarize(out: Path, kept: dict[str, str]) -> dict:
     """Per model, what the home holds under each item's latest scoring at the current engine epoch."""
     conn = store.open_readonly(out)
     try:
         rows: dict[str, list] = {}
-        for run in conn.execute("SELECT run_id, model_name FROM fam_runs ORDER BY run_id").fetchall():
+        runs: dict[str, list] = {}
+        for run in conn.execute("SELECT * FROM fam_runs ORDER BY run_id").fetchall():
             latest = store.latest_scoring(conn, run["run_id"])
             if latest is None:
                 raise HomeError(f"{run['run_id']} has no scoring at engine epoch {store.ENGINE_EPOCH}")
-            rows.setdefault(run["model_name"], []).extend(store.item_scores(conn, latest["scoring_id"]))
+            scores = store.item_scores(conn, latest["scoring_id"])
+            rows.setdefault(run["model_name"], []).extend(scores)
+            runs.setdefault(run["model_name"], []).append((run, len(scores)))
     finally:
         conn.close()
     models = {}
@@ -237,7 +259,8 @@ def summarize(out: Path, kept: dict[str, str]) -> dict:
         counts = store.item_counts(rows[model])
         have = {r["task_id"] for r in rows[model]}
         models[model] = {k: counts[k] for k in ("items", "passed", "failed", "does_not_fit", "excluded")} | {
-            "kept_items": len(kept), "missing": sorted(t for t in kept if t not in have)}  # fmt: skip
+            "kept_items": len(kept), "missing": sorted(t for t in kept if t not in have),
+            "settings": _settings(runs[model])}  # fmt: skip
     return models
 
 
@@ -288,6 +311,10 @@ def main(argv: list[str] | None = None) -> int:
         print(e, file=sys.stderr)
         return 1
     print(json.dumps(summary, indent=1))
+    for model, info in summary["models"].items():
+        if (n := len(info["settings"])) > 1:
+            print(f"{model}: the home holds items made with {n} different request settings; see its `settings`",
+                  file=sys.stderr)  # fmt: skip
     return 0
 
 
