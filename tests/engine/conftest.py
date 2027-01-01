@@ -65,6 +65,7 @@ def host(tmp_path):
     (tmp_path / "eval.yaml").write_text(
         "target:\n  base_url: http://127.0.0.1:9\n  llama_swap_config: swap.yaml\nmodels:\n  - name: m\n  - name: n\n"
     )
+    (tmp_path / "engine_settings.yaml").write_text("")
     (tmp_path / "swap.yaml").write_text(
         "models:\n  m:\n    cmd: llama-server --ctx-size 65536 --no-cache-prompt\n"
         f"    env:\n      - CUDA_VISIBLE_DEVICES={CARD}\n"
@@ -85,6 +86,7 @@ def night(tmp_path, monkeypatch):
         "target:\n  base_url: http://127.0.0.1:9\n  llama_swap_config: swap.yaml\nmodels:\n  - name: m\n  - name: n\n"
     )
     entry = f"    cmd: llama-server --ctx-size 65536 --no-cache-prompt\n    env:\n      - CUDA_VISIBLE_DEVICES={CARD}\n"
+    (tmp_path / "engine_settings.yaml").write_text("")
     (tmp_path / "swap.yaml").write_text(f"models:\n  m:\n{entry}  n:\n{entry}")
     (tmp_path / "home.db").write_text("")
     (tmp_path / "src").mkdir()

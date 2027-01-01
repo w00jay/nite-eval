@@ -4,9 +4,10 @@ import pytest
 
 pytest.importorskip("inspect_ai")
 
-from nite_engine.hook import intake
+from nite_engine.hook import intake, nightly
 
 from .test_intake import CASES, KEPT, Stub, args, record, step
+from .test_nightly import args as night_args
 
 
 def test_a_dry_run_names_the_smoke_logs_in_its_export_and_says_skipped_for_a_job_with_no_smoke_step(
@@ -38,3 +39,21 @@ def test_a_swap_binary_that_cannot_be_run_stops_it_at_config_before_the_card_is_
     rec = record(host)
     assert rec["verdict"].startswith("stopped at config")
     assert f"the llama-swap binary {host / 'no-such-llama-swap'} cannot be run" in step(rec, "config")["why"]
+
+
+def test_a_config_with_no_engine_settings_beside_it_stops_it_at_config_before_the_card_is_taken(host):
+    (host / "engine_settings.yaml").unlink()
+    stub = Stub()
+    assert intake.main(args(host), runner=stub) == 1
+    assert stub.calls == []
+    rec = record(host)
+    assert rec["verdict"].startswith("stopped at config")
+    assert f"{host / 'engine_settings.yaml'} does not exist" in step(rec, "config")["why"]
+
+
+def test_a_night_with_no_engine_settings_beside_its_config_exits_2_and_writes_nothing(night, capsys):
+    (night["dir"] / "engine_settings.yaml").unlink()
+    stub = Stub()
+    assert nightly.main(night_args(night), runner=stub) == 2
+    assert f"{night['dir'] / 'engine_settings.yaml'} does not exist" in capsys.readouterr().err
+    assert stub.calls == [] and not (night["dir"] / "nights").exists()

@@ -121,7 +121,8 @@ included: anyio 4.13.0 -> 4.16.0, pydantic 2.12.5 -> 2.14.4, pydantic-core 2.41.
   system prompt and reads the calls with the legacy `hermes_parser`, as the legacy runner does for such models.
   Every request goes at temperature 0 with `cache_prompt: false`, the model's `chat_template_kwargs` from
   `config/eval_config.yaml` with the engine's own from `config/engine_settings.yaml` over them (the legacy harness
-  does not read that file), and the case's output-token limit, and is never retried. The case's wall time cuts
+  does not read that file), and the case's output-token limit, and is never retried. A config with no
+  `engine_settings.yaml` beside it is refused; an empty one adds nothing. The case's wall time cuts
   a request in flight (`time_limit`); a 500 refusing the model's output is `malformed_output`; both are model
   failures. Any other error is a harness fault, excluded, and the run's other items finish. The launcher loads
   the model before the first item's clock starts, with the legacy runner's warm-up request; if the load fails,
@@ -295,7 +296,9 @@ included: anyio 4.13.0 -> 4.16.0, pydantic 2.12.5 -> 2.14.4, pydantic-core 2.41.
   score read from the home is of the items taken from that run: where a later run re-ran one case of a family,
   the family table on the home shows that family as incomplete for that model. Each copied run's provenance
   names its source file and that file's sha256, and a home found among the sources is skipped. A run stored in
-  two sources is taken once when the two agree and refused when they differ.
+  two sources is taken once when the two agree and refused when they differ. The item hash does not cover the
+  request settings, so the summary's `settings` says, per model, what the items taken were sent, and a model whose
+  items were made with more than one is named on stderr; the choice of run does not change.
 - **The regression check** (`regress.py`). `python -m nite_engine.regress --home HOME --db PATH` sets a run
   against the home database and prints, per model in the run, what changed; `--run` and `--model` narrow it.
   Both files are opened read-only and nothing is written. An item the run ran is the same (the baseline holds it
@@ -305,7 +308,8 @@ included: anyio 4.13.0 -> 4.16.0, pydantic 2.12.5 -> 2.14.4, pydantic-core 2.41.
   lost (the baseline has a verdict and the run has none: a harness fault, or an item that does not fit), or
   without a verdict (the baseline has none and the run differs). An item with no verdict on either side is the
   same, and the line says how many of the same are those. A changed item is never a flip: the two
-  results are of different items. Baseline items the run did not run are counted as lacking, by family. It exits
+  results are of different items. Baseline items the run did not run are counted as lacking, by family, but for
+  those of a family dropped since the home was made, which the line counts apart. It exits
   0 with no flip and no verdict lost, 1 with either and 2 when a file or a run cannot be read. One sample an item is stored, so a
   flip with nothing changed is a signal to look at, not a measured rate.
 - **The per-model report** (`model_report.py`). `python -m nite_engine.model_report --home HOME --model M` prints

@@ -108,10 +108,18 @@ def model_entry(name: str, config_path: str | Path = "config/eval_config.yaml") 
     raise SystemExit(f"{name} is not a model in {config_path}")
 
 
+def engine_settings(config_path: str | Path) -> Path:
+    """The engine's settings file beside the config. Without it a model would run on its legacy settings, with
+    thinking off where the engine has it on, and nothing would say so: so its absence is an error."""
+    path = Path(config_path).with_name(ENGINE_SETTINGS)
+    if not path.is_file():
+        raise FileNotFoundError(f"{path} does not exist: copy it with the config, or make an empty one to add nothing")
+    return path
+
+
 def engine_entry(entry: dict, config_path: str | Path) -> dict:
     """The config's entry with the engine's own `chat_template_kwargs` for that model over the entry's, key by key."""
-    path = Path(config_path).with_name(ENGINE_SETTINGS)
-    own = (yaml.safe_load(path.read_text()) if path.is_file() else None) or {}
+    own = yaml.safe_load(engine_settings(config_path).read_text()) or {}
     kwargs = (own.get("chat_template_kwargs") or {}).get(entry.get("name"))
     if not kwargs:
         return entry
@@ -255,7 +263,11 @@ def main(argv: list[str] | None = None) -> int:
             p.error(f"--path api needs --effort, --max-cost and a priced model ({', '.join(sorted(PRICES))})")
         entry, url, swap_config = {"effort": a.effort, "max_cost": a.max_cost}, a.base_url, None
     else:
-        entry, url = model_entry(a.model, a.config), a.base_url or default_base_url(a.config)
+        try:
+            entry = model_entry(a.model, a.config)
+        except FileNotFoundError as e:  # the config, or the engine's settings beside it
+            p.error(str(e))
+        url = a.base_url or default_base_url(a.config)
         swap_config = a.swap_config or default_swap_config(a.config)
     cases = a.cases
     if a.owed:

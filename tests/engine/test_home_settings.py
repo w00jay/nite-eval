@@ -1,0 +1,62 @@
+"""The home's summary says what request settings each model's items were made with. An item's hash does not cover them,
+so a home built from older and newer runs can hold both kinds for one model, and the summary is where that shows."""
+
+import json
+
+import pytest
+
+pytest.importorskip("inspect_ai")
+
+from nite_engine import store
+from nite_engine.hook import home
+
+from .test_home import GATED, MOVE, T1, T2, T3, add_run, all_pass, held, item_id
+
+OFF, ON = ({"temperature": 0.0, "chat_template_kwargs": {"enable_thinking": on}} for on in (False, True))
+
+
+@pytest.fixture
+def stored(tmp_path, monkeypatch):
+    """Store a whole run of a family made with the settings given, as the export stores them."""
+
+    def add(name, fam, sent, started, model="m"):
+        insert = store.insert
+
+        def with_settings(conn, table, row):
+            insert(conn, table, row | ({"settings_json": sent and json.dumps(sent)} if table == "fam_runs" else {}))
+
+        with monkeypatch.context() as m:
+            m.setattr(store, "insert", with_settings)
+            add_run(tmp_path / "src" / f"{name}.db", f"fam-{name}", fam, all_pass(fam), model=model, started=started)
+        return tmp_path / "src"
+
+    return add
+
+
+def test_a_model_whose_items_were_made_with_two_settings_is_shown_with_both_and_named(stored, tmp_path, capsys):
+    stored("old-1", GATED, OFF | {"max_tokens": 4096}, T1)
+    stored("old-2", MOVE, OFF | {"max_tokens": 8192}, T1)
+    src = stored("new-1", GATED, ON | {"max_tokens": 4096}, T2)  # and the new run of the other family never arrived
+    assert home.main(["--out", str(tmp_path / "home.db"), str(src)]) == 0
+    out = capsys.readouterr()
+    assert json.loads(out.out)["models"]["m"]["settings"] == [
+        {"sent": OFF, "items": len(MOVE.cases), "families": ["move_ticket"], "started": [T1, T1]},
+        {"sent": ON, "items": len(GATED.cases), "families": ["gated_alert"], "started": [T2, T2]},
+    ]
+    assert out.err == "m: the home holds items made with 2 different request settings; see its `settings`\n"
+    assert held(tmp_path / "home.db")[("m", item_id(MOVE, next(iter(MOVE.cases))))][0] == "fam-old-2", "still taken"
+
+
+def test_one_setting_a_model_is_one_entry_whatever_the_families_output_limits_and_nothing_is_said(
+    stored, tmp_path, capsys
+):
+    stored("a", GATED, ON | {"max_tokens": 4096}, T1)
+    stored("b", MOVE, ON | {"max_tokens": 8192}, T3)
+    src = stored("c", GATED, None, T2, model="n")  # a run stored with no settings says so
+    assert home.main(["--out", str(tmp_path / "home.db"), str(src)]) == 0
+    out = capsys.readouterr()
+    models = json.loads(out.out)["models"]
+    n = len(GATED.cases) + len(MOVE.cases)
+    both = ["gated_alert", "move_ticket"]
+    assert models["m"]["settings"] == [{"sent": ON, "items": n, "families": both, "started": [T1, T3]}]
+    assert models["n"]["settings"][0]["sent"] is None and out.err == ""

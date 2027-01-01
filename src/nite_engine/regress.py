@@ -21,9 +21,11 @@ Per model in the run, every item it ran falls in one place:
 - without a verdict: the same item hash and no verdict in the baseline, where the run has a verdict or has none
   for another kind of reason. Listed, and neither a flip nor a loss.
 
-And the baseline items of that model the run did not run are counted as lacking, by family. A model the run does
-not hold is not reported. With `--part` the run is some items by design, as a night's anchor is: what it did not
-run is not counted or listed, and the line says how many items it ran of the baseline's.
+And the baseline items of that model the run did not run are counted as lacking, by family. An item of a family
+dropped since the home was made is not one of them, because no run holds it any more; the line says how many of the
+baseline those are. A model the run does not hold is not reported. With `--part` the run is some items by design, as
+a night's anchor is: what it did not run is not counted or listed, and the line says how many items it ran of the
+baseline's.
 
 Exit code: 0 when no item flipped and no verdict was lost, 1 when one did or was, 2 when a file or a run could not
 be read. The last two lines printed are the counts: `verdicts lost: N` and `flips: N`.
@@ -37,6 +39,7 @@ from typing import TYPE_CHECKING
 
 from nite_engine import store
 from nite_engine.checks import GATE, OUTCOME
+from nite_engine.families import DROPPED
 
 if TYPE_CHECKING:
     import sqlite3
@@ -99,7 +102,8 @@ def compare(home: sqlite3.Connection, run: sqlite3.Connection, runs: list[str] |
     for model in sorted({m for m, _ in ran}):
         mine = {t: v for (m, t), v in baseline.items() if m == model}
         got: dict = {"same": 0, "same_no_verdict": 0, "flips": [], "new": [], "no_verdict": [],
-                     "baseline": len(mine)}  # fmt: skip
+                     "baseline": len(mine),
+                     "dropped": sum(v["family"] in DROPPED for v in mine.values())}  # fmt: skip
         for task in sorted(t for m, t in ran if m == model):
             now, was = ran[(model, task)], mine.get(task)
             if was is None or was["hash"] != now["hash"]:
@@ -118,7 +122,9 @@ def compare(home: sqlite3.Connection, run: sqlite3.Connection, runs: list[str] |
             else:
                 got["flips"].append(row | {"way": "pass to fail" if was["passed"] else "fail to pass"})
         got["lacks"] = sorted(
-            t for t, v in mine.items() if (model, t) not in ran or ran[(model, t)]["hash"] != v["hash"]
+            t
+            for t, v in mine.items()
+            if v["family"] not in DROPPED and ((model, t) not in ran or ran[(model, t)]["hash"] != v["hash"])
         )
         out[model] = got
     return out
@@ -139,6 +145,7 @@ def render(result: dict[str, dict], part: bool = False) -> str:
         ran = got["same"] + len(got["flips"]) + len(got["new"]) + len(got["no_verdict"])
         lacking = "" if part else f"{len(got['lacks'])} lacking, "
         of = f"{ran} items run of the baseline's {got['baseline']}" if part else f"baseline {got['baseline']}"
+        of += f", {got['dropped']} of it in dropped families" if got["dropped"] else ""
         both = got["same_no_verdict"]
         same = f"{got['same']} same" + (f" ({both} of them with no verdict on either side)" if both else "")
         gone = sum(n["lost"] for n in got["no_verdict"])

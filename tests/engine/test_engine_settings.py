@@ -42,17 +42,28 @@ def test_the_engines_value_wins_the_entrys_other_keys_stay_and_a_model_it_does_n
     assert model_entry("o", cfg) == {"name": "o"}
 
 
-@pytest.mark.parametrize("own", [None, "", "chat_template_kwargs:\n"])
-def test_with_no_such_file_or_an_empty_one_the_entry_is_the_configs(tmp_path, own):
+@pytest.mark.parametrize("own", ["", "chat_template_kwargs:\n"])
+def test_with_an_empty_file_the_entry_is_the_configs(tmp_path, own):
     entry = model_entry("m", configs(tmp_path, own))
     assert entry == {"name": "m", "chat_template_kwargs": {"think": False, "level": 2}}
+
+
+def test_a_config_with_no_such_file_beside_it_is_refused_by_name_and_never_run_on_its_own_settings(tmp_path, capsys):
+    cfg = configs(tmp_path, None)
+    with pytest.raises(FileNotFoundError, match=f"{tmp_path / ENGINE_SETTINGS} does not exist"):
+        model_entry("m", cfg)
+    with pytest.raises(SystemExit) as stopped:
+        main(["--family", FAMILY.name, "--model", "m", "--path", "native", "--base-url", "http://127.0.0.1:9/v1",
+              "--log-dir", str(tmp_path / "logs"), "--config", str(cfg)])  # fmt: skip
+    assert stopped.value.code == 2 and f"{tmp_path / ENGINE_SETTINGS} does not exist" in capsys.readouterr().err
+    assert not (tmp_path / "logs").exists()
 
 
 def test_a_changed_engine_setting_is_a_changed_stack_in_its_settings_alone(tmp_path, monkeypatch):
     monkeypatch.setattr(nightly_stack, "driver", lambda: "1.0")
     (tmp_path / "a.py").write_text("")
     (tmp_path / "swap.yaml").write_text("models:\n  m:\n    cmd: llama-server\n")
-    cfg = configs(tmp_path, None)
+    cfg = configs(tmp_path, "")
 
     def parts():
         return nightly_stack.fingerprint(["a.py"], tmp_path, tmp_path / "swap.yaml", "", cfg, ["m"])

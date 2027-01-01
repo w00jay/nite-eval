@@ -228,6 +228,7 @@ def test_the_stacks_parts_follow_the_server_its_libraries_the_swap_binary_and_th
     swap.write_text(f"models:\n  m:\n    cmd: env A=1 {tmp_path}/bin/llama-server -m {tmp_path}/m.gguf --ctx-size 8\n")
     cfg = tmp_path / "eval.yaml"
     cfg.write_text("models:\n  - name: m\n    chat_template_kwargs: {enable_thinking: false}\n  - name: other\n")
+    cfg.with_name("engine_settings.yaml").write_text("")
 
     def parts():
         return nightly_stack.fingerprint(["src/*.py"], tmp_path, swap, str(tmp_path / "bin/llama-swap"), cfg, ["m"])
