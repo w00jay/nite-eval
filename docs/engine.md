@@ -305,7 +305,8 @@ included: anyio 4.13.0 -> 4.16.0, pydantic 2.12.5 -> 2.14.4, pydantic-core 2.41.
   lost (the baseline has a verdict and the run has none: a harness fault, or an item that does not fit), or
   without a verdict (the baseline has none and the run differs). An item with no verdict on either side is the
   same, and the line says how many of the same are those. A changed item is never a flip: the two
-  results are of different items. Baseline items the run did not run are counted as lacking, by family. It exits
+  results are of different items. Baseline items the run did not run are counted as lacking, by family, but for
+  those of a family dropped since the home was made, which the line counts apart. It exits
   0 with no flip and no verdict lost, 1 with either and 2 when a file or a run cannot be read. One sample an item is stored, so a
   flip with nothing changed is a signal to look at, not a measured rate.
 - **The per-model report** (`model_report.py`). `python -m nite_engine.model_report --home HOME --model M` prints
