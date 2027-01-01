@@ -7,7 +7,7 @@ Five parts, each a short value. When one differs from the stored one, the nightl
   library beside it, by name and bytes: the llama.cpp build;
 - llama_swap: the llama-swap binary, by bytes;
 - driver: the driver's version, from `nvidia-smi`;
-- settings: each model's llama-swap command and its entry in the config.
+- settings: each model's llama-swap command and its entry in the config, with the engine's own settings over it.
 
 Not in it: the model files. A file replaced under the same name is not seen here and starts no full pass; it is
 seen in the record of every run made after it (`hook/served.py`), which nothing compares yet.
@@ -21,6 +21,7 @@ from pathlib import Path
 
 import yaml
 
+from nite_engine.hook.launch import engine_entry
 from nite_eval import config_check, gpu_check
 
 
@@ -48,7 +49,8 @@ def fingerprint(
     built = [
         (str(p), p) for s in servers if s and s.is_file() for p in (s, *sorted(s.parent.glob("*.so*"))) if p.is_file()
     ]
-    named = [e for e in yaml.safe_load(config.read_text()).get("models") or [] if e.get("name") in models]
+    listed = yaml.safe_load(config.read_text()).get("models") or []
+    named = [engine_entry(e, config) for e in listed if e.get("name") in models]
     swap = Path(swap_bin) if swap_bin else None
     return {
         "runner": _sha([(str(p.relative_to(root)), p) for p in files]),

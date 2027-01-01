@@ -138,7 +138,7 @@ def test_the_house_settings_come_from_the_models_config_entry():
     cfg = request_config(entry)
     assert cfg.temperature == 0 and cfg.max_retries == 0
     assert cfg.extra_body == {"cache_prompt": False, "chat_template_kwargs": {"reasoning_effort": "medium"}}
-    assert request_config(model_entry("gemma4-26b-a4b", CONFIG)).extra_body == {"cache_prompt": False}
+    assert request_config({"name": "m"}).extra_body == {"cache_prompt": False}
     assert default_base_url(CONFIG).startswith("http://127.0.0.1:") and default_base_url(CONFIG).endswith("/v1")
 
 

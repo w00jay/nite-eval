@@ -88,7 +88,7 @@ single flip is a signal to look at, not a measured rate.
 ## Models
 
 The eight local models in `config/eval_config.yaml`, with the tool path each takes in the engine
-(`config/nightly.yaml`) and the reasoning setting its chat template is given:
+(`config/nightly.yaml`) and the reasoning setting the engine gives its chat template:
 
 | Model | Engine path | `chat_template_kwargs` |
 |---|---|---|
@@ -96,10 +96,15 @@ The eight local models in `config/eval_config.yaml`, with the tool path each tak
 | `qwen4-35b-a3b` | native | `reasoning_effort: high` |
 | `qwen4-35b-a3b-iq3s` | native | `reasoning_effort: high` |
 | `muse-glimmer-30b` | native | `reasoning_strength: medium` |
-| `ornith-1.5-35b-a3b` | native | `enable_thinking: false` |
-| `qwen3.6-35b-a3b` | native | `enable_thinking: false` |
+| `ornith-1.5-35b-a3b` | native | `enable_thinking: true` (engine only) |
+| `qwen3.6-35b-a3b` | native | `enable_thinking: true` (engine only) |
 | `bonsai2-27b-ptq1` | native | `reasoning_effort: medium` |
-| `gemma4-26b-a4b` | text | none |
+| `gemma4-26b-a4b` | text | `enable_thinking: true` (engine only) |
+
+The three marked "engine only" are in `config/engine_settings.yaml`, which the engine lays over a model's
+entry and the legacy harness does not read: there ornith and qwen3.6 run with thinking off and gemma4 is
+sent no setting. Engine runs made before that file existed were sent the same as legacy; each run's record
+holds the settings it was sent.
 
 `native` gives the server the tools and lets it parse the calls; `text` puts the tool definitions in the
 system prompt and reads the calls with `hermes_parser`. In the legacy harness only `ornith-1.5-35b-a3b`,

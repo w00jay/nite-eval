@@ -1,8 +1,9 @@
 """Run a family against one model, with the house request settings, and read back one result per item.
 
 Every request is sent at temperature 0, with `cache_prompt: false`, with the model's own `chat_template_kwargs`
-from `config/eval_config.yaml`, with the item's own output-token limit, and with no retry: neither Inspect's nor
-the OpenAI SDK's, which retries a 500 twice by default, so a server that refused the model's output would
+from `config/eval_config.yaml` and, over them, the engine's own from the `engine_settings.yaml` beside it
+(the legacy harness does not read that one), with the item's own output-token limit, and with no retry: neither
+Inspect's nor the OpenAI SDK's, which retries a 500 twice by default, so a server that refused the model's output would
 otherwise be asked twice more. The launcher always logs every model call in full (`log_model_api=True`), so a
 log holds each turn's raw request and response; a caller cannot turn that off. A sample error does not fail
 the run: the other samples finish, and the errored one is reported as a harness fault, excluded.
@@ -72,6 +73,7 @@ if TYPE_CHECKING:
 
 PATHS = ("native", "text", "api")
 LOAD_TIMEOUT = 600.0
+ENGINE_SETTINGS = "engine_settings.yaml"  # beside the config; the engine's alone
 
 
 class LoadError(RuntimeError):
@@ -102,8 +104,18 @@ def model_entry(name: str, config_path: str | Path = "config/eval_config.yaml") 
     cfg = yaml.safe_load(Path(config_path).read_text())
     for entry in cfg.get("models") or []:
         if entry.get("name") == name:
-            return entry
+            return engine_entry(entry, config_path)
     raise SystemExit(f"{name} is not a model in {config_path}")
+
+
+def engine_entry(entry: dict, config_path: str | Path) -> dict:
+    """The config's entry with the engine's own `chat_template_kwargs` for that model over the entry's, key by key."""
+    path = Path(config_path).with_name(ENGINE_SETTINGS)
+    own = (yaml.safe_load(path.read_text()) if path.is_file() else None) or {}
+    kwargs = (own.get("chat_template_kwargs") or {}).get(entry.get("name"))
+    if not kwargs:
+        return entry
+    return entry | {"chat_template_kwargs": (entry.get("chat_template_kwargs") or {}) | kwargs}
 
 
 def default_base_url(config_path: str | Path = "config/eval_config.yaml") -> str:

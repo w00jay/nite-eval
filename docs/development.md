@@ -44,6 +44,8 @@ and address, and anything the remote already has. `git push --no-verify` skips i
 ```
 config/
   eval_config.yaml                    # models, judge URLs, scoring weights
+  engine_settings.yaml                # what the engine alone sends a model, over its entry above
+  nightly.yaml                        # the night: its anchor, models, runner files and caps
   llama_swap_config.example.yaml      # template — copy to *.yaml and edit
   judge_swap_config.example.yaml      # template (legacy; direct llama-server is the default)
 tasks/

@@ -1,0 +1,14 @@
+# What the engine alone sends a local model, over its entry in the `eval_config.yaml` beside this file
+# (`hook/launch.py`, `engine_entry`). The legacy harness reads that file and never this one, so its runs, which are
+# frozen, keep the settings they were made with. A model not named here is sent its entry's settings as they are.
+#
+# Thinking is on for every local model that has it. These three templates have one switch, `enable_thinking`:
+# - ornith and qwen3.6: `false` closes the think block before the model writes; their entries in eval_config.yaml
+#   set it, because on long coding tasks thinking spent the whole output budget.
+# - gemma4: `true` puts `<|think|>` at the head of the system turn. Its entry sets nothing, and llama-server's
+#   default for a template with this switch is on, so this states the default and should change no request's prompt.
+# Each family's output-token limit was set while the first two did not think. Nothing has measured them with it on.
+chat_template_kwargs:
+  ornith-1.5-35b-a3b: {enable_thinking: true}
+  qwen3.6-35b-a3b: {enable_thinking: true}
+  gemma4-26b-a4b: {enable_thinking: true}
